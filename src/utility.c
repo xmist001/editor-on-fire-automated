@@ -1,11 +1,21 @@
 #include <allegro.h>
+
+#ifdef ALLEGRO_WINDOWS
+//For the online update check, including Windows related headers should be done immediately after including Allegro's header
+	#include <winalleg.h>
+	#include <wininet.h>	//For DeleteUrlCacheEntry()
+	#include <urlmon.h>	//For URLDownloadToFile()
+#endif
+
 #include <ctype.h>
 #include <sys/stat.h>
 #include "utility.h"
 #include "main.h"	//For logging
 #include "mix.h"
+#include "foflc/Lyric_storage.h"
 #include "foflc/RS_parse.h"	//For rs_lyric_substitute_char_extended()
 #include "menu/file.h"		//For eof_menu_file_link_ffmpeg()
+#include "menu/track.h"
 #include "modules/g-idle.h"	//For Idle()
 
 #ifdef USEMEMWATCH
@@ -171,6 +181,7 @@ void *eof_buffer_file(const char * fn, char appendnull, char discardbom)
 			eof_log("\t\tDiscarding BOM", 1);
 			cdata[0] = cdata[1] = cdata[2] = 0;	//The buffer is at least 3 bytes large if a BOM was detected, overwrite the BOM with zeroes
 			dest = data;	//The rest of the data will be read into the beginning of the data buffer
+			bytes_read = 0;
 		}
 		else
 		{	//There was no BOM, any bytes that were read will be kept in the data buffer
@@ -178,10 +189,13 @@ void *eof_buffer_file(const char * fn, char appendnull, char discardbom)
 		}
 	}
 
-	(void) pack_fread(dest, (long)filesize - bytes_read, fp);	//Read the remainder of the file, minus however many bytes were discarded for the byte order mark
+	bytes_read += pack_fread(dest, (long)filesize - bytes_read, fp);	//Read the remainder of the file, minus however many bytes were discarded for the byte order mark
 	if(appendnull)
 	{	//If adding an extra NULL byte of padding to the end of the buffer
-		((char *)data)[buffersize - 1 - bytes_read] = 0;	//Write a 0 byte at the end of the buffer, also accounting for how many bytes with discarded for the byte order mark
+		if(bytes_read < buffersize)
+		{	//Bounds check
+			((char *)data)[bytes_read] = 0;	//Write a 0 byte at the end of the buffer
+		}
 	}
 	(void) pack_fclose(fp);
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tFile buffered to address 0x%08lX", (unsigned long)data);
@@ -623,6 +637,9 @@ int eof_remake_color(int hexrgb)
 {
 	int r, g, b;
 
+	if(hexrgb == -1)
+		return -1;	//Special case:  transparency
+
 	r = (hexrgb >> 16) & 0xFF;
 	g = (hexrgb >> 8) & 0xFF;
 	b = hexrgb & 0xFF;
@@ -782,50 +799,59 @@ int eof_byte_to_binary_string(unsigned char value, char *buffer)
 
 void eof_check_and_log_lyric_line_errors(EOF_SONG *sp, char force)
 {
-	unsigned long ctr, ctr2;
+	unsigned long ctr, ctr2, diff;
 	EOF_VOCAL_TRACK *tp;
 	char buffer[1024], buffer2[50] = {0}, error = 0, unsorted = 0;
-	unsigned long lastend = 0, lastlyricindex, matches;
+	unsigned long lastend, lastlyricpos, matches;
 
 	if(!sp)
 		return;
 
+	eof_log("eof_check_and_log_lyric_line_errors() entered", 3);
 	tp = sp->vocal_track[0];
-	for(ctr = 0; ctr < tp->lines; ctr++)
-	{	//For each lyric line
-		if(tp->line[ctr].start_pos >= tp->line[ctr].end_pos)
-		{
-			error = 1;
-			break;
-		}
-		if(ctr && (tp->line[ctr].start_pos <= lastend))
-		{
-			error = 2;
-			break;
-		}
-		if(tp->line[ctr].difficulty != 255)
-		{
-			error = 3;
-			break;
-		}
-		matches = lastlyricindex = 0;	//Reset these
-		for(ctr2 = 0; ctr2 < tp->lyrics; ctr2++)
-		{	//For each lyric
-			if((tp->lyric[ctr2]->pos >= tp->line[ctr].start_pos) && (tp->lyric[ctr2]->pos <= tp->line[ctr].end_pos))
-			{	//If this lyric is within the scope of the lyric line
-				if(matches && (ctr2 > lastlyricindex + 1))
-				{
-					error = 4;
-					break;
-				}
-				matches++;	//Keep track of how many lyrics were found to be in this line
-				lastlyricindex = ctr2;	//Keep track of the last lyric index found to be in this line
+
+	for(diff = 0; diff < 4; diff++)
+	{	//For each of the four vocal parts
+		lastend = 0;
+		for(ctr = 0; ctr < tp->lines; ctr++)
+		{	//For each lyric line
+			if(tp->line[ctr].difficulty != diff)
+				continue;	//If this line isn't applicable to the vocal part being examined, skip it
+
+			if(tp->line[ctr].start_pos >= tp->line[ctr].end_pos)
+			{
+				error = 1;
+				break;
 			}
-		}
-		lastend = tp->line[ctr].end_pos;
-		if(!matches)
-		{	//No lyrics were in this line
-			error = 5;
+			if(ctr && (tp->line[ctr].start_pos <= lastend))
+			{
+				error = 2;
+				break;
+			}
+			matches = lastlyricpos = 0;	//Reset these
+			for(ctr2 = 0; ctr2 < tp->lyrics; ctr2++)
+			{	//For each lyric
+				if(tp->lyric[ctr2]->type != diff)
+					continue;	//If the lyric is not in the same vocal set as the line being examined, skip it
+
+				if((tp->lyric[ctr2]->pos >= tp->line[ctr].start_pos) && (tp->lyric[ctr2]->pos <= tp->line[ctr].end_pos))
+				{	//If this lyric is within the scope of the lyric line
+					if(matches && (tp->lyric[ctr2]->pos <= lastlyricpos))
+					{	//If there was a previous lyric but it wasn't before this lyric
+						error = 4;
+						break;
+					}
+					matches++;	//Keep track of how many lyrics were found to be in this line
+					lastlyricpos = tp->lyric[ctr2]->pos;	//Keep track of the last lyric position found to be in this line
+				}
+			}
+			lastend = tp->line[ctr].end_pos;
+			if(!matches)
+			{	//No lyrics were in this line
+				error = 5;
+			}
+			if(error)
+				break;
 		}
 		if(error)
 			break;
@@ -838,66 +864,70 @@ void eof_check_and_log_lyric_line_errors(EOF_SONG *sp, char force)
 		else
 			eof_log("\tLyric dump", 1);
 
-		for(ctr = 0; ctr < tp->lines;)
-		{	//For each lyric line
-			if(tp->line[ctr].start_pos >= tp->line[ctr].end_pos)
-			{
-				eof_log("\t\t!Lyric line timings corrupt.  Repairing", 1);
+		for(diff = 0; diff < 4; diff++)
+		{	//For each of the four vocal parts
+			lastend = 0;
+			for(ctr = 0; ctr < tp->lines; ctr++)
+			{	//For each lyric line
+				if(tp->line[ctr].difficulty != diff)
+					continue;	//If this line isn't applicable to the vocal part being examined, skip it
+
 				if(tp->line[ctr].start_pos >= tp->line[ctr].end_pos)
-					tp->line[ctr].end_pos++;		//If the start and end positions are the same, make the line 1ms longer to resolve the problem
-				else
-				{	//The line's start position is after the end position, swap those timings
-					unsigned long temp = tp->line[ctr].end_pos;
-					tp->line[ctr].end_pos = tp->line[ctr].start_pos;
-					tp->line[ctr].start_pos = temp;
-				}
-			}
-			if(ctr && (tp->line[ctr].start_pos <= lastend))
-			{
-				eof_log("\t\t!Lyric line overlaps previous line.  Repairing", 1);
-				tp->line[ctr].start_pos = lastend + 1;	//Make the lyric line begin 1ms after the end of the previous line
-			}
-			if(tp->line[ctr].difficulty != 255)
-			{
-				eof_log("\t\t!Lyric line is the wrong difficulty.  Repairing", 1);
-				tp->line[ctr].difficulty = 255;
-			}
-			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tLine #%lu:  Diff %u, %lums to %lums contains lyric numbers:", ctr, tp->line[ctr].difficulty, tp->line[ctr].start_pos, tp->line[ctr].end_pos);
-			eof_log(eof_log_string, 1);
-			buffer[0] = '\0';	//Empty the buffer
-			matches = lastlyricindex = 0;	//Reset these
-			for(ctr2 = 0; ctr2 < tp->lyrics; ctr2++)
-			{	//For each lyric
-				if((tp->lyric[ctr2]->pos >= tp->line[ctr].start_pos) && (tp->lyric[ctr2]->pos <= tp->line[ctr].end_pos))
-				{	//If this lyric is within the scope of the lyric line
-					if(matches && (ctr2 > lastlyricindex + 1))
-					{
-						eof_log("\t\t\t!Lyrics out of order.", 1);
-						unsorted = 1;
+				{
+					eof_log("\t\t!Lyric line timings corrupt.  Repairing", 1);
+					if(tp->line[ctr].start_pos >= tp->line[ctr].end_pos)
+						tp->line[ctr].end_pos++;		//If the start and end positions are the same, make the line 1ms longer to resolve the problem
+					else
+					{	//The line's start position is after the end position, swap those timings
+						unsigned long temp = tp->line[ctr].end_pos;
+						tp->line[ctr].end_pos = tp->line[ctr].start_pos;
+						tp->line[ctr].start_pos = temp;
 					}
-					snprintf(buffer2, sizeof(buffer2) - 1, "%lu (%s) ", ctr2, tp->lyric[ctr2]->text);
-					eof_strncat(buffer, buffer2, sizeof(buffer));	//Append data about this lyric to the buffer
-					matches++;	//Keep track of how many lyrics were found to be in this line
-					lastlyricindex = ctr2;	//Keep track of the last lyric index found to be in this line
+				}
+				if(ctr && (tp->line[ctr].start_pos <= lastend))
+				{
+					eof_log("\t\t!Lyric line overlaps previous line.  Repairing", 1);
+					tp->line[ctr].start_pos = lastend + 1;	//Make the lyric line begin 1ms after the end of the previous line
+				}
+				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tLine #%lu:  Diff %u, %lums to %lums contains lyric numbers:", ctr, tp->line[ctr].difficulty, tp->line[ctr].start_pos, tp->line[ctr].end_pos);
+				eof_log(eof_log_string, 1);
+				buffer[0] = '\0';	//Empty the buffer
+				matches = lastlyricpos = 0;	//Reset these
+				for(ctr2 = 0; ctr2 < tp->lyrics; ctr2++)
+				{	//For each lyric
+					if(tp->lyric[ctr2]->type != diff)
+						continue;	//If the lyric is not in the same vocal set as the line being examined, skip it
+
+					if((tp->lyric[ctr2]->pos >= tp->line[ctr].start_pos) && (tp->lyric[ctr2]->pos <= tp->line[ctr].end_pos))
+					{	//If this lyric is within the scope of the lyric line
+						if(matches && (tp->lyric[ctr2]->pos <= lastlyricpos))
+						{	//If there was a previous lyric but it wasn't before this lyric
+							eof_log("\t\t\t!Lyrics out of order.", 1);
+							unsorted = 1;
+						}
+						snprintf(buffer2, sizeof(buffer2) - 1, "%lu (%s) ", ctr2, tp->lyric[ctr2]->text);
+						eof_strncat(buffer, buffer2, sizeof(buffer));	//Append data about this lyric to the buffer
+						matches++;	//Keep track of how many lyrics were found to be in this line
+						lastlyricpos = tp->lyric[ctr2]->pos;	//Keep track of the last lyric position found to be in this line
+					}
+				}
+				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\t%s", buffer);
+				eof_log(eof_log_string, 1);
+
+				lastend = tp->line[ctr].end_pos;
+				if(!matches)
+				{	//No lyrics were in this line, do not increment ctr and instead process the next line which will now become line #ctr
+					eof_log("\t\t!Lyric line is empty.  Repairing", 1);
+					eof_vocal_track_delete_line(tp, ctr);		//Delete the empty line
 				}
 			}
-			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\t%s", buffer);
-			eof_log(eof_log_string, 1);
 
-			lastend = tp->line[ctr].end_pos;
-			if(!matches)
-			{	//No lyrics were in this line, do not increment ctr and instead process the next line which will now become line #ctr
-				eof_log("\t\t!Lyric line is empty.  Repairing", 1);
-				eof_vocal_track_delete_line(tp, ctr);		//Delete the empty line
+			if(unsorted)
+			{	//If the lyrics were out of chronological order
+				eof_log("\t\t\tRepairing.", 1);
+				eof_track_sort_notes(sp, EOF_TRACK_VOCALS);
+				unsorted = 0;
 			}
-			else
-				ctr++;	//Process the next lyric line on the next loop
-		}
-
-		if(unsorted)
-		{	//If the lyrics were out of chronological order
-			eof_log("\t\t\tRepairing.", 1);
-			eof_track_sort_notes(sp, EOF_TRACK_VOCALS);
 		}
 
 		if(error)
@@ -950,7 +980,7 @@ int eof_get_clipboard(void)
 		eof_log("!Failed to buffer os_clipboard.txt to memory", 1);
 		return -1;
 	}
-	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tRead from OS clipboard:  \"%s\"", eof_os_clipboard);
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tRead from clipboard:  \"%s\"", eof_os_clipboard);
 	eof_log(eof_log_string, 2);
 	if(eof_gas_clipboard)
 		play_sample(eof_sound_gas3, 255.0 * (eof_tone_volume / 100.0), 127, 1000 + eof_audio_fine_tune, 0);	//Play this sound clip upon success, if enabled
@@ -983,6 +1013,7 @@ int eof_set_clipboard(char *text)
 	fp = pack_fopen("os_clipboard.txt", "w");	//Try to open the file for writing
 	if(fp)
 	{
+		eof_write_utf8_bom(fp);		//Writ UTF-8 BOM so Get-Content interprets the text properly
 		(void) pack_fputs(text, fp);	//Write specified text to the file
 		(void) pack_fclose(fp);
 	}
@@ -996,8 +1027,7 @@ int eof_set_clipboard(char *text)
 	//For Windows, use a native command line utility to populate the clipboard
 		char syscommand[1024];
 
-///		(void) snprintf(syscommand, sizeof(syscommand) - 1, "echo %s|clip", text);	//This method has problems with special characters because they would need to escaped, feed the text file into clip.exe instead
-		(void) snprintf(syscommand, sizeof(syscommand) - 1, "clip < os_clipboard.txt");
+		(void) snprintf(syscommand, sizeof(syscommand) - 1, "powershell -WindowStyle Minimized -command \"Get-Content os_clipboard.txt | Set-Clipboard\"");
 		retval = eof_system(syscommand);
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tWrote to OS clipboard:  \"%s\"", text);
 		eof_log(eof_log_string, 2);
@@ -1008,6 +1038,16 @@ int eof_set_clipboard(char *text)
 	//Otherwise for other Operating Systems, just use os_clipboard.txt as a clipboard that is internal to EOF
 		return retval;
 	#endif
+}
+
+void eof_write_utf8_bom(PACKFILE *fp)
+{
+	if(fp)
+	{
+		pack_putc(0xEF, fp);
+		pack_putc(0xBB, fp);
+		pack_putc(0xBF, fp);
+	}
 }
 
 unsigned long eof_pack_read_vlv(PACKFILE *fp, unsigned long *byte_counter)
@@ -1125,7 +1165,10 @@ unsigned long eof_find_wav_metadata(char *filename, EOF_AUDIO_METADATA *metadata
 		unsigned long listchunkpos = 0;				//Used to keep track of the file position within the LIST chunk
 
 		if(pack_ferror(fp))
+		{
+			(void) pack_fclose(fp);
 			return 0;		//If the LIST chunk size was not read, return error
+		}
 
 		while(listchunkpos < listchunksize)
 		{	//Until all content in this LIST chunk has been parsed
@@ -1166,8 +1209,13 @@ unsigned long eof_find_wav_metadata(char *filename, EOF_AUDIO_METADATA *metadata
 						break;
 					}
 					text_size = pack_igetl(fp);	//Read the number of bytes this metadata item contains, including NULL terminator
+					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tFound metadata:  %s (%lu bytes)", text_id, text_size);
+					eof_log(eof_log_string, 1);
 					if(text_size < 2)
+					{
+						(void) pack_fclose(fp);
 						return 0;	//The string must be long enough for at least one character and a NULL terminator, otherwise it's invalid
+					}
 					listchunkpos += 4;	//Update this position
 
 					//Read metadata value
@@ -1178,13 +1226,19 @@ unsigned long eof_find_wav_metadata(char *filename, EOF_AUDIO_METADATA *metadata
 						pack_fseek(fp, text_size);
 						listchunkpos += text_size;	//Update this position
 						if(pack_ferror(fp))
+						{
+							(void) pack_fclose(fp);
 							return 0;			//Return error if there was an I/O error
+						}
 					}
 					else
 					{
 						text = malloc(text_size);
 						if(!text)
+						{
+							(void) pack_fclose(fp);
 							return 0;	//If memory couldn't be allocated, return error
+						}
 						if(pack_fread(text, text_size, fp) != text_size)
 						{	//If the text was not read
 							listchunkpos = ULONG_MAX;		//Set a condition to end file parsing
@@ -1192,7 +1246,7 @@ unsigned long eof_find_wav_metadata(char *filename, EOF_AUDIO_METADATA *metadata
 						}
 						listchunkpos += text_size;	//Update this position
 						text[text_size - 1] = '\0';	//Guarantee this string is terminated
-						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tFound metadata:  %s = \"%s\"", text_id, text);
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tRead metadata:  %s = \"%s\"", text_id, text);
 						eof_log(eof_log_string, 1);
 
 						//Store metadata value if it's wanted by the calling function
@@ -1203,6 +1257,7 @@ unsigned long eof_find_wav_metadata(char *filename, EOF_AUDIO_METADATA *metadata
 								if(metadata[ctr].value_array_size < 2)
 								{	//The buffer isn't large enough to store any valid data
 									free(text);
+									(void) pack_fclose(fp);
 									return 0;	//Return error
 								}
 								strncpy(metadata[ctr].value, text, metadata[ctr].value_array_size - 1);	//Copy the metadata text, truncate if necessary
@@ -1330,9 +1385,9 @@ int eof_ffmpeg_convert_file(char *input, char *output)
 	}
 
 	//Call program
-	(void) ustrcpy(syscommand, eof_ffmpeg_executable_path);
+	(void) ustrzcpy(syscommand, sizeof(syscommand), eof_ffmpeg_executable_path);
 	(void) uszprintf(tempstr, (int) sizeof(tempstr) - 1, " -i \"%s\" -y \"%s\"", input, output);
-	(void) ustrcat(syscommand, tempstr);
+	(void) ustrzcat(syscommand, sizeof(syscommand), tempstr);
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tCalling FFMPEG as follows:  %s", syscommand);
 	eof_log(eof_log_string, 1);
 	(void) eof_system(syscommand);
@@ -1380,4 +1435,309 @@ double eof_fpos_distance(double p1, double p2)
 	}
 
 	return p2 - p1;
+}
+
+void eof_get_config_hex_conditional(char *section, char *name, int *var)
+{
+	if(section && name && var)
+	{	//If all parameters are valid
+		int ret = get_config_hex(section, name, 0x010203);
+		if(ret != 0x010203)
+		{	//If the current config file had a value for the specified variable
+			*var = ret;	//Return it through the pointer
+		}
+	}
+}
+
+int eof_random_hex(void)
+{
+	int color, r, g, b;
+
+	do{
+		r = ((unsigned int) rand()) % 255;	//8 bit red intensity
+		g = ((unsigned int) rand()) % 255;	//8 bit green intensity
+		b = ((unsigned int) rand()) % 255;	//8 bit blue intensity
+		color = (r << 16) + (g << 8) + b;
+	}while(color == 0x010203);	//Generate random colors until one that is allowed in the theme system is made
+
+	return color;
+}
+
+int eof_parse_four_digit_year(char *input, char *output)
+{
+	char buffer[5] = {0};
+	unsigned buff_index = 0, ctr;
+
+	if(!input || !output)
+		return 0;		//Invalid parameters
+
+	for(ctr = 0; input[ctr] != '\0'; ctr++)
+	{	//For each character in the input string
+		if(isdigit(input[ctr]))
+		{	//If it's a number
+			buffer[buff_index++] = input[ctr];	//Append it to the working buffer
+			if(buff_index == 4)
+			{	//If four consecutive digits have been read, copy them to the output string
+				output[0] = buffer[0];
+				output[1] = buffer[1];
+				output[2] = buffer[2];
+				output[3] = buffer[3];
+				output[4] = '\0';
+
+				return 1;	//Match found
+			}
+		}
+		else
+		{	//It's not a number, reset the working buffer
+			buff_index = 0;
+		}
+	}
+
+	return 0;	//No match found
+}
+
+int eof_download_file(char *url, char *dest, unsigned long delay, unsigned long delaycount)
+{
+	#ifndef ALLEGRO_WINDOWS
+		return 0;	//Not supported on other platforms
+	#else
+
+	long res;
+	unsigned long ctr;
+
+	(void) delete_file(dest);	//Delete the file if it exists
+	if(exists(dest))
+		return 0;		//Failed to delete destination file
+
+	eof_log("eof_download_file() entered", 2);
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tAttempting to download file \"%s\" to \"%s\"", url, dest);
+	eof_log(eof_log_string, 2);
+
+	DeleteUrlCacheEntry(url);	//Delete the online version file from browser cache to load the live data
+	res = URLDownloadToFile(NULL, url, dest, 0, NULL);
+	if(res == 0)
+	{	//If the file reportedly began downloading
+		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tDownload launched, waiting %lu ms", delay);
+		eof_log(eof_log_string, 2);
+		Idle(delay);	//Wait the specified number of milliseconds to check again
+		if(exists(dest))
+		{	//If the file now exists
+			eof_log("\tDownload succeeded", 2);
+			return 1;	//Success
+		}
+		for(ctr = 0; ctr < delaycount; ctr++)
+		{	//For the specified number of delay periods
+			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tDownload not completed, attempting retry #%lu in %lu ms", ctr + 1, delay);
+			eof_log(eof_log_string, 2);
+			Idle(delay);	//Wait the specified number of milliseconds to check again
+			if(exists(dest))
+			{	//If the file now exists
+				eof_log("\tDownload succeeded", 2);
+				return 1;	//Success
+			}
+		}
+	}
+
+	eof_log("\tDownload not completed", 2);
+	return 0;	//File did not download
+	#endif
+}
+
+unsigned long eof_parse_build_version(char *str)
+{
+	unsigned long index1 = 0, index2 = 0;
+	char number[5] = {0};
+
+	if(!str)
+		return 0;	//Invalid parameter
+
+	//Parse the build information
+	if(isdigit(str[index2]))
+	{	//A number character is expected for the major version number
+		number[index1++] = str[index2++];
+	}
+	else
+		return 0;	//Failed to parse major version
+
+	if(str[index2] == '.')
+	{	//Parse major revision number
+		index2++;	//Seek past decimal point
+		if(isdigit(str[index2]))
+		{	//A number character is expected for the major revision number
+			number[index1++] = str[index2++];
+		}
+		else
+			return 0;	//Failed to parse major revision
+	}
+	else
+	{	//Insert 0 for major revision number
+		number[index1++] = '0';
+	}
+	if((str[index2] == 'R') && (str[index2 + 1] == 'C'))
+	{	//Parse release candidate number
+		index2 += 2;	 //Seek past "RC"
+
+		if(isdigit(str[index2]))
+		{	//A number character is expected
+			number[index1++] = str[index2++];
+		}
+		else
+			return 0;	//Failed to parse release candidate number
+
+		//Allow for a second digit for the release candidate number
+		if(isdigit(str[index2]))
+		{	//A number character is expected
+			number[index1++] = str[index2++];
+		}
+	}
+	else
+	{	//Insert two zeroes for release candidate number
+		number[index1++] = '0';
+		number[index1++] = '0';
+	}
+	number[index1] = '\0';	//Truncate the string
+
+	return atol(number);
+}
+
+unsigned long eof_parse_mmddyyyy(char *str)
+{
+	char day[3] = {0}, month[3] = {0}, year[5] = {0};
+	unsigned long index1 = 0, index2 = 0, ctr;
+
+	if(!str)
+		return 0;	//Invalid parameter
+
+	//Parse up to two digits for the month
+	if(isdigit(str[index2]))
+		month[index1++] = str[index2++];
+	else
+		return 0;	//No digit present to define the month
+	if(isdigit(str[index2]))
+		month[index1++] = str[index2++];
+	month[index1] = '\0';	//Truncate month string
+	index1 = 0;
+
+	//Parse dash
+	if(str[index2] != '-')
+		return 0;	//No dash present to separate month and day
+	index2++;	//Seek past dash
+
+	//Parse up to two digits for the day
+	if(isdigit(str[index2]))
+		day[index1++] = str[index2++];
+	else
+		return 0;	//No digit present to define the day
+	if(isdigit(str[index2]))
+		day[index1++] = str[index2++];
+	day[index1] = '\0';	//Truncate day string
+	index1 = 0;
+
+	//Parse dash
+	if(str[index2] != '-')
+		return 0;	//No dash present to separate day and year
+	index2++;	//Seek past dash
+
+	//Parse four digits for the year
+	for(ctr = 0; ctr < 4; ctr++)
+	{
+		if(isdigit(str[index2]))
+			year[index1++] = str[index2++];
+		else
+			return 0;	//Invalid character for year
+	}
+	year[4] = '\0';	//Truncate year string
+
+	return (atol(year) * 10000) + (atol(month) * 100) + atol(day);
+}
+
+int eof_check_update(void)
+{
+	#ifndef ALLEGRO_WINDOWS
+		return 0;	//Not supported on other platforms
+	#else
+
+	char *online_url = "https://ignition4.customsforge.com/eof/latest.txt";
+	char dest_file[1024] = {0};
+	char *buffer = NULL, *hotfix, *build;
+	char running_version_string[30];
+	unsigned long online_ver = 0, online_date = 0, running_ver = 0, running_date = 0;
+
+
+	eof_log("eof_check_update() entered", 1);
+
+	//Download the data about the latest online build
+	if(eof_validate_temp_folder())
+	{	//Ensure the correct working directory and presence of the temporary folder
+		eof_log("\tCould not validate working directory and temp folder", 1);
+		return 0;	//Return failure
+	}
+
+	(void) snprintf(dest_file, sizeof(dest_file) - 1, "%slatest.txt", eof_temp_path_s);
+	if(!eof_download_file(online_url, dest_file, 500, 3))
+	{	//If the details about the latest EOF build could not be downloaded from Ignition
+		eof_log("\tCouldn't download", 1);
+		return 0;	//Return failure
+	}
+
+	buffer = (char *)eof_buffer_file(dest_file, 1, 1);	//Buffer the file into memory, adding a NULL terminator and discarding any byte order mark
+	if(!buffer)
+	{
+		eof_log("\tCouldn't buffer data", 1);
+		return 0;
+	}
+	build = strcasestr_spec(buffer, "version=");	//Look for the main build number
+	hotfix = strcasestr_spec(buffer, "hotfix=");	//Look for the hotfix build date
+	if(!build || !hotfix)
+	{
+		eof_log("\tCouldn't parse data", 1);
+		free(buffer);
+		return 0;	//If the dates couldn't be parsed from the downloaded file, return failure
+	}
+
+	//Parse the online build information
+	online_ver = eof_parse_build_version(build);
+	if(!online_ver)
+	{
+		eof_log("\tCorrupted data", 1);
+		free(buffer);
+		return 0;	//Failed to convert the string to a number
+	}
+	online_date = eof_parse_mmddyyyy(hotfix);	//Parse the online hotfix date
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tDetected online version:  %lu, hotfix date:  %lu", online_ver, online_date);
+	eof_log(eof_log_string, 1);
+	free(buffer);
+
+	//Parse the running build information
+	snprintf(running_version_string, sizeof(running_version_string) - 1, "%s", EOF_VERSION_STRING);
+	build = strcasestr_spec(running_version_string, "EOF v");	//In the internal version string, this prefixes the number
+	running_ver = eof_parse_build_version(build);
+	if(!running_ver)
+	{
+		eof_log("\tCorrupted data", 1);
+		return 0;	//Failed to convert the string to a number
+	}
+	hotfix = strcasestr_spec(running_version_string, "(");	//In the internal version string, any hotfix date would be after the first opening parenthesis
+	if(hotfix)
+	{	//If a hotfix date was defined
+		running_date = eof_parse_mmddyyyy(hotfix);	//Parse the running hotfix date
+	}
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tDetected running version:  %lu, hotfix date:  %lu", running_ver, running_date);
+	eof_log(eof_log_string, 1);
+
+	//Compare the latest online build information against the running build
+	if((online_ver > running_ver) || ((online_ver == running_ver) && (online_date > running_date)))
+	{	//If the online version is determined to be newer
+		int retval;
+
+		eof_log("\tUpdate detected", 1);
+		retval = alert("There is a newer version of EOF available online.", NULL, "Would you like to go to its download page?", "&Yes", "&No", 'y', 'n');
+		if(retval == 1)
+		{	//User opted to browse to the download page
+			(void) eof_system("start https://ignition4.customsforge.com/eof");
+		}
+	}
+
+	return 1;	//Success
+	#endif
 }

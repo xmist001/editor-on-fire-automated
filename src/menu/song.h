@@ -7,6 +7,7 @@
 #define EOF_INI_ADD_DIALOG_STRING_LENGTH 30
 
 extern MENU eof_track_selected_menu[];
+extern MENU eof_rs_focus_track_selected_menu[];
 extern MENU eof_catalog_menu[];
 extern MENU eof_song_piano_roll_menu[];
 extern MENU eof_song_seek_menu[];
@@ -97,9 +98,10 @@ int eof_custom_seek_beat_measure_edit_proc(int msg, DIALOG *d, int c);
 	//If the user types the letter m, sets the "measure" radio button in eof_seek_beat_measure_dialog[]
 	//All other input is filtered through eof_verified_edit_proc()
 int eof_menu_song_seek_beat_measure(void);			//Seeks to the specified beat or measure
-int eof_menu_song_seek_next_ch_sp_deployable_note(void);	//Seeks to the next note at which the detected star power meter level is 50% or more
 int eof_menu_song_seek_catalog_entry(void);			//Seeks to the current fret catalog entry
 int eof_menu_song_seek_timestamp(void);				//Seeks to a user specified timestamp
+int eof_menu_song_seek_start_point(void);				//Seeks to the start point, if defined
+int eof_menu_song_seek_end_point(void);				//Seeks to the end point, if defined
 
 int eof_menu_song_file_info(void);
 int eof_menu_song_ini_settings(void);
@@ -107,7 +109,7 @@ int eof_ini_dialog_add(DIALOG * d);		//Performs the INI setting add action prese
 int eof_ini_dialog_edit(DIALOG * d);		//Performs the INI setting edit action presented in the INI settings dialog
 int eof_ini_dialog_delete(DIALOG * d);		//Performs the INI setting delete action presented in the INI settings dialog
 void eof_ini_dialog_delete_helper(unsigned long index);	//Used by eof_ini_dialog_delete() to remove the specified INI setting from the active project in the active INI setting dialog
-void eof_ini_delete(unsigned long index);	//Delete the specified INI setting from the active project outside of INI setting dialogs
+void eof_ini_delete(EOF_SONG * sp, unsigned long index);	//Delete the specified INI setting from the specified project, outside of INI setting dialogs
 int eof_menu_song_properties(void);
 int eof_menu_song_test(char application);	//Launches the current chart in FoF if application is 1, otherwise launches the chart in Phase Shift
 int eof_menu_song_test_fof(void);	//Calls eof_menu_song_test() to launch the chart with FoF
@@ -146,6 +148,7 @@ int eof_menu_song_waveform_settings(void);
 int eof_menu_song_waveform(void);	//Toggle the display of the waveform on/off, generating the waveform data if necessary
 int eof_menu_song_spectrogram_settings(void);
 int eof_menu_song_spectrogram(void);	//Toggle the display of the spectrogram on/off, generating the spectrogram data if necessary
+int eof_menu_song_heatmap(void);	//Toggle the display of the heatmap on/off
 int eof_menu_song_add_silence(void);
 
 int eof_leading_silence_radio_proc(int msg, DIALOG *d, int c);
@@ -273,14 +276,18 @@ int eof_menu_song_doubly_compare_piano_rolls(void);
 	//Calls eof_menu_song_compare_piano_rolls() comparing the secondary piano roll against the primary piano roll
 	// and then vice-versa
 
-int eof_menu_song_toggle_ch_sp_durations(void);
-	//Toggles the display of durations for defined star power deployments will render in the editor window
-
 int eof_menu_song_add_floating_text_event_at_timestamp(unsigned long timestamp);
 	//Adds a floating text event at the specified timestamp
 int eof_menu_song_add_floating_text_event(void);
 	//Calls eof_menu_song_add_floating_text_event_at_timestamp() specifying the seek position as the timestamp
 int eof_menu_song_add_floating_text_event_at_mouse(void);
 	//Calls eof_menu_song_add_floating_text_event_at_timestamp() specifying the pen note (mouse) position as the timestamp
+
+int eof_audio_cues_slider_proc(int msg, DIALOG *d, int c);
+	//Behaves as the normal d_agup_slider_proc function, except if ASCII input for C is detected, it re-centers the target slider object's value and redraws the pan value strings in eof_audio_cues_dialog()
+int eof_chart_audio_pan_button_proc(int msg, DIALOG *d, int c);
+	//Centers the audio left/right pan audio cue slider setting when activated
+int eof_midi_audio_pan_button_proc(int msg, DIALOG *d, int c);
+	//Centers the MIDI left/right pan audio cue slider setting when activated
 
 #endif

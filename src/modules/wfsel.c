@@ -11,6 +11,7 @@
 #endif
 
 #include "wfsel.h"
+#include "../utility.h"
 
 #ifdef USEMEMWATCH
 #include "../memwatch.h"
@@ -44,8 +45,8 @@ NCDFS_FILTER_LIST * ncdfs_filter_list_create(void)
 
 int ncdfs_filter_list_add(NCDFS_FILTER_LIST * lp, char * ext, char * desc, int df)
 {
-	ustrcpy(lp->filter[lp->filters].extension, ext);
-	ustrcpy(lp->filter[lp->filters].description, desc);
+	ustrzcpy(lp->filter[lp->filters].extension, sizeof(lp->filter[0].extension), ext);
+	ustrzcpy(lp->filter[lp->filters].description, sizeof(lp->filter[0].description), desc);
 	if(df)
 	{
 		lp->default_filter = lp->filters;
@@ -91,10 +92,10 @@ static int ncd_file_select_allegro_want_all(NCDFS_FILTER_LIST * lp)
 			{
 				if(i > 0)
 				{
-					strcat(pattern, ";");
+					eof_strncat(pattern, ";", 1024);
 				}
-				strcat(pattern, "*.");
-				strcat(pattern, lp->filter[i].extension);
+				eof_strncat(pattern, "*.", 1024);
+				eof_strncat(pattern, lp->filter[i].extension, 1024);
 			}
 		}
 
@@ -118,7 +119,8 @@ static int ncd_file_select_allegro_want_all(NCDFS_FILTER_LIST * lp)
 			c = al_get_native_file_dialog_count(fcp);
 			if(c > 0)
 			{
-				strcpy(ncdfs_internal_return_path, al_get_native_file_dialog_path(fcp, 0));
+				strncpy(ncdfs_internal_return_path, al_get_native_file_dialog_path(fcp, 0), 1024 - 1);	//Guarantee the destination buffer cannot overflow
+				ncdfs_internal_return_path[1024 - 1] = '\0';	//Guarantee the string is terminated
 			}
 			al_destroy_native_file_dialog(fcp);
 			if(c > 0)
@@ -143,7 +145,7 @@ char * ncd_file_select_allegro(int type, char * initial, const char * title, NCD
 	}
 	else
 	{
-		ustrcpy(ncdfs_internal_return_path, initial);
+		ustrzcpy(ncdfs_internal_return_path, sizeof(ncdfs_internal_return_path), initial);
 	}
 
 	/* build filter string */
@@ -159,7 +161,7 @@ char * ncd_file_select_allegro(int type, char * initial, const char * title, NCD
 		}
 		else
 		{
-			ustrcpy(realfilter, "");
+			ustrzcpy(realfilter, sizeof(realfilter), "");
 			epos = 0;
 			for(i = 0; i < lp->filters; i++)
 			{
@@ -213,11 +215,11 @@ char * ncd_file_select(int type, char * initial, const char * title, NCDFS_FILTE
 
 			if(!initial)
 			{
-				ustrcpy(ncdfs_internal_return_path, "");
+				ustrzcpy(ncdfs_internal_return_path, sizeof(ncdfs_internal_return_path), "");
 			}
 			else
 			{
-				ustrcpy(ncdfs_internal_return_path, initial);
+				ustrzcpy(ncdfs_internal_return_path, sizeof(ncdfs_internal_return_path), initial);
 			}
 
 			/* build filter string */
@@ -378,7 +380,7 @@ char * ncd_folder_select(char * title)
 			{
 				SHGetPathFromIDList(pidl, ncdfs_internal_windows_return_folder);
 				uconvert((char *)ncdfs_internal_windows_return_folder, U_UNICODE, ncdfs_internal_return_folder, U_UTF8, 4096);
-				ustrcat(ncdfs_internal_return_folder, "\\");
+				ustrzcat(ncdfs_internal_return_folder, sizeof(ncdfs_internal_return_folder), "\\");
 				return ncdfs_internal_return_folder;
 			}
 			return NULL;

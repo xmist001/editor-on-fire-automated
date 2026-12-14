@@ -35,9 +35,6 @@
 #include "../memwatch.h"
 #endif
 
-char eof_track_selected_menu_text[EOF_TRACKS_MAX][EOF_TRACK_NAME_SIZE+1] = {{0}};
-	//Allow an extra leading space due to the checkmark erasing the first character in each string
-
 char eof_raw_midi_track_error[] = "(error)";
 struct eof_MIDI_data_track *eof_parsed_MIDI;
 char eof_raw_midi_track_undo_made;
@@ -79,6 +76,8 @@ MENU eof_song_seek_menu[] =
 	{"&Catalog entry", eof_menu_song_seek_catalog_entry, NULL, 0, NULL},
 	{"Rewind\tR", eof_menu_song_seek_rewind, NULL, 0, NULL},
 	{"&Timestamp", eof_menu_song_seek_timestamp, NULL, 0, NULL},
+	{"&Start point", eof_menu_song_seek_start_point, NULL, 0, NULL},
+	{"&End point", eof_menu_song_seek_end_point, NULL, 0, NULL},
 	{"", NULL, NULL, 0, NULL},
 	{"Previous Screen\t" CTRL_NAME "+PGUP", eof_menu_song_seek_previous_screen, NULL, 0, NULL},
 	{"Next Screen\t" CTRL_NAME "+PGDN", eof_menu_song_seek_next_screen, NULL, 0, NULL},
@@ -93,27 +92,36 @@ MENU eof_song_seek_menu[] =
 	{"Previous TS change", eof_menu_song_seek_previous_ts_change, NULL, 0, NULL},
 	{"Next TS change", eof_menu_song_seek_next_ts_change, NULL, 0, NULL},
 	{"Beat/&Measure\t" CTRL_NAME "+Shift+B", eof_menu_song_seek_beat_measure, NULL, 0, NULL},
-	{"", NULL, NULL, 0, NULL},
-	{"Next CH &SP deployable note", eof_menu_song_seek_next_ch_sp_deployable_note, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
 MENU eof_track_selected_menu[EOF_TRACKS_MAX] =
 {
-	{eof_track_selected_menu_text[0], eof_menu_track_selected_1, NULL, D_SELECTED | D_USER, NULL},
-	{eof_track_selected_menu_text[1], eof_menu_track_selected_2, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[2], eof_menu_track_selected_3, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[3], eof_menu_track_selected_4, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[4], eof_menu_track_selected_5, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[5], eof_menu_track_selected_6, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[6], eof_menu_track_selected_7, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[7], eof_menu_track_selected_8, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[8], eof_menu_track_selected_9, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[9], eof_menu_track_selected_10, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[10], eof_menu_track_selected_11, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[11], eof_menu_track_selected_12, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[12], eof_menu_track_selected_13, NULL, D_USER, NULL},
-	{eof_track_selected_menu_text[13], eof_menu_track_selected_14, NULL, D_USER, NULL},
+	{eof_menu_track_names[0], eof_menu_track_selected_1, NULL, D_SELECTED | D_USER, NULL},
+	{eof_menu_track_names[1], eof_menu_track_selected_2, NULL, D_USER, NULL},
+	{eof_menu_track_names[2], eof_menu_track_selected_3, NULL, D_USER, NULL},
+	{eof_menu_track_names[3], eof_menu_track_selected_4, NULL, D_USER, NULL},
+	{eof_menu_track_names[4], eof_menu_track_selected_5, NULL, D_USER, NULL},
+	{eof_menu_track_names[5], eof_menu_track_selected_6, NULL, D_USER, NULL},
+	{eof_menu_track_names[6], eof_menu_track_selected_7, NULL, D_USER, NULL},
+	{eof_menu_track_names[7], eof_menu_track_selected_8, NULL, D_USER, NULL},
+	{eof_menu_track_names[8], eof_menu_track_selected_9, NULL, D_USER, NULL},
+	{eof_menu_track_names[9], eof_menu_track_selected_10, NULL, D_USER, NULL},
+	{eof_menu_track_names[10], eof_menu_track_selected_11, NULL, D_USER, NULL},
+	{eof_menu_track_names[11], eof_menu_track_selected_12, NULL, D_USER, NULL},
+	{eof_menu_track_names[12], eof_menu_track_selected_13, NULL, D_USER, NULL},
+	{eof_menu_track_names[13], eof_menu_track_selected_14, NULL, D_USER, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_rs_focus_track_selected_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[5], eof_menu_track_selected_6, NULL, D_USER, NULL},
+	{eof_menu_track_names[7], eof_menu_track_selected_8, NULL, D_USER, NULL},
+	{eof_menu_track_names[8], eof_menu_track_selected_9, NULL, D_USER, NULL},
+	{eof_menu_track_names[10], eof_menu_track_selected_11, NULL, D_USER, NULL},
+	{eof_menu_track_names[11], eof_menu_track_selected_12, NULL, D_USER, NULL},
+	{eof_menu_track_names[13], eof_menu_track_selected_14, NULL, D_USER, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -198,8 +206,8 @@ MENU eof_song_menu[] =
 	{"Display semitones as flat", eof_display_flats_menu, NULL, 0, NULL},
 	{"&Waveform Graph", NULL, eof_waveform_menu, 0, NULL},
 	{"Spectrogra&m", NULL, eof_spectrogram_menu, 0, NULL},
+	{"Show &Heatmap", eof_menu_song_heatmap, NULL, 0, NULL},
 	{"Highlight non grid snapped notes", eof_menu_song_highlight_non_grid_snapped_notes, NULL, 0, NULL},
-	{"Show C&H SP durations", eof_menu_song_toggle_ch_sp_durations, NULL, 0, NULL},
 	{"", NULL, NULL, 0, NULL},
 	{"&Catalog", NULL, eof_catalog_menu, 0, NULL},
 	{"&INI Settings", eof_menu_song_ini_settings, NULL, 0, NULL},
@@ -290,8 +298,27 @@ void eof_prepare_song_menu(void)
 	unsigned long totalnotecount = 0;
 
 	if(eof_song && eof_song_loaded)
-	{//If a chart is loaded
+	{	//If a chart is loaded
 		char bmcount = 0;
+
+		if(eof_rocksmith_focus)
+		{	//If non Rocksmith related menu items are to be hidden
+			eof_song_menu[11].flags = D_DISABLED | D_HIDDEN;	//Hide "Song>INI Settings"
+			eof_song_menu[18].flags = D_DISABLED | D_HIDDEN;	//Hide "Song>Manage raw MIDI tracks"
+			eof_song_menu[20].flags = D_DISABLED | D_HIDDEN;	//Hide line separator
+			eof_song_menu[21].flags = D_DISABLED | D_HIDDEN;	//Hide "Song>Test song>"
+
+			eof_song_menu[1].child = eof_rs_focus_track_selected_menu;	//Replace Song>Track> with just the vocal and pro guitar tracks
+		}
+		else
+		{
+			eof_song_menu[11].flags = 0;
+			eof_song_menu[18].flags = 0;
+			eof_song_menu[20].flags = 0;
+			eof_song_menu[21].flags = 0;
+
+			eof_song_menu[1].child = eof_track_selected_menu;	//Restore the complete Song>Track> menu
+		}
 
 		for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
 		{	//For each note in the active track
@@ -308,7 +335,7 @@ void eof_prepare_song_menu(void)
 				}
 				lastnote = i;
 			}
-			if((type == eof_note_type) && (pos < ((eof_music_pos.value >= eof_av_delay) ? eof_music_pos.value - eof_av_delay : 0)))
+			if((type == eof_note_type) && (pos < ((eof_music_pos.value >= eof_av_delay) ? EOF_SEEK_POS : 0)))
 			{	//If the note is earlier than the seek position
 				seekp = 1;
 				if(eof_note_is_highlighted(eof_song, eof_selected_track, i))
@@ -316,7 +343,7 @@ void eof_prepare_song_menu(void)
 					seekph = 1;
 				}
 			}
-			if((type == eof_note_type) && (pos > ((eof_music_pos.value >= eof_av_delay) ? eof_music_pos.value - eof_av_delay : 0)))
+			if((type == eof_note_type) && (pos > ((eof_music_pos.value >= eof_av_delay) ? EOF_SEEK_POS : 0)))
 			{	//If the note is later than the seek position
 				seekn = 1;
 				if(eof_note_is_highlighted(eof_song, eof_selected_track, i))
@@ -329,35 +356,32 @@ void eof_prepare_song_menu(void)
 		/* track */
 		for(i = 0; i < EOF_TRACKS_MAX; i++)
 		{
-			char *ptr = eof_track_selected_menu_text[i];	//Do this to work around false alarm warnings
-			eof_track_selected_menu[i].flags = 0;
-			if((i + 1 < EOF_TRACKS_MAX) && (i + 1 < eof_song->tracks) && (eof_song->track[i + 1] != NULL))
-			{	//If the track exists, copy its name into the string used by the track menu
-				ptr[0] = ' ';	//Add a leading space
-				(void) ustrcpy(&(ptr[1]),eof_song->track[i+1]->name);
-					//Append the track name to the menu string, starting at index 1
-			}
-			else
-			{	//Write a blank string for the track name
-				(void) ustrcpy(eof_track_selected_menu_text[i],"");
-			}
+			eof_track_selected_menu[i].flags = 0;	//Clear the check status for the tracks
 		}
-		eof_track_selected_menu[eof_selected_track-1].flags = D_SELECTED;	//Track numbering begins at 1 instead of 0
+		eof_track_selected_menu[eof_selected_track-1].flags = D_SELECTED;	//Check the currently active track (EOF's track numbering begins at 1 instead of 0)
+
+		//For the Rocksmith focus Song>Track> menu, replicate the checked/unchecked status for each track entry
+		eof_rs_focus_track_selected_menu[0].flags = eof_track_selected_menu[5].flags;	//PART VOCALS
+		eof_rs_focus_track_selected_menu[1].flags = eof_track_selected_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_track_selected_menu[2].flags = eof_track_selected_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_track_selected_menu[3].flags = eof_track_selected_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_track_selected_menu[4].flags = eof_track_selected_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_track_selected_menu[5].flags = eof_track_selected_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 		/* seek start */
 		if(eof_music_pos.value == eof_av_delay)
 		{	//If the seek position is already at the start of the chart
 			eof_song_seek_menu[2].flags = D_DISABLED;	//Seek start
-			eof_song_seek_menu[15].flags = D_DISABLED;	//Previous beat
+			eof_song_seek_menu[17].flags = D_DISABLED;	//Previous beat
 		}
 		else
 		{
 			eof_song_seek_menu[2].flags = 0;
-			eof_song_seek_menu[15].flags = 0;
+			eof_song_seek_menu[17].flags = 0;
 		}
 
 		eof_song_seek_menu[3].flags = (eof_music_pos.value >= eof_music_length - 1) ? D_DISABLED : 0;	//Update "Seek>End of audio" enable status, depending on whether the seek position is already at the end of the chart
-		eof_song_seek_menu[16].flags = (eof_music_pos.value - eof_av_delay < eof_song->beat[eof_song->beats - 1]->pos) ? 0 : D_DISABLED;	//Update "Next beat" enable status, depending on whether the seek position is before the last beat marker
+		eof_song_seek_menu[18].flags = (EOF_SEEK_POS < eof_song->beat[eof_song->beats - 1]->pos) ? 0 : D_DISABLED;	//Update "Next beat" enable status, depending on whether the seek position is before the last beat marker
 
 		/* Song>Catalog>Show */
 		/* Song>Catalog>Edit name */
@@ -387,7 +411,7 @@ void eof_prepare_song_menu(void)
 		if(totalnotecount)
 		{	//If there are any notes in the active track difficulty
 			/* seek first note */
-			if((firstnote >= 0) && (eof_get_note_pos(eof_song, eof_selected_track, firstnote) == eof_music_pos.value - eof_av_delay))
+			if((firstnote >= 0) && (eof_get_note_pos(eof_song, eof_selected_track, firstnote) == EOF_SEEK_POS))
 			{	//If the seek position is already at the first note
 				eof_song_seek_note_menu[0].flags = D_DISABLED;	//Note>First note
 			}
@@ -397,7 +421,7 @@ void eof_prepare_song_menu(void)
 			}
 
 			/* seek last note */
-			if((lastnote >= 0) && (eof_get_note_pos(eof_song, eof_selected_track, lastnote) == eof_music_pos.value - eof_av_delay))
+			if((lastnote >= 0) && (eof_get_note_pos(eof_song, eof_selected_track, lastnote) == EOF_SEEK_POS))
 			{
 				eof_song_seek_note_menu[1].flags = D_DISABLED;	//Note>Last note
 			}
@@ -416,19 +440,19 @@ void eof_prepare_song_menu(void)
 		eof_song_seek_note_menu[3].flags = seekn ? 0 : D_DISABLED;	//Update Song>Seek>Note>Next enable status
 		eof_song_seek_note_menu[4].flags = seekph ? 0 : D_DISABLED;	//Update "Song>Seek>Note>Previous h.l" enable status
 		eof_song_seek_note_menu[5].flags = seeknh ? 0 : D_DISABLED;	//Update "Song>Seek>Note>Next h.l" enable status
-		eof_song_seek_menu[9].flags = (eof_music_pos.value <= eof_av_delay) ? D_DISABLED : 0;	//Update "Song>Seek>Previous screen" enable status
-		eof_song_seek_menu[10].flags = (eof_music_pos.value >= eof_music_length - 1) ? D_DISABLED : 0;	//Update "Song>Seek>Next screen" enable status
+		eof_song_seek_menu[11].flags = (eof_music_pos.value <= eof_av_delay) ? D_DISABLED : 0;	//Update "Song>Seek>Previous screen" enable status
+		eof_song_seek_menu[12].flags = (eof_music_pos.value >= eof_music_length - 1) ? D_DISABLED : 0;	//Update "Song>Seek>Next screen" enable status
 
 		/* previous/next grid snap/anchor */
 		if(eof_snap_mode == EOF_SNAP_OFF)
 		{	//If grid snap is disabled
-			eof_song_seek_menu[11].flags = D_DISABLED;	//Previous grid snap
-			eof_song_seek_menu[12].flags = D_DISABLED;	//Next grid snap
+			eof_song_seek_menu[13].flags = D_DISABLED;	//Previous grid snap
+			eof_song_seek_menu[14].flags = D_DISABLED;	//Next grid snap
 		}
 		else
 		{
-			eof_song_seek_menu[11].flags = 0;			//Previous grid snap
-			eof_song_seek_menu[12].flags = 0;			//Next grid snap
+			eof_song_seek_menu[13].flags = 0;			//Previous grid snap
+			eof_song_seek_menu[14].flags = 0;			//Next grid snap
 		}
 
 		/* seek bookmark # */
@@ -449,37 +473,40 @@ void eof_prepare_song_menu(void)
 		eof_song_seek_menu[0].flags = bmcount ? 0 : D_DISABLED;	//Update Song>Seek>Bookmark menu enable status
 
 		/* Previous TS change */
-		eof_song_seek_menu[19].flags = D_DISABLED;	//Previous TS change
-		i = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+		eof_song_seek_menu[21].flags = D_DISABLED;	//Previous TS change
+		i = eof_get_beat(eof_song, EOF_SEEK_POS);
 		while(eof_beat_num_valid(eof_song, i))
 		{	//For each beat at or before the current seek position
 			if(eof_get_ts(eof_song, NULL, NULL, i) == 1)
 			{	//If this beat has a time signature change
-				if(eof_song->beat[i]->pos < eof_music_pos.value - eof_av_delay)
+				if(eof_song->beat[i]->pos < EOF_SEEK_POS)
 				{	//If this beat is before the existing seek position
-					eof_song_seek_menu[19].flags = 0;
+					eof_song_seek_menu[21].flags = 0;
 					break;	//Break from the loop
 				}
 			}
 			i--;	//Check previous beat
 		}
 
-		eof_song_seek_menu[20].flags = D_DISABLED;	//Next TS change
-		i = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+		/* seek to start and end points */
+		eof_song_seek_menu[8].flags = (eof_song->tags->start_point != ULONG_MAX) ? 0: D_DISABLED;
+		eof_song_seek_menu[9].flags = (eof_song->tags->end_point != ULONG_MAX) ? 0: D_DISABLED;
+
+		eof_song_seek_menu[22].flags = D_DISABLED;	//Next TS change
+		i = eof_get_beat(eof_song, EOF_SEEK_POS);
 		while(eof_beat_num_valid(eof_song, i))
 		{	//For each beat at or before the current seek position
 			if(eof_get_ts(eof_song, NULL, NULL, i) == 1)
 			{	//If this beat has a time signature change
-				if(eof_song->beat[i]->pos > eof_music_pos.value - eof_av_delay)
+				if(eof_song->beat[i]->pos > EOF_SEEK_POS)
 				{	//If this beat is after the existing seek position
-					eof_song_seek_menu[20].flags = 0;
+					eof_song_seek_menu[22].flags = 0;
 					break;	//Break from the loop
 				}
 			}
 			i++;	//Check next beat
 		}
 
-		eof_song_seek_menu[23].flags = (eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT) ? 0 : D_DISABLED;	//Update "Song>Seek>Next CH SP deployable note" enable status
 		eof_song_menu[4].flags = eof_display_flats ? D_SELECTED : 0;	//Update "Song>Display semitones as flat" check status
 
 		//Update Song>Catalog>Add enable status, depending on whether any notes are selected (explicitly or implicitly)
@@ -558,16 +585,9 @@ void eof_prepare_song_menu(void)
 			}
 		}
 
-		eof_song_menu[7].flags = eof_song->tags->highlight_unsnapped_notes ? D_SELECTED : 0;	//Update "Song>Highlight non grid snapped notes" check status
+		eof_song_menu[8].flags = eof_song->tags->highlight_unsnapped_notes ? D_SELECTED : 0;	//Update "Song>Highlight non grid snapped notes" check status
 		eof_song_menu[13].flags = eof_silence_loaded ? D_DISABLED : 0;	//Update "Song>Leading silence" enable status
 		eof_song_menu[14].flags = eof_song->tags->click_drag_disabled ? D_SELECTED : 0;	//Update "Song>Disable click and drag" check status
-
-		if(eof_track_is_legacy_guitar(eof_song, eof_selected_track) || eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
-		{	//If the active track is a legacy guitar or drum track
-			eof_song_menu[8].flags = eof_show_ch_sp_durations ? D_SELECTED : 0;	//Update "Song>Show CH SP durations" check status
-		}
-		else
-			eof_song_menu[8].flags = D_DISABLED | D_HIDDEN;
 
 		/* enable pro guitar and rocksmith submenus */
 		if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
@@ -756,7 +776,7 @@ int eof_menu_song_seek_previous_note(void)
 
 	for(i = eof_get_track_size(eof_song, eof_selected_track); i > 0; i--)
 	{	//For each note in the active track, in reverse order
-		if((eof_get_note_type(eof_song, eof_selected_track, i - 1) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i - 1) < ((eof_music_pos.value >= eof_av_delay) ? eof_music_pos.value - eof_av_delay : 0)))
+		if((eof_get_note_type(eof_song, eof_selected_track, i - 1) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i - 1) < ((eof_music_pos.value >= eof_av_delay) ? EOF_SEEK_POS : 0)))
 		{	//If this is the first note before the current seek position
 			eof_set_seek_position(eof_get_note_pos(eof_song, eof_selected_track, i - 1) + eof_av_delay);
 			break;
@@ -771,7 +791,7 @@ int eof_menu_song_seek_previous_highlighted_note(void)
 
 	for(i = eof_get_track_size(eof_song, eof_selected_track); i > 0; i--)
 	{	//For each note in the active track
-		if((eof_get_note_type(eof_song, eof_selected_track, i - 1) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i - 1) < ((eof_music_pos.value >= eof_av_delay) ? eof_music_pos.value - eof_av_delay : 0)))
+		if((eof_get_note_type(eof_song, eof_selected_track, i - 1) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i - 1) < ((eof_music_pos.value >= eof_av_delay) ? EOF_SEEK_POS : 0)))
 		{
 			if(eof_note_is_highlighted(eof_song, eof_selected_track, i - 1))
 			{	//If either the static or dynamic highlight flag of this note is set
@@ -789,7 +809,7 @@ int eof_menu_song_seek_next_note(void)
 
 	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
 	{	//For each note in the active track
-		if((eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i) < eof_chart_length) && (eof_get_note_pos(eof_song, eof_selected_track, i) > ((eof_music_pos.value >= eof_av_delay) ? eof_music_pos.value - eof_av_delay : 0)))
+		if((eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i) < eof_chart_length) && (eof_get_note_pos(eof_song, eof_selected_track, i) > ((eof_music_pos.value >= eof_av_delay) ? EOF_SEEK_POS : 0)))
 		{	//If this is the first note after the current seek position
 			eof_set_seek_position(eof_get_note_pos(eof_song, eof_selected_track, i) + eof_av_delay);
 			break;
@@ -804,7 +824,7 @@ int eof_menu_song_seek_next_highlighted_note(void)
 
 	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
 	{	//For each note in the active track
-		if((eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i) < eof_chart_length) && (eof_get_note_pos(eof_song, eof_selected_track, i) > ((eof_music_pos.value >= eof_av_delay) ? eof_music_pos.value - eof_av_delay : 0)))
+		if((eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type) && (eof_get_note_pos(eof_song, eof_selected_track, i) < eof_chart_length) && (eof_get_note_pos(eof_song, eof_selected_track, i) > ((eof_music_pos.value >= eof_av_delay) ? EOF_SEEK_POS : 0)))
 		{
 			if(eof_note_is_highlighted(eof_song, eof_selected_track, i))
 			{	//If either the static or dynamic highlight flag of this note is set
@@ -923,7 +943,7 @@ void eof_song_seek_partial_screen(int direction)
 	amount *= labs(direction);	//Scale the seek by the number of ticks the scroll wheel was moved
 	if(direction < 0)
 	{	//Seek backward
-		if(eof_music_pos.value - eof_av_delay < amount)
+		if(EOF_SEEK_POS < amount)
 		{	//Cannot seek back by this amount
 			(void) eof_menu_song_seek_start();
 		}
@@ -1074,15 +1094,15 @@ int eof_menu_song_properties(void)
 	eof_render();
 	eof_color_dialog(eof_song_properties_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_song_properties_dialog);
-	(void) ustrcpy(eof_etext, eof_song->tags->title);
-	(void) ustrcpy(eof_etext2, eof_song->tags->artist);
-	(void) ustrcpy(eof_etext3, eof_song->tags->frettist);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), eof_song->tags->title);
+	(void) ustrzcpy(eof_etext2, sizeof(eof_etext2), eof_song->tags->artist);
+	(void) ustrzcpy(eof_etext3,sizeof(eof_etext3),  eof_song->tags->frettist);
 	(void) snprintf(eof_etext4, sizeof(eof_etext4) - 1, "%ld", eof_song->tags->ogg[0].midi_offset);
-	(void) ustrcpy(eof_etext5, eof_song->tags->year);
-	(void) ustrcpy(eof_etext6, eof_song->tags->loading_text);
-	(void) ustrcpy(eof_etext8, eof_song->tags->album);
-	(void) ustrcpy(eof_etext9, eof_song->tags->genre);
-	(void) ustrcpy(eof_etext10, eof_song->tags->tracknumber);
+	(void) ustrzcpy(eof_etext5, sizeof(eof_etext5), eof_song->tags->year);
+	(void) ustrzcpy(eof_etext6, sizeof(eof_etext6), eof_song->tags->loading_text);
+	(void) ustrzcpy(eof_etext8, sizeof(eof_etext8), eof_song->tags->album);
+	(void) ustrzcpy(eof_etext9, sizeof(eof_etext9), eof_song->tags->genre);
+	(void) ustrzcpy(eof_etext10, sizeof(eof_etext10), eof_song->tags->tracknumber);
 	eof_song_properties_dialog[23].flags = eof_song->tags->lyrics ? D_SELECTED : 0;
 	eof_song_properties_dialog[24].flags = eof_song->tags->eighth_note_hopo ? D_SELECTED : 0;
 	eof_song_properties_dialog[25].flags = eof_song->tags->eof_fret_hand_pos_1_pg ? D_SELECTED : 0;
@@ -1129,21 +1149,21 @@ int eof_menu_song_properties(void)
 			allegro_message("Text too large for allocated buffer!");
 			return 1;
 		}
-		(void) ustrcpy(eof_song->tags->title, eof_etext);
-		(void) ustrcpy(eof_song->tags->artist, eof_etext2);
-		(void) ustrcpy(eof_song->tags->frettist, eof_etext3);
-		(void) ustrcpy(eof_song->tags->year, eof_etext5);
-		(void) ustrcpy(eof_song->tags->loading_text, eof_etext6);
-		(void) ustrcpy(eof_song->tags->album, eof_etext8);
-		(void) ustrcpy(eof_song->tags->genre, eof_etext9);
-		(void) ustrcpy(eof_song->tags->tracknumber, eof_etext10);
+		(void) ustrzcpy(eof_song->tags->title, sizeof(eof_song->tags->title), eof_etext);
+		(void) ustrzcpy(eof_song->tags->artist, sizeof(eof_song->tags->artist), eof_etext2);
+		(void) ustrzcpy(eof_song->tags->frettist, sizeof(eof_song->tags->frettist), eof_etext3);
+		(void) ustrzcpy(eof_song->tags->year, sizeof(eof_song->tags->year), eof_etext5);
+		(void) ustrzcpy(eof_song->tags->loading_text, sizeof(eof_song->tags->loading_text), eof_etext6);
+		(void) ustrzcpy(eof_song->tags->album, sizeof(eof_song->tags->album), eof_etext8);
+		(void) ustrzcpy(eof_song->tags->genre, sizeof(eof_song->tags->genre), eof_etext9);
+		(void) ustrzcpy(eof_song->tags->tracknumber, sizeof(eof_song->tags->tracknumber), eof_etext10);
 		eof_song->tags->lyrics = newlyrics;
 		eof_song->tags->eighth_note_hopo = neweighth_note_hopo;
 		eof_song->tags->eof_fret_hand_pos_1_pg = neweof_fret_hand_pos_1_pg;
 		eof_song->tags->eof_fret_hand_pos_1_pb = neweof_fret_hand_pos_1_pb;
 		eof_song->tags->accurate_ts = newaccurate_ts;
 		eof_song->tags->foflc_export_without_pitch_shifts = newfoflc_export_without_pitch_shifts;
-		(void) ustrcpy(eof_last_frettist, eof_etext3);
+		(void) ustrzcpy(eof_last_frettist, sizeof(eof_last_frettist), eof_etext3);
 		if(!eof_is_number(eof_etext4))
 		{
 			invalid = 1;
@@ -1179,7 +1199,6 @@ int eof_menu_song_properties(void)
 			}
 			eof_clear_input();
 		}
-		eof_song_reapply_all_dynamic_highlighting();
 		if(eof_etext7[0] != '\0')
 		{	//If the band difficulty field is populated
 			difficulty = eof_etext7[0] - '0';	//Convert the ASCII character to its numerical value
@@ -1191,6 +1210,7 @@ int eof_menu_song_properties(void)
 		if(!undo_made && (difficulty != eof_song->tags->difficulty))
 		{	//If the band difficulty field was edited, make an undo state if one hasn't been made already
 			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+			undo_made = 1;
 		}
 		eof_song->tags->difficulty = difficulty;	//Save the value reflected by the band difficulty field
 		if(eof_song->tags->accurate_ts != oldaccurate_ts)
@@ -1218,7 +1238,7 @@ int eof_menu_song_properties(void)
 		}
 		eof_truncate_chart(eof_song);
 		eof_fixup_notes(eof_song);
-		eof_fix_window_title();
+		eof_window_title_dirty = 1;
 	}//User clicked OK
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
@@ -1289,32 +1309,32 @@ int eof_menu_song_test(char application)
 	(void) eof_mkdir("EOFTemp");
 
 	/* save temporary song */
-	(void) ustrcpy(temppath, songs_path);
-	(void) ustrcat(temppath, "EOFTemp\\");
-	(void) append_filename(temppath2, temppath, "notes.eof", 1024);
+	(void) ustrzcpy(temppath, sizeof(temppath), songs_path);
+	(void) ustrzcat(temppath, sizeof(temppath), "EOFTemp\\");
+	(void) append_filename(temppath2, temppath, "notes.eof", sizeof(temppath2));
 	eof_sort_notes(eof_song);
 	eof_fixup_notes(eof_song);
 	if(!eof_save_song(eof_song, temppath2))
 	{
 		allegro_message("Song could not be tested!\nMake sure you set the %s song folder correctly (\"Link To %s\")!", appdisplayname, appdisplayname);
-		get_executable_name(temppath, 1024);
-		(void) replace_filename(temppath, temppath, "", 1024);
+		get_executable_name(temppath, sizeof(temppath));
+		(void) replace_filename(temppath, temppath, "", sizeof(temppath));
 		(void) eof_chdir(temppath);
 		eof_show_mouse(NULL);
 		eof_cursor_visible = 1;
 		eof_pen_visible = 1;
 		return 1;
 	}
-	(void) append_filename(temppath2, temppath, "notes.mid", 1024);
+	(void) append_filename(temppath2, temppath, "notes.mid", sizeof(temppath2));
 	(void) eof_export_midi(eof_song, temppath2, 0, 1, 1, 0);	//Export the temporary MIDI, make pitchless/phraseless lyric corrections automatically
-	(void) append_filename(temppath2, temppath, "song.ini", 1024);
+	(void) append_filename(temppath2, temppath, "song.ini", sizeof(temppath2));
 	(void) eof_save_ini(eof_song, temppath2, 1);
 	(void) snprintf(syscommand, sizeof(syscommand) - 1, "%sguitar.ogg", eof_song_path);
 	(void) snprintf(temppath2, sizeof(temppath2) - 1, "%sEOFTemp\\guitar.ogg", songs_path);
 	(void) eof_copy_file(syscommand, temppath2);
 
 	/* switch to the applicable rhythm game's program folder */
-	(void) replace_filename(temppath, executablepath, "", 1024);
+	(void) replace_filename(temppath, executablepath, "", sizeof(temppath));
 	if(eof_chdir(temppath))
 	{
 		allegro_message("Song could not be tested!\nMake sure you set the %s song folder correctly (\"Link To %s\")!", appdisplayname, appdisplayname);
@@ -1324,13 +1344,13 @@ int eof_menu_song_test(char application)
 	/* execute appropriate application to launch chart */
 	if(application == 1)
 	{	//If the user wants to test the chart in FoF
-		(void) ustrcpy(syscommand, executablename);
-		(void) ustrcat(syscommand, " -p \"EOFTemp\" -D ");
+		(void) ustrzcpy(syscommand, sizeof(syscommand), executablename);
+		(void) ustrzcat(syscommand, sizeof(syscommand), " -p \"EOFTemp\" -D ");
 		(void) uszprintf(temppath, (int) sizeof(temppath) - 1, "%d", difficulty);
-		(void) ustrcat(syscommand, temppath);
-		(void) ustrcat(syscommand, " -P ");
+		(void) ustrzcat(syscommand, sizeof(syscommand), temppath);
+		(void) ustrzcat(syscommand, sizeof(syscommand), " -P ");
 		(void) uszprintf(temppath, (int) sizeof(temppath) - 1, "%d", part);
-		(void) ustrcat(syscommand, temppath);
+		(void) ustrzcat(syscommand, sizeof(syscommand), temppath);
 		(void) eof_system(syscommand);
 	}
 	else
@@ -1340,7 +1360,7 @@ int eof_menu_song_test(char application)
 		if(phaseshiftfp)
 		{
 			(void) fprintf(phaseshiftfp, "cd %s\n", temppath);
-			(void) replace_filename(temppath, temppath2, "", 1024);	//Get the path to the temporary chart's folder
+			(void) replace_filename(temppath, temppath2, "", sizeof(temppath));	//Get the path to the temporary chart's folder
 			if(temppath[strlen(temppath)-1] == '\\')
 			{	//Remove the trailing backslash because Phase Shift doesn't handle it correctly
 				temppath[strlen(temppath)-1] = '\0';
@@ -1368,8 +1388,8 @@ int eof_menu_song_test(char application)
 	(void) eof_system("rd /s /q EOFTemp");
 
 	/* switch back to EOF folder */
-	get_executable_name(temppath, 1024);
-	(void) replace_filename(temppath, temppath, "", 1024);
+	get_executable_name(temppath, sizeof(temppath));
+	(void) replace_filename(temppath, temppath, "", sizeof(temppath));
 	(void) eof_chdir(temppath);
 
 	return 1;
@@ -1466,16 +1486,6 @@ int eof_menu_track_selected_track_number(unsigned long tracknum, int updatetitle
 	if(!eof_song)
 		return 0;	//Error
 
-	//Store the active difficulty number into the appropriate variable
-	if(eof_song->track[eof_selected_track]->track_format == EOF_VOCAL_TRACK_FORMAT)
-	{	//If a vocal track is active
-		eof_note_type_v = eof_note_type;	//Store the active difficulty number into the vocal difficulty variable
-	}
-	else
-	{
-		eof_note_type_i = eof_note_type;	//Store the active difficulty number into the instrument difficulty variable
-	}
-
 	if((tracknum > 0) && (tracknum < eof_song->tracks))
 	{	//If the specified track number is valid
 		for(i = 0; i < EOF_TRACKS_MAX; i++)
@@ -1483,11 +1493,11 @@ int eof_menu_track_selected_track_number(unsigned long tracknum, int updatetitle
 			eof_track_selected_menu[i].flags = 0;
 		}
 
-		if(eof_song->track[tracknum]->track_format == EOF_VOCAL_TRACK_FORMAT)
+		if(eof_track_is_vocal_track(eof_song, tracknum))
 		{
 			eof_vocals_selected = 1;
 			eof_note_type = eof_note_type_v;	//Retrieve the difficulty number last in effect when the vocal track was last active
-			maxdiff = 0;			//For now, the default lyric set (PART VOCALS) will be selected when changing to PART VOCALS
+			maxdiff = EOF_NOTE_HARM3;
 		}
 		else
 		{
@@ -1511,7 +1521,7 @@ int eof_menu_track_selected_track_number(unsigned long tracknum, int updatetitle
 		(void) eof_detect_difficulties(eof_song, eof_selected_track);
 		if(updatetitle)
 		{	//If the program window title is to be updated
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 		}
 		eof_scale_fretboard(0);			//Recalculate the 2D screen positioning based on the current track
 		eof_set_3D_lane_positions(0);
@@ -1522,10 +1532,9 @@ int eof_menu_track_selected_track_number(unsigned long tracknum, int updatetitle
 		}
 		eof_chord_lookup_note = 0;	//Reset the cached chord lookup count
 		eof_beat_stats_cached = 0;	//Have the beat statistics rebuilt
-		eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the SP solution structure so it's rebuilt
-		eof_ch_sp_solution = NULL;
 	}
 	eof_set_color_set();
+
 	return 1;
 }
 
@@ -1737,7 +1746,9 @@ int eof_menu_catalog_next(void)
 
 int eof_ini_dialog_add(DIALOG * d)
 {
-	int i;
+	int i, overwritten = 0;
+	unsigned long index;
+	char tag[EOF_INI_LENGTH], value[EOF_INI_LENGTH];
 
 	if(!d)
 	{	//Satisfy Splint by checking value of d
@@ -1752,7 +1763,7 @@ int eof_ini_dialog_add(DIALOG * d)
 	eof_render();
 	eof_color_dialog(eof_ini_add_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_ini_add_dialog);
-	(void) ustrcpy(eof_etext, "");
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), "");
 	if(!eof_song || (eof_ini_dialog_array != eof_song->tags->ini_setting))
 		(void) ustrncpy(eof_ini_add_dialog_string, "Add default INI setting", EOF_INI_ADD_DIALOG_STRING_LENGTH);
 	else
@@ -1765,8 +1776,21 @@ int eof_ini_dialog_add(DIALOG * d)
 			if(eof_song && (eof_ini_dialog_array == eof_song->tags->ini_setting))
 			{	//If it is the active project's INI settings that are being altered
 				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-				(void) ustrncpy(eof_ini_dialog_array[*eof_ini_dialog_count], eof_etext, EOF_INI_LENGTH - 1);
-				(*eof_ini_dialog_count)++;
+
+				if(!eof_parse_config_entry_name(tag, sizeof(tag), value, sizeof(value), eof_etext))
+				{	//If there was no error identifying the tag name and value
+					if(eof_find_ini_setting_tag(eof_song, &index, tag))
+					{	//If an instance of this INI tag already exists
+						(void) ustrncpy(eof_song->tags->ini_setting[index], eof_etext, EOF_INI_LENGTH - 1);		//Overwrite the existing INI tag
+						overwritten = 1;	//Track that this occurred
+					}
+				}
+
+				if(!overwritten)
+				{	//If an existing INI tag was not just edited, add a new tag
+					(void) ustrncpy(eof_ini_dialog_array[*eof_ini_dialog_count], eof_etext, EOF_INI_LENGTH - 1);
+					(*eof_ini_dialog_count)++;
+				}
 			}
 			else
 			{
@@ -1841,20 +1865,18 @@ void eof_ini_dialog_delete_helper(unsigned long index)
 	(*eof_ini_dialog_count)--;
 }
 
-void eof_ini_delete(unsigned long index)
+void eof_ini_delete(EOF_SONG * sp, unsigned long index)
 {
 	unsigned short i;
 
-	if(!eof_ini_dialog_array || !eof_ini_dialog_count)
-		return;	//Target setting array not set
-	if(index >= *eof_ini_dialog_count)
-		return;	//Invalid parameter
+	if(!sp || (index >= sp->tags->ini_settings))
+		return;	//Invalid parameters
 
-	for(i = index; i < eof_song->tags->ini_settings - 1; i++)
+	for(i = index; i < sp->tags->ini_settings - 1; i++)
 	{	//For each event starting at the one being removed
-		memcpy(eof_song->tags->ini_setting[i], eof_song->tags->ini_setting[i + 1], EOF_INI_LENGTH);	//Overwrite it with the next setting, if there is one
+		memcpy(sp->tags->ini_setting[i], sp->tags->ini_setting[i + 1], EOF_INI_LENGTH);	//Overwrite it with the next setting, if there is one
 	}
-	eof_song->tags->ini_settings--;
+	sp->tags->ini_settings--;
 }
 
 int eof_ini_dialog_delete(DIALOG * d)
@@ -1919,7 +1941,6 @@ int eof_menu_song_waveform(void)
 
 	if(eof_music_paused)
 		eof_render();
-	eof_fix_window_title();
 	eof_close_menu = 1;		//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
 
 	return 0;	//Return success
@@ -1959,7 +1980,19 @@ int eof_menu_song_spectrogram(void)
 
 	if(eof_music_paused)
 		eof_render();
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
+	eof_close_menu = 1;		//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
+
+	return 0;	//Return success
+}
+
+int eof_menu_song_heatmap(void)
+{
+	eof_display_heatmap ^= 1;	//Toggle this boolean variable
+	eof_song_menu[7].flags = eof_display_heatmap ? D_SELECTED : 0;	//Check the Show Heatmap item in the Song menu if appropriate
+
+	if(eof_music_paused)
+		eof_render();
 	eof_close_menu = 1;		//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
 
 	return 0;	//Return success
@@ -1979,7 +2012,7 @@ DIALOG eof_leading_silence_dialog[] =
 	{ eof_leading_silence_edit_proc, 16,  200, 74, 20,  2,   23,  0,    0,            10,  0,   eof_etext,       "1234567890", NULL },
 	{ d_agup_text_proc,       100,  200, 74, 20,  2,   23,  0,    0,           10,  0,   eof_etext2,       NULL, NULL },
 	{ d_agup_check_proc,      16,  226, 180, 16,  2,   23,  0,    D_SELECTED, 1,   0,   "Adjust Notes/Beats",    NULL, NULL },
-	{ d_agup_check_proc,      16,  246, 174, 16,  2,   23,  0,    D_SELECTED, 1,   0,   "Add RS COUNT measure",    NULL, NULL },
+	{ d_agup_check_proc,      16,  246, 174, 16,  2,   23,  0,    0, 1,   0,   "Add RS COUNT measure",    NULL, NULL },
 	{ d_agup_radio_proc,      16,  266, 160, 15,  2,   23,  0,    0,          1,   0,   "Stream copy (oggCat)",  NULL, NULL },
 	{ d_agup_radio_proc,      16,  286, 90,  15,  2,   23,  0,    0,          1,   0,   "Re-encode",             NULL, NULL },
 	{ d_agup_button_proc,     16,  312, 68,  28,  2,   23,  '\r', D_EXIT,     0,   0,   "OK",                    NULL, NULL },
@@ -2116,7 +2149,6 @@ int eof_menu_song_add_silence(void)
 	char fn[1024] = {0};
 	char mp3fn[1024] = {0};
 	static int creationmethod = 12;	//Stores the user's last selected leading silence creation method (default to re-encode, which is menu item 10 in eof_leading_silence_dialog[])
-	static int firstlaunch = 1;
 	int retval;
 	unsigned long old_eof_music_length = eof_music_length;	//Keep track of the current chart audio's length to compare with after silence was added
 
@@ -2126,12 +2158,6 @@ int eof_menu_song_add_silence(void)
 	{	//Do not allow this function to run when no audio is loaded or if there aren't at least two beats in the project
 		return 1;
 	}
-
-	if(firstlaunch && (eof_write_rs_files || eof_write_rs2_files))
-	{	//If this is the first time this dialog is launched during this EOF session, and Rocksmith export is enabled
-		eof_leading_silence_dialog[10].flags = D_SELECTED;	//Automatically enable the "Add RS COUNT measure" option
-	}
-	firstlaunch = 0;
 
 	eof_leading_silence_dialog[11].flags = 0;
 	eof_leading_silence_dialog[12].flags = 0;
@@ -2186,7 +2212,7 @@ int eof_menu_song_add_silence(void)
 					if(eof_load_ogg(eof_loaded_ogg_name, 0))
 					{	//If the audio was loaded
 						eof_fix_waveform_graph();
-						eof_fix_window_title();
+						eof_window_title_dirty = 1;
 					}
 				}
 			}
@@ -2197,16 +2223,14 @@ int eof_menu_song_add_silence(void)
 		}
 		else
 		{	//Add silence
-			eof_prepare_undo(EOF_UNDO_TYPE_SILENCE);
-
 			if((eof_leading_silence_dialog[11].flags == D_SELECTED) && eof_supports_oggcat)
 			{	//User opted to use oggCat
 				creationmethod = 11;		//Remember this as the default next time
 				retval = eof_add_silence(eof_loaded_ogg_name, silence_length);
 			}
 			else
-			{	//User opted to re-encode
-				(void) replace_filename(mp3fn, eof_song_path, "original.mp3", 1024);
+			{	//User opted to re-encode, use follow up dialog to select bitrate
+				(void) replace_filename(mp3fn, eof_song_path, "original.mp3", sizeof(mp3fn));
 				if(exists(mp3fn))
 				{
 					creationmethod = 12;	//Remember this as the default next time
@@ -2277,7 +2301,6 @@ int eof_menu_song_add_silence(void)
 					{	//If a time signature doesn't exist on the first beat or it couldn't be read, or if the numerator is not a valid number
 						eof_log("\eof_menu_song_add_silence() couldn't detect the time signature on beat 1, assuming 4/4", 1);
 						allegro_message("No time signature detected on the first beat.  4/4 will be assumed");
-						num = den = 4;
 					}
 					else
 					{
@@ -2311,6 +2334,7 @@ int eof_menu_song_add_silence(void)
 							eof_menu_beat_ts_off_logic(0);				//Remove that time signature, don't make another undo state
 						}
 						eof_sort_events(eof_song);
+						eof_beat_stats_cached = 0;	//Have the beat statistics rebuilt
 					}
 				}
 			}
@@ -2318,9 +2342,8 @@ int eof_menu_song_add_silence(void)
 			eof_calculate_beats(eof_song);
 			(void) eof_menu_edit_cut_paste(0, 1);	//Apply auto-adjust data for the entire chart
 			(void) eof_detect_difficulties(eof_song, eof_selected_track);	//Update arrays for note set population and highlighting to reflect the active track
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 			eof_truncate_chart(eof_song);	//Update number of beats and the chart length as appropriate
-			eof_song_reapply_all_dynamic_highlighting();
 		}
 	}//User clicked OK
 	eof_show_mouse(NULL);
@@ -2346,7 +2369,8 @@ DIALOG eof_audio_cues_dialog[] =
 	{ d_agup_slider_proc,	176,  88,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_volume,	eof_chart_volume_string },
 	{ d_agup_text_proc,		275,  88,  30,  16,   2,  23,    0,      0, 100,   0, eof_chart_volume_string,      NULL, NULL },
 	{ d_agup_text_proc,		16,  108,  64,   8,   2,  23,    0,      0,   0,   0, "Chart pan",    NULL, NULL },
-	{ d_agup_slider_proc,	176, 108,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_pan, eof_chart_pan_string },
+	{ eof_chart_audio_pan_button_proc,	162, 107,  12, 16, 2,  23,      0,     0,  0,   0, "C", NULL, NULL },
+	{ eof_audio_cues_slider_proc,	176, 108,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_pan, eof_chart_pan_string },
 	{ d_agup_text_proc,		275, 108,  30,  16,   2,  23,    0,      0, 100,   0, eof_chart_pan_string, NULL, NULL },
 	{ d_agup_text_proc,		16,	 128,  64,   8,   2,  23,    0,      0,   0,   0, "Clap volume",                NULL, NULL },
 	{ d_agup_slider_proc,	176, 128,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_volume,	eof_clap_volume_string },
@@ -2364,7 +2388,8 @@ DIALOG eof_audio_cues_dialog[] =
 	{ d_agup_slider_proc,	176, 208,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_volume,	eof_midi_tone_volume_string },
 	{ d_agup_text_proc,		275, 208,  30,  16,   2,  23,    0,      0, 100,   0, eof_midi_tone_volume_string, NULL, NULL },
 	{ d_agup_text_proc,		16,  228,  64,   8,   2,  23,    0,      0,   0,   0, "MIDI Tone pan",    NULL, NULL },
-	{ d_agup_slider_proc,	176, 228,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_pan, eof_midi_tone_pan_string },
+	{ eof_midi_audio_pan_button_proc,	162, 227,  12, 16, 2,  23,      0,     0,  0,   0, "C", NULL, NULL },
+	{ eof_audio_cues_slider_proc,	176, 228,  96,  16,   2,  23,    0,      0, 100,   0, NULL,                         (void *)eof_set_cue_pan, eof_midi_tone_pan_string },
 	{ d_agup_text_proc,		275, 228,  30,  16,   2,  23,    0,      0, 100,   0, eof_midi_tone_pan_string, NULL, NULL },
 	{ d_agup_text_proc,		16,  248,  64,   8,   2,  23,    0,      0,   0,   0, "Vocal Percussion sound:",    NULL, NULL },
 	{ d_agup_radio_proc,	16,  268,  68,  15,   2,  23,    0,      0,   0,   0, "Cowbell",                    NULL, NULL },
@@ -2405,12 +2430,38 @@ int eof_set_cue_volume(void *dp3, int d2)
 
 	(void) snprintf((char *)dp3, EOF_CUE_VOLUME_STRING_LEN - 1, "%3d%%", d2);	//Rewrite the specified volume slider string
 	(void) object_message(&eof_audio_cues_dialog[3], MSG_DRAW, 0);			//Have Allegro redraw the volume slider strings
-	(void) object_message(&eof_audio_cues_dialog[9], MSG_DRAW, 0);
-	(void) object_message(&eof_audio_cues_dialog[12], MSG_DRAW, 0);
-	(void) object_message(&eof_audio_cues_dialog[15], MSG_DRAW, 0);
-	(void) object_message(&eof_audio_cues_dialog[18], MSG_DRAW, 0);
-	(void) object_message(&eof_audio_cues_dialog[21], MSG_DRAW, 0);
+	(void) object_message(&eof_audio_cues_dialog[10], MSG_DRAW, 0);
+	(void) object_message(&eof_audio_cues_dialog[13], MSG_DRAW, 0);
+	(void) object_message(&eof_audio_cues_dialog[16], MSG_DRAW, 0);
+	(void) object_message(&eof_audio_cues_dialog[19], MSG_DRAW, 0);
+	(void) object_message(&eof_audio_cues_dialog[22], MSG_DRAW, 0);
 	return 0;
+}
+
+int eof_audio_cues_slider_proc(int msg, DIALOG *d, int c)
+{
+	int recenter = 0;
+
+	if((msg == MSG_CLICK) && KEY_EITHER_ALT)
+	{	//If ALT is held while clicking on the slider
+		recenter = 1;
+	}
+	if((msg == MSG_CHAR) && (tolower(c & 0xFF) == 'c'))
+	{	//If a key was pressed, and the ASCII (lower) half of the input is the letter C in either letter case
+		recenter = 1;
+	}
+
+	if(recenter)
+	{	//If input to re-center the pan slider was processed
+		d->d2 = 50;	//Set the slider to the center position
+		(void) snprintf((char *)d->dp3, EOF_CUE_VOLUME_STRING_LEN - 1, "C    ");	//Rewrite the specified volume slider string
+		(void) object_message(d, MSG_DRAW, 0);						//Redraw the slider
+		(void) object_message(&eof_audio_cues_dialog[7], MSG_DRAW, 0);	//Redraw all pan slider strings
+		(void) object_message(&eof_audio_cues_dialog[26], MSG_DRAW, 0);
+		return D_O_K;
+	}
+
+	return d_agup_slider_proc(msg, d, c);
 }
 
 int eof_set_cue_pan(void *dp3, int d2)
@@ -2434,9 +2485,41 @@ int eof_set_cue_pan(void *dp3, int d2)
 	{	//Panning to right of center
 		(void) snprintf((char *)dp3, EOF_CUE_VOLUME_STRING_LEN - 1, "R+%2d", d2 - 50);
 	}
-	(void) object_message(&eof_audio_cues_dialog[6], MSG_DRAW, 0);	//Have Allegro redraw the pan slider strings
-	(void) object_message(&eof_audio_cues_dialog[24], MSG_DRAW, 0);
+	(void) object_message(&eof_audio_cues_dialog[7], MSG_DRAW, 0);	//Have Allegro redraw the pan slider strings
+	(void) object_message(&eof_audio_cues_dialog[26], MSG_DRAW, 0);
 	return 0;
+}
+
+int eof_chart_audio_pan_button_proc(int msg, DIALOG *d, int c)
+{
+	if(msg == MSG_CLICK)
+	{
+		DIALOG *slider = &eof_audio_cues_dialog[6];	//The dialog object for the audio pan slider
+		slider->d2 = 50;	//Set the slider to the center position
+		(void) snprintf((char *)slider->dp3, EOF_CUE_VOLUME_STRING_LEN - 1, "C    ");	//Rewrite the specified volume slider string
+		(void) object_message(slider, MSG_DRAW, 0);	//Redraw the slider
+		(void) object_message(&eof_audio_cues_dialog[7], MSG_DRAW, 0);	//Redraw audio pan slider string
+
+		d->flags &= ~(D_GOTFOCUS | D_GOTMOUSE);	//Remove these statuses so the center button doesn't have its text label highlighted
+		d->flags |= D_SELECTED;					//Toggle the button on so it is immediately toggled off when d_agup_button_proc() is called below
+	}
+	return d_agup_button_proc(msg, d, c);
+}
+
+int eof_midi_audio_pan_button_proc(int msg, DIALOG *d, int c)
+{
+	if(msg == MSG_CLICK)
+	{
+		DIALOG *slider = &eof_audio_cues_dialog[25];	//The dialog object for the midi pan slider
+		slider->d2 = 50;	//Set the slider to the center position
+		(void) snprintf((char *)slider->dp3, EOF_CUE_VOLUME_STRING_LEN - 1, "C    ");	//Rewrite the specified volume slider string
+		(void) object_message(slider, MSG_DRAW, 0);	//Redraw the slider
+		(void) object_message(&eof_audio_cues_dialog[26], MSG_DRAW, 0);	//Redraw midi pan slider string
+
+		d->flags &= ~(D_GOTFOCUS | D_GOTMOUSE);	//Remove these statuses so the center button doesn't have its text label highlighted
+		d->flags |= D_SELECTED;					//Toggle the button on so it is immediately toggled off when d_agup_button_proc() is called below
+	}
+	return d_agup_button_proc(msg, d, c);
 }
 
 int eof_menu_audio_cues(void)
@@ -2449,23 +2532,23 @@ int eof_menu_audio_cues(void)
 	eof_color_dialog(eof_audio_cues_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_audio_cues_dialog);
 	eof_audio_cues_dialog[2].d2 = eof_chart_volume;
-	eof_audio_cues_dialog[5].d2 = eof_chart_pan;
-	eof_audio_cues_dialog[8].d2 = eof_clap_volume;
-	eof_audio_cues_dialog[11].d2 = eof_tick_volume;
-	eof_audio_cues_dialog[14].d2 = eof_tone_volume;
-	eof_audio_cues_dialog[17].d2 = eof_percussion_volume;
-	eof_audio_cues_dialog[20].d2 = eof_midi_tone_volume;
-	eof_audio_cues_dialog[23].d2 = eof_midi_pan;
+	eof_audio_cues_dialog[6].d2 = eof_chart_pan;
+	eof_audio_cues_dialog[9].d2 = eof_clap_volume;
+	eof_audio_cues_dialog[12].d2 = eof_tick_volume;
+	eof_audio_cues_dialog[15].d2 = eof_tone_volume;
+	eof_audio_cues_dialog[18].d2 = eof_percussion_volume;
+	eof_audio_cues_dialog[21].d2 = eof_midi_tone_volume;
+	eof_audio_cues_dialog[25].d2 = eof_midi_pan;
 
-	for(x = 26; x <= 45; x++)
+	for(x = 28; x <= 47; x++)
 	{	//Deselect all vocal percussion radio buttons
 		eof_audio_cues_dialog[x].flags = 0;
 	}
 	eof_audio_cues_dialog[eof_selected_percussion_cue].flags = D_SELECTED;	//Activate the radio button for the current vocal percussion cue
 
-	eof_audio_cues_dialog[46].flags = eof_clap_for_mutes ? D_SELECTED : 0;	//Update the "String mutes trigger clap" option
-	eof_audio_cues_dialog[47].flags = eof_clap_for_ghosts ? D_SELECTED : 0;	//Update the "Ghost notes trigger clap" option
-	eof_audio_cues_dialog[48].flags = eof_multi_pitch_metronome ? D_SELECTED : 0;	//Update the "Use multi-pitch metronome" option
+	eof_audio_cues_dialog[48].flags = eof_clap_for_mutes ? D_SELECTED : 0;	//Update the "String mutes trigger clap" option
+	eof_audio_cues_dialog[49].flags = eof_clap_for_ghosts ? D_SELECTED : 0;	//Update the "Ghost notes trigger clap" option
+	eof_audio_cues_dialog[50].flags = eof_multi_pitch_metronome ? D_SELECTED : 0;	//Update the "Use multi-pitch metronome" option
 
 	//Rebuild the volume/pan slider strings, as they are not guaranteed to be all 100% on launch of EOF since EOF stores the user's last-configured volumes in the config file
 	(void) eof_set_cue_volume(eof_chart_volume_string, eof_chart_volume);
@@ -2477,22 +2560,22 @@ int eof_menu_audio_cues(void)
 	(void) eof_set_cue_volume(eof_midi_tone_volume_string, eof_midi_tone_volume);
 	(void) eof_set_cue_pan(eof_midi_tone_pan_string, eof_midi_pan);
 
-	if(eof_popup_dialog(eof_audio_cues_dialog, 0) == 49)			//User clicked OK
+	if(eof_popup_dialog(eof_audio_cues_dialog, 0) == 51)			//User clicked OK
 	{
 		eof_chart_volume = eof_audio_cues_dialog[2].d2;				//Store the volume set by the chart volume slider
 		eof_chart_volume_multiplier = sqrt(eof_chart_volume/100.0);	//Store this math so it only needs to be performed once
-		eof_chart_pan = eof_audio_cues_dialog[5].d2;				//Store the pan value set by the chart pan slider
-		eof_clap_volume = eof_audio_cues_dialog[8].d2;				//Store the volume set by the clap cue volume slider
-		eof_tick_volume = eof_audio_cues_dialog[11].d2;				//Store the volume set by the tick cue volume slider
-		eof_tone_volume = eof_audio_cues_dialog[14].d2;			//Store the volume set by the tone cue volume slider
-		eof_percussion_volume = eof_audio_cues_dialog[17].d2;		//Store the volume set by the vocal percussion cue volume slider
-		eof_midi_tone_volume = eof_audio_cues_dialog[20].d2;		//Store the volume set by the MIDI tone volume slider
-		eof_midi_pan = eof_audio_cues_dialog[23].d2;				//Store the pan value set by the MIDI tone pan slider
-		eof_clap_for_mutes = eof_audio_cues_dialog[46].flags == D_SELECTED ? 1 : 0;	//Store the "String mutes trigger clap" option
-		eof_clap_for_ghosts = eof_audio_cues_dialog[47].flags == D_SELECTED ? 1 : 0;	//Store the "Ghost notes trigger clap" option
-		eof_multi_pitch_metronome = eof_audio_cues_dialog[48].flags == D_SELECTED ? 1 : 0;	//Store the "Use multi-pitch metronome" option
+		eof_chart_pan = eof_audio_cues_dialog[6].d2;				//Store the pan value set by the chart pan slider
+		eof_clap_volume = eof_audio_cues_dialog[9].d2;				//Store the volume set by the clap cue volume slider
+		eof_tick_volume = eof_audio_cues_dialog[12].d2;				//Store the volume set by the tick cue volume slider
+		eof_tone_volume = eof_audio_cues_dialog[15].d2;			//Store the volume set by the tone cue volume slider
+		eof_percussion_volume = eof_audio_cues_dialog[18].d2;		//Store the volume set by the vocal percussion cue volume slider
+		eof_midi_tone_volume = eof_audio_cues_dialog[21].d2;		//Store the volume set by the MIDI tone volume slider
+		eof_midi_pan = eof_audio_cues_dialog[25].d2;				//Store the pan value set by the MIDI tone pan slider
+		eof_clap_for_mutes = eof_audio_cues_dialog[48].flags == D_SELECTED ? 1 : 0;	//Store the "String mutes trigger clap" option
+		eof_clap_for_ghosts = eof_audio_cues_dialog[49].flags == D_SELECTED ? 1 : 0;	//Store the "Ghost notes trigger clap" option
+		eof_multi_pitch_metronome = eof_audio_cues_dialog[50].flags == D_SELECTED ? 1 : 0;	//Store the "Use multi-pitch metronome" option
 
-		for(x = 26; x <= 45; x++)
+		for(x = 28; x <= 47; x++)
 		{	//Search for the selected vocal percussion cue
 			if(eof_audio_cues_dialog[x].flags == D_SELECTED)
 			{
@@ -2802,7 +2885,7 @@ int eof_menu_song_spectrogram_settings(void)
 			eof_spectrogram->px_to_freq.dirty = 1;
 		}
 	}
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
@@ -2828,13 +2911,13 @@ int eof_menu_catalog_edit_name(void)
 		eof_render();
 		eof_color_dialog(eof_catalog_entry_name_dialog, gui_fg_color, gui_bg_color);
 		eof_conditionally_center_dialog(eof_catalog_entry_name_dialog);
-		(void) ustrcpy(eof_etext, eof_song->catalog->entry[eof_selected_catalog_entry].name);
+		(void) ustrzcpy(eof_etext, sizeof(eof_etext), eof_song->catalog->entry[eof_selected_catalog_entry].name);
 		if(eof_popup_dialog(eof_catalog_entry_name_dialog, 2) == 3)	//User hit OK
 		{
 			if(ustrcmp(eof_song->catalog->entry[eof_selected_catalog_entry].name, eof_etext))	//If the updated string (eof_etext) is different
 			{
 				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-				(void) ustrcpy(eof_song->catalog->entry[eof_selected_catalog_entry].name, eof_etext);
+				(void) ustrzcpy(eof_song->catalog->entry[eof_selected_catalog_entry].name, sizeof(eof_song->catalog->entry[0].name), eof_etext);
 			}
 		}
 	}
@@ -2861,77 +2944,77 @@ int eof_menu_song_legacy_view(void)
 		eof_song_proguitar_menu[0].flags = D_SELECTED;
 		eof_scale_fretboard(5);	//Recalculate the 2D screen positioning based on a 5 lane track
 	}
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
 void eof_set_percussion_cue(int cue_number)
 {
-	if((cue_number < 17) || (cue_number > 36))
+	if((cue_number < 27) || (cue_number > 46))
 	{	//If the cue number is out of bounds
-		cue_number = 17;	//Reset to cowbell
+		cue_number = 27;	//Reset to cowbell
 	}
 
 	switch(cue_number)
 	{
-		case 17:
+		case 27:
 			eof_sound_chosen_percussion = eof_sound_cowbell;
 		break;
-		case 18:
+		case 28:
 			eof_sound_chosen_percussion = eof_sound_triangle1;
 		break;
-		case 19:
+		case 29:
 			eof_sound_chosen_percussion = eof_sound_triangle2;
 		break;
-		case 20:
+		case 30:
 			eof_sound_chosen_percussion = eof_sound_tambourine1;
 		break;
-		case 21:
+		case 31:
 			eof_sound_chosen_percussion = eof_sound_tambourine2;
 		break;
-		case 22:
+		case 32:
 			eof_sound_chosen_percussion = eof_sound_tambourine3;
 		break;
-		case 23:
+		case 33:
 			eof_sound_chosen_percussion = eof_sound_woodblock1;
 		break;
-		case 24:
+		case 34:
 			eof_sound_chosen_percussion = eof_sound_woodblock2;
 		break;
-		case 25:
+		case 35:
 			eof_sound_chosen_percussion = eof_sound_woodblock3;
 		break;
-		case 26:
+		case 36:
 			eof_sound_chosen_percussion = eof_sound_woodblock4;
 		break;
-		case 27:
+		case 37:
 			eof_sound_chosen_percussion = eof_sound_woodblock5;
 		break;
-		case 28:
+		case 38:
 			eof_sound_chosen_percussion = eof_sound_woodblock6;
 		break;
-		case 29:
+		case 39:
 			eof_sound_chosen_percussion = eof_sound_woodblock7;
 		break;
-		case 30:
+		case 40:
 			eof_sound_chosen_percussion = eof_sound_woodblock8;
 		break;
-		case 31:
+		case 41:
 			eof_sound_chosen_percussion = eof_sound_woodblock9;
 		break;
-		case 32:
+		case 42:
 			eof_sound_chosen_percussion = eof_sound_woodblock10;
 		break;
-		case 33:
+		case 43:
 			eof_sound_chosen_percussion = eof_sound_clap1;
 		break;
-		case 34:
+		case 44:
 			eof_sound_chosen_percussion = eof_sound_clap2;
 		break;
-		case 35:
+		case 45:
 			eof_sound_chosen_percussion = eof_sound_clap3;
 		break;
-		case 36:
+		case 46:
 			eof_sound_chosen_percussion = eof_sound_clap4;
 		break;
 
@@ -2943,7 +3026,7 @@ void eof_set_percussion_cue(int cue_number)
 
 void eof_seek_by_grid_snap(int dir)
 {
-	unsigned long adjustedpos = eof_music_pos.value - eof_av_delay;	//Find the actual chart position
+	unsigned long adjustedpos = EOF_SEEK_POS;	//Find the actual chart position
 	unsigned long originalpos = adjustedpos;
 	unsigned long target = 0;
 
@@ -2958,11 +3041,11 @@ void eof_seek_by_grid_snap(int dir)
 		eof_shift_used = 1;	//Track that the SHIFT key was used
 		if(eof_seek_selection_start == eof_seek_selection_end)
 		{	//If this begins a seek selection
-			eof_update_seek_selection(originalpos, eof_music_pos.value - eof_av_delay, 0);
+			eof_update_seek_selection(originalpos, EOF_SEEK_POS, 0);
 		}
 		else
 		{
-			eof_update_seek_selection(eof_seek_selection_start, eof_music_pos.value - eof_av_delay, 0);
+			eof_update_seek_selection(eof_seek_selection_start, EOF_SEEK_POS, 0);
 		}
 	}
 	eof_feedback_input_mode_update_selected_beat();	//Update the selected beat and measure if Feedback input mode is in use
@@ -2987,11 +3070,11 @@ int eof_menu_song_seek_previous_anchor(void)
 	if(!eof_song)
 		return 1;
 
-	b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	b = eof_get_beat(eof_song, EOF_SEEK_POS);
 	if(!eof_beat_num_valid(eof_song, b))
 		return 1;	//If the beta containing the seek position was not identified, return immediately
 
-	if((eof_song->beat[b]->pos < eof_music_pos.value - eof_av_delay) && (eof_song->beat[b]->flags & EOF_BEAT_FLAG_ANCHOR))
+	if((eof_song->beat[b]->pos < EOF_SEEK_POS) && (eof_song->beat[b]->flags & EOF_BEAT_FLAG_ANCHOR))
 	{	//If the seek position is within (but not at the start of) a beat that is an anchor
 		eof_set_seek_position(eof_song->beat[b]->pos + eof_av_delay);	//Seek to that beat
 	}
@@ -3018,13 +3101,13 @@ int eof_menu_song_seek_next_anchor(void)
 	if(!eof_song)
 		return 1;
 
-	if(eof_music_pos.value - eof_av_delay < eof_song->beat[0]->pos)
+	if(EOF_SEEK_POS < eof_song->beat[0]->pos)
 	{	//If the seek position is before the first beat
 		eof_set_seek_position(eof_song->beat[0]->pos + eof_av_delay);	//Seek to the first beat
 	}
 	else
 	{
-		b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+		b = eof_get_beat(eof_song, EOF_SEEK_POS);
 
 		if(eof_beat_num_valid(eof_song, b))
 		{	//If the beat containing the seek position was identified
@@ -3056,14 +3139,14 @@ int eof_menu_song_seek_first_beat(void)
 
 int eof_menu_song_seek_previous_beat(void)
 {
-	unsigned long b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long b = eof_get_beat(eof_song, EOF_SEEK_POS);
 
 	if(!eof_song)
 		return 1;
 
 	if(eof_beat_num_valid(eof_song, b) && (b > 0))
 	{
-		if(eof_song->beat[b]->pos == eof_music_pos.value - eof_av_delay)
+		if(eof_song->beat[b]->pos == EOF_SEEK_POS)
 		{
 			eof_set_seek_position(eof_song->beat[b - 1]->pos + eof_av_delay);
 		}
@@ -3082,12 +3165,12 @@ int eof_menu_song_seek_previous_beat(void)
 
 int eof_menu_song_seek_next_beat(void)
 {
-	unsigned long b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long b = eof_get_beat(eof_song, EOF_SEEK_POS);
 
 	if(!eof_song)
 		return 1;
 
-	if(eof_music_pos.value - eof_av_delay < eof_song->beat[0]->pos)
+	if(EOF_SEEK_POS < eof_song->beat[0]->pos)
 	{	//If the seek position is before the first beat marker
 		eof_set_seek_position(eof_song->beat[0]->pos + eof_av_delay);	//Seek to the first beat's position
 	}
@@ -3101,9 +3184,9 @@ int eof_menu_song_seek_next_beat(void)
 
 int eof_menu_song_seek_previous_measure(void)
 {
-	unsigned long b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long b = eof_get_beat(eof_song, EOF_SEEK_POS);
 	unsigned num = 0, ctr;
-	unsigned long originalpos = eof_music_pos.value - eof_av_delay;
+	unsigned long originalpos = EOF_SEEK_POS;
 
 	if(!eof_song)
 		return 1;
@@ -3133,11 +3216,11 @@ int eof_menu_song_seek_previous_measure(void)
 			eof_shift_used = 1;	//Track that the SHIFT key was used
 			if(eof_seek_selection_start == eof_seek_selection_end)
 			{	//If this begins a seek selection
-				eof_update_seek_selection(originalpos, eof_music_pos.value - eof_av_delay, 0);
+				eof_update_seek_selection(originalpos, EOF_SEEK_POS, 0);
 			}
 			else
 			{
-				eof_update_seek_selection(eof_seek_selection_start, eof_music_pos.value - eof_av_delay, 0);
+				eof_update_seek_selection(eof_seek_selection_start, EOF_SEEK_POS, 0);
 			}
 		}
 	}
@@ -3147,9 +3230,9 @@ int eof_menu_song_seek_previous_measure(void)
 
 int eof_menu_song_seek_next_measure(void)
 {
-	unsigned long b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long b = eof_get_beat(eof_song, EOF_SEEK_POS);
 	unsigned num = 0, ctr;
-	unsigned long originalpos = eof_music_pos.value - eof_av_delay;
+	unsigned long originalpos = EOF_SEEK_POS;
 
 	if(!eof_song)
 		return 1;
@@ -3179,11 +3262,11 @@ int eof_menu_song_seek_next_measure(void)
 			eof_shift_used = 1;	//Track that the SHIFT key was used
 			if(eof_seek_selection_start == eof_seek_selection_end)
 			{	//If this begins a seek selection
-				eof_update_seek_selection(originalpos, eof_music_pos.value - eof_av_delay, 0);
+				eof_update_seek_selection(originalpos, EOF_SEEK_POS, 0);
 			}
 			else
 			{
-				eof_update_seek_selection(eof_seek_selection_start, eof_music_pos.value - eof_av_delay, 0);
+				eof_update_seek_selection(eof_seek_selection_start, EOF_SEEK_POS, 0);
 			}
 		}
 	}
@@ -3193,7 +3276,7 @@ int eof_menu_song_seek_next_measure(void)
 
 int eof_menu_song_seek_previous_ts_change(void)
 {
-	unsigned long b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long b = eof_get_beat(eof_song, EOF_SEEK_POS);
 
 	if(!eof_song)
 		return 1;
@@ -3202,7 +3285,7 @@ int eof_menu_song_seek_previous_ts_change(void)
 	{	//For each beat at or before the current seek position
 		if(eof_get_ts(eof_song, NULL, NULL, b) == 1)
 		{	//If this beat has a time signature change
-			if(eof_song->beat[b]->pos < eof_music_pos.value - eof_av_delay)
+			if(eof_song->beat[b]->pos < EOF_SEEK_POS)
 			{	//If this beat is before the existing seek position
 				break;	//Break from the loop
 			}
@@ -3223,7 +3306,7 @@ int eof_menu_song_seek_previous_ts_change(void)
 
 int eof_menu_song_seek_next_ts_change(void)
 {
-	unsigned long b = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long b = eof_get_beat(eof_song, EOF_SEEK_POS);
 
 	if(!eof_song)
 		return 1;
@@ -3232,7 +3315,7 @@ int eof_menu_song_seek_next_ts_change(void)
 	{	//For each beat at or before the current seek position
 		if(eof_get_ts(eof_song, NULL, NULL, b) == 1)
 		{	//If this beat has a time signature change
-			if(eof_song->beat[b]->pos > eof_music_pos.value - eof_av_delay)
+			if(eof_song->beat[b]->pos > EOF_SEEK_POS)
 			{	//If this beat is after the existing seek position
 				break;	//Break from the loop
 			}
@@ -3575,7 +3658,7 @@ int eof_raw_midi_dialog_add(DIALOG * d)
 //Have user browse for a MIDI/RBA file
 		if(!ustricmp(get_extension(returnedfn), "rba"))
 		{	//If the selected file has a .rba extension, extract the MIDI file
-			(void) replace_filename(tempfilename, returnedfn, "eof_rba_import.tmp", 1024);
+			(void) replace_filename(tempfilename, returnedfn, "eof_rba_import.tmp", sizeof(tempfilename));
 			if(eof_extract_rba_midi(returnedfn,tempfilename) == 0)
 			{	//If this was an RBA file and the MIDI was extracted successfully
 				eof_work_midi = load_midi(tempfilename);	//Buffer extracted MIDI file
@@ -3594,7 +3677,7 @@ int eof_raw_midi_dialog_add(DIALOG * d)
 		}
 
 //Parse the MIDI delay from song.ini if it exists in the same folder as the MIDI
-		(void) replace_filename(tempfilename, returnedfn, "song.ini", 1024);
+		(void) replace_filename(tempfilename, returnedfn, "song.ini", sizeof(tempfilename));
 		set_config_file(tempfilename);
 		delay = get_config_int("song", "delay", 0);
 		if(delay)
@@ -3789,60 +3872,11 @@ int eof_menu_song_seek_beat_measure(void)
 	return 1;
 }
 
-int eof_menu_song_seek_next_ch_sp_deployable_note(void)
-{
-	eof_ch_sp_solution_wanted = 1;	//Ensure the call to eof_ch_sp_solution_rebuild() below results in the SP solution structure being built
-	eof_ch_sp_solution_rebuild();	//Rebuild the global star power solution structure if necessary
-
-	if(eof_ch_sp_solution && eof_ch_sp_solution->resulting_sp_meter)
-	{	//If the global star power solution structure is built and the star power meter array is allocated
-		unsigned long ctr, index, pos, target, tracksize;
-		double sp_meter = 0.0;
-
-		tracksize = eof_get_track_size(eof_song, eof_selected_track);
-		for(ctr = 0, index = 0, target = ULONG_MAX; ctr < tracksize; ctr++)
-		{	//For each note in the active track
-			pos = eof_get_note_pos(eof_song, eof_selected_track, ctr);
-
-			if(eof_get_note_type(eof_song, eof_selected_track, ctr) == eof_note_type)
-			{	//If the note is in the active difficulty
-				if(pos > eof_music_pos.value - eof_av_delay)
-				{	//If this note is after the seek position
-					if(sp_meter >= 0.50 - 0.0001)
-					{	//If the star power meter level in effect at the end of the previous note allows for star power deployment at this note
-						//Find out whether star power is already defined to be deployed by the time this note occurs (resulting_sp_meter[] tracks remaining star power level during deployment)
-						int retval;
-						unsigned long sp_start = 0;
-
-						retval = eof_pos_is_within_sp_deployment(eof_ch_sp_solution, pos, &sp_start, NULL);
-						if(!retval || (pos == sp_start))
-						{	//If star power isn't already deployed, or if it is defined to deploy at this note, it is a valid note at which to deploy
-							target = ctr;
-							break;
-						}
-					}
-				}
-				if(index < eof_ch_sp_solution->note_count)
-				{	//Bounds check
-					sp_meter = eof_ch_sp_solution->resulting_sp_meter[index];
-				}
-				index++;	//Track the number of notes in the target difficulty that have been encountered
-			}
-		}
-		if(target < tracksize)
-		{	//If a suitable note was found
-			eof_set_seek_position(eof_get_note_pos(eof_song, eof_selected_track, target) + eof_av_delay);	//Seek to that note
-		}
-	}
-
-	return 1;
-}
-
 int eof_menu_song_disable_click_drag(void)
 {
 	if(eof_song)
 		eof_song->tags->click_drag_disabled ^= 1;	//Toggle this boolean variable
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
@@ -4072,6 +4106,22 @@ int eof_menu_song_seek_timestamp(void)
 	return 1;
 }
 
+int eof_menu_song_seek_start_point(void)
+{
+	if(eof_song && (eof_song->tags->start_point != ULONG_MAX))
+		eof_set_seek_position(eof_song->tags->start_point + eof_av_delay);	//If the start point is defined, seek to it
+
+	return 1;
+}
+
+int eof_menu_song_seek_end_point(void)
+{
+	if(eof_song && (eof_song->tags->end_point != ULONG_MAX))
+		eof_set_seek_position(eof_song->tags->end_point + eof_av_delay);	//If the end point is defined, seek to it
+
+	return 1;
+}
+
 int eof_find_note_sequence(EOF_SONG *sp, unsigned long target_track, unsigned long target_start, unsigned long target_size, unsigned long input_track, unsigned long input_diff, unsigned long start_pos, char direction, unsigned long *hit_pos)
 {
 	long input_note, next_note, next_target_note = target_start, match_pos = 0;
@@ -4199,7 +4249,7 @@ int eof_menu_catalog_find(char direction)
 		return 1;
 
 	entry = &eof_song->catalog->entry[eof_selected_catalog_entry];	//Simplify the code below
-	if(eof_find_note_sequence_time_range(eof_song, entry->flags, entry->difficulty, entry->start_pos, entry->end_pos, eof_selected_track, eof_note_type, eof_music_pos.value - eof_av_delay, direction, &hit_pos))
+	if(eof_find_note_sequence_time_range(eof_song, entry->flags, entry->difficulty, entry->start_pos, entry->end_pos, eof_selected_track, eof_note_type, EOF_SEEK_POS, direction, &hit_pos))
 	{	//If a match was found
 		eof_set_seek_position(hit_pos + eof_av_delay);	//Seek to the match position
 	}
@@ -4296,7 +4346,7 @@ int eof_phrase_edit_timing_radio_proc(int msg, DIALOG *d, int c)
 	if(selected_option == 6)
 	{	//Start radio button
 		eof_phrase_edit_timing_dialog[2].flags = D_DISABLED;	//Start position input field
-		snprintf(eof_etext, sizeof(eof_etext) - 1, "%lu", eof_music_pos.value - eof_av_delay);	//Populate the start field with the current seek position
+		snprintf(eof_etext, sizeof(eof_etext) - 1, "%lu", EOF_SEEK_POS);	//Populate the start field with the current seek position
 		eof_phrase_edit_timing_dialog[4].flags = 0;			//End position input field
 		snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", eof_phrase_edit_timing_original_end);	//Populate the end field with the phrase's original end time
 	}
@@ -4305,7 +4355,7 @@ int eof_phrase_edit_timing_radio_proc(int msg, DIALOG *d, int c)
 		eof_phrase_edit_timing_dialog[2].flags = 0;			//Start position input field
 		snprintf(eof_etext, sizeof(eof_etext) - 1, "%lu", eof_phrase_edit_timing_original_start);	//Populate the start field with the phrase's original start time
 		eof_phrase_edit_timing_dialog[4].flags = D_DISABLED;	//End position input field
-		snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", eof_music_pos.value - eof_av_delay);	//Populate the end field with the current seek position
+		snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", EOF_SEEK_POS);	//Populate the end field with the current seek position
 	}
 	else
 	{	//Neither
@@ -4335,8 +4385,8 @@ int eof_phrase_edit_timing(unsigned long *start, unsigned long *end, unsigned lo
 	(void) snprintf(eof_etext, sizeof(eof_etext) - 1, "%lu", startval);
 	(void) snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", endval);
 
-	eof_phrase_edit_timing_dialog[6].flags = (eof_music_pos.value - eof_av_delay >= *end) ? D_DISABLED : 0;	//If the seek position is at/after the end timestamp, disable the Start radio button
-	eof_phrase_edit_timing_dialog[7].flags = (eof_music_pos.value - eof_av_delay <= *start) ? D_DISABLED : 0;	//If the seek position is at/before the start timestamp, disable the End radio button
+	eof_phrase_edit_timing_dialog[6].flags = (EOF_SEEK_POS >= *end) ? D_DISABLED : 0;	//If the seek position is at/after the end timestamp, disable the Start radio button
+	eof_phrase_edit_timing_dialog[7].flags = (EOF_SEEK_POS <= *start) ? D_DISABLED : 0;	//If the seek position is at/before the start timestamp, disable the End radio button
 	eof_phrase_edit_timing_dialog[8].flags = D_SELECTED;	//Always select the "Neither" radio option by default
 	eof_phrase_edit_timing_dialog[2].flags = 0;			//Enable Start position input field
 	eof_phrase_edit_timing_dialog[4].flags = 0;			//Enable End position input field
@@ -4519,6 +4569,10 @@ int eof_menu_song_swap_piano_rolls(void)
 	temp_type = eof_note_type;
 	temp_pos = eof_music_pos.value;			//And remember the position
 	eof_note_type = eof_note_type2;		//Update the active difficulty before updating the title bar
+	if(eof_track_is_vocal_track(eof_song, eof_selected_track2))
+	{	//If the secondary piano roll is the vocal track
+		eof_note_type_v = eof_note_type2;	//Update the vocal difficulty specific active difficulty variable, which will take precedence in eof_menu_track_selected_track_number()
+	}
 	(void) eof_menu_track_selected_track_number(eof_selected_track2, 1);	//Change to the track difficulty of the secondary piano roll and update title bar
 	if(!eof_sync_piano_rolls)
 	{	//If the secondary piano roll is tracking its own position
@@ -4544,14 +4598,14 @@ int eof_menu_song_toggle_piano_roll_sync(void)
 int eof_menu_song_rocksmith_fingering_view(void)
 {
 	eof_fingering_view ^= 1;	//Toggle this boolean variable
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
 int eof_menu_song_flat_dd_view(void)
 {
 	eof_flat_dd_view ^= 1;	//Toggle this boolean variable
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
@@ -4823,9 +4877,22 @@ int eof_check_fret_hand_positions_option(char report, char *undo_made)
 			{	//For each beat in the project
 				if((eof_song->beat[ctr2]->contained_section_event >= 0) || ((ctr2 + 1 >= eof_song->beats) && started))
 				{	//If this beat has a section event (RS phrase) or a phrase is in progress and this is the last beat, it marks the end of any current phrase and the potential start of another
+					//Take moveR into account
+					unsigned long event_pos = eof_song->beat[ctr2]->pos;	//The effective position of the examined phrase/section, depending on the presence of a moveR phrase
+					unsigned long mover_pos = eof_beat_contains_mover_rs_phrase(eof_song, ctr2, ctr, NULL);	//Determine if this beat has a "moveR" phrase
+
+					if(mover_pos)
+					{	//If this beat has a "moveR" phrase to displace itself and any sections on that beat
+						mover_pos = eof_get_pos_num_notes_after_timestamp(eof_song, ctr, eof_song->beat[ctr2]->pos, mover_pos);	//Determine the position the phrase/section are being moved to
+						if(mover_pos)
+						{	//If that position was determined
+							event_pos = mover_pos;		//That is the timestamp of the RS phrase
+						}
+					}
+
 					if(started)
 					{	//If the first phrase marker has been encountered, this beat marks the end of a phrase
-						endpos = eof_song->beat[ctr2]->pos - 1;	//Track this as the end position of the phrase
+						endpos = event_pos - 1;	//Track this as the end position of the phrase
 						for(ctr3 = 0; ctr3 < 256; ctr3++)
 						{	//For each of the 255 possible difficulties
 							if(!eof_track_diff_populated_status[ctr3])
@@ -4872,7 +4939,7 @@ int eof_check_fret_hand_positions_option(char report, char *undo_made)
 					}
 
 					started = 1;	//Track that a phrase has been encountered
-					startpos = eof_song->beat[ctr2]->pos;	//Track the starting position of the phrase
+					startpos = event_pos;	//Track the starting position of the phrase
 				}//If this beat has a section event (RS phrase) or a phrase is in progress and this is the last beat, it marks the end of any current phrase and the potential start of another
 			}//For each beat in the project
 		}//If this track has any manually defined fret hand positions
@@ -4989,6 +5056,8 @@ void eof_song_highlight_non_grid_snapped_notes(EOF_SONG *sp, unsigned long track
 		}
 		eof_menu_track_toggle_tech_view_state(sp, track);	//Toggle to the other note set as applicable
 	}
+
+	eof_grid_snap_data_generated = 1;	//Track that the grid snap information is now known for notes
 }
 
 unsigned long eof_song_count_non_grid_snapped_notes(EOF_SONG *sp, unsigned long track)
@@ -5060,7 +5129,7 @@ void eof_song_highlight_arpeggios(EOF_SONG *sp, unsigned long track)
 			{	//For each arpeggio section in the track
 				if((tp->note[ctr]->pos >= tp->arpeggio[ctr3].start_pos) && (tp->note[ctr]->pos <= tp->arpeggio[ctr3].end_pos) && (tp->note[ctr]->type == tp->arpeggio[ctr3].difficulty))
 				{	//If the note is within the arpeggio phrase
-					tp->note[ctr]->tflags |= EOF_NOTE_TFLAG_HIGHLIGHT;	//Highlight it with the temporary flag
+					tp->note[ctr]->tflags |= EOF_NOTE_TFLAG_HIGHLIGHT2;	//Highlight it with the temporary flag denoting this condition
 				}
 			}
 		}
@@ -5293,24 +5362,6 @@ int eof_menu_song_doubly_compare_piano_rolls(void)
 	return eof_menu_song_compare_piano_rolls(1);
 }
 
-int eof_menu_song_toggle_ch_sp_durations(void)
-{
-	eof_show_ch_sp_durations ^= 1;	//Toggle this boolean variable
-
-	if(eof_show_ch_sp_durations)
-	{	//If it was toggled on
-		//Verify the first beat has a time signature
-		if(!eof_beat_stats_cached)
-			eof_process_beat_statistics(eof_song, eof_selected_track);	//Rebuild beat statistics if necessary
-		if(!eof_song->beat[0]->has_ts)	//If the first beat marker has no time signature
-		{
-			allegro_message("The first beat marker must contain a time signature (select it and use Beat>Time Signature) before star power durations can be displayed");
-			eof_show_ch_sp_durations = 0;	//Disable this feature
-		}
-	}
-	return 1;
-}
-
 int eof_menu_song_add_floating_text_event_at_timestamp(unsigned long timestamp)
 {
 	EOF_TEXT_EVENT *ptr = NULL;
@@ -5348,7 +5399,7 @@ int eof_menu_song_add_floating_text_event_at_timestamp(unsigned long timestamp)
 
 int eof_menu_song_add_floating_text_event(void)
 {
-	return eof_menu_song_add_floating_text_event_at_timestamp(eof_music_pos.value - eof_av_delay);
+	return eof_menu_song_add_floating_text_event_at_timestamp(EOF_SEEK_POS);
 }
 
 int eof_menu_song_add_floating_text_event_at_mouse(void)

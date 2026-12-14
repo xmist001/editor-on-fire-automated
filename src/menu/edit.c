@@ -14,6 +14,7 @@
 #include "note.h"	//For eof_update_implied_note_selection()
 #include "song.h"
 #include "track.h"	//For tech view functions
+#include "main.h"
 
 #ifdef USEMEMWATCH
 #include "../memwatch.h"
@@ -46,6 +47,28 @@ MENU eof_edit_paste_from_menu_dance[] =
 	{"H&ard", eof_menu_edit_paste_from_amazing, NULL, 0, NULL},
 	{"C&hallenge", eof_menu_edit_paste_from_challenge, NULL, 0, NULL},
 	{"&Catalog\t" CTRL_NAME "+Shift+C", eof_menu_edit_paste_from_catalog, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_edit_paste_from_menu_vocals[] =
+{
+	{"PART &VOCALS", eof_menu_edit_paste_from_supaeasy, NULL, 0, NULL},
+	{"HARM&1", eof_menu_edit_paste_from_easy, NULL, 0, NULL},
+	{"HARM&2", eof_menu_edit_paste_from_medium, NULL, 0, NULL},
+	{"HARM&3", eof_menu_edit_paste_from_amazing, NULL, 0, NULL},
+	{"", NULL, NULL, 0, NULL},
+	{"&Catalog\tShift+C", eof_menu_edit_paste_from_catalog, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_edit_paste_from_menu_beatable[] =
+{
+	{"&Easy", eof_menu_edit_paste_from_supaeasy, NULL, 0, NULL},
+	{"&Medium", eof_menu_edit_paste_from_easy, NULL, 0, NULL},
+	{"&Hard", eof_menu_edit_paste_from_medium, NULL, 0, NULL},
+	{"&Unbeatable", eof_menu_edit_paste_from_amazing, NULL, 0, NULL},
+	{"", NULL, NULL, 0, NULL},
+	{"&Catalog\tShift+C", eof_menu_edit_paste_from_catalog, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -209,6 +232,7 @@ MENU eof_edit_selection_menu[] =
 	{"&Conditional select\tALT+C", eof_menu_edit_select_conditional, NULL, 0, NULL},
 	{"St&Atus select", eof_menu_edit_select_status, NULL, 0, NULL},
 	{"Select like\t" CTRL_NAME "+L", eof_menu_edit_select_like, NULL, 0, NULL},
+	{"Select like-named", eof_menu_edit_select_like_named, NULL, 0, NULL},
 	{"&Precise select like\tShift+L", eof_menu_edit_precise_select_like, NULL, 0, NULL},
 	{"Select &Rest\tShift+End", eof_menu_edit_select_rest, NULL, 0, NULL},
 	{"Select previous\tShift+Home", eof_menu_edit_select_previous, NULL, 0, NULL},
@@ -257,6 +281,8 @@ MENU eof_edit_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_filtered_edit_menu[EOF_SCRATCH_MENU_SIZE];	//This will be built by eof_create_filtered_menu() to contain the contents of eof_edit_menu[] minus the hidden items
+
 DIALOG eof_custom_snap_dialog[] =
 {
 	/* (proc)                (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags)  (d1) (d2) (dp)         (dp2) (dp3) */
@@ -303,6 +329,15 @@ void eof_prepare_edit_menu(void)
 	{	//If a chart is loaded
 		tracknum = eof_song->track[eof_selected_track]->tracknum;
 
+		if(eof_rocksmith_focus)
+		{	//If non Rocksmith related menu items are to be hidden
+			eof_edit_menu[13].flags = D_DISABLED | D_HIDDEN;	//Hide "Edit>Preview HOPO"
+		}
+		else
+		{
+			eof_edit_menu[13].flags = 0;
+		}
+
 		/* undo */
 		if(eof_undo_count > 0)
 		{
@@ -329,32 +364,33 @@ void eof_prepare_edit_menu(void)
 		{	//If any notes in the active track difficulty are selected
 			eof_edit_menu[3].flags = 0;		//copy
 			eof_edit_selection_menu[4].flags = 0;	//select like
-			eof_edit_selection_menu[5].flags = 0;	//precise select like
+			eof_edit_selection_menu[5].flags = 0;	//select like-named
+			eof_edit_selection_menu[6].flags = 0;	//precise select like
 
 			/* select rest */
 			if(eof_selection.current != (eof_get_track_size(eof_song, eof_selected_track) - 1))
 			{	//If the selected note isn't the last in the track
-				eof_edit_selection_menu[6].flags = 0;
+				eof_edit_selection_menu[7].flags = 0;
 			}
 			else
 			{
-				eof_edit_selection_menu[6].flags = D_DISABLED;
+				eof_edit_selection_menu[7].flags = D_DISABLED;
 			}
 
 			if(eof_selection.current != 0)
 			{
-				eof_edit_selection_menu[7].flags = 0;	//select previous
+				eof_edit_selection_menu[8].flags = 0;	//select previous
 			}
 			else
 			{
-				eof_edit_selection_menu[7].flags = D_DISABLED;	//Select previous cannot be used when the first note/lyric was just selected
+				eof_edit_selection_menu[8].flags = D_DISABLED;	//Select previous cannot be used when the first note/lyric was just selected
 			}
 
-			eof_edit_selection_menu[9].flags = 0;	//deselect>
-			eof_edit_selection_menu[10].flags = 0;	//deselect all
-			eof_edit_selection_menu[11].flags = 0;	//conditional deselect
-			eof_edit_selection_menu[12].flags = 0;	//status deselect
-			eof_edit_selection_menu[13].flags = 0;	//invert selection
+			eof_edit_selection_menu[10].flags = 0;	//deselect>
+			eof_edit_selection_menu[11].flags = 0;	//deselect all
+			eof_edit_selection_menu[12].flags = 0;	//conditional deselect
+			eof_edit_selection_menu[13].flags = 0;	//status deselect
+			eof_edit_selection_menu[14].flags = 0;	//invert selection
 			if(eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
 			{	//If a drum track is active
 				eof_edit_selection_deselect_menu[2].flags = 0;	//deselect>Toms
@@ -370,14 +406,15 @@ void eof_prepare_edit_menu(void)
 		{	//If no notes in the active track difficulty are selected
 			eof_edit_menu[3].flags = D_DISABLED;			//copy
 			eof_edit_selection_menu[4].flags = D_DISABLED;	//select like
-			eof_edit_selection_menu[5].flags = D_DISABLED;	//precise select like
-			eof_edit_selection_menu[6].flags = D_DISABLED;	//select rest
-			eof_edit_selection_menu[7].flags = D_DISABLED;	//select previous
-			eof_edit_selection_menu[9].flags = D_DISABLED;	//deselect>
-			eof_edit_selection_menu[10].flags = D_DISABLED;	//deselect all
-			eof_edit_selection_menu[11].flags = D_DISABLED;	//conditional deselect
-			eof_edit_selection_menu[12].flags = D_DISABLED;	//status deselect
-			eof_edit_selection_menu[13].flags = D_DISABLED;	//invert selection
+			eof_edit_selection_menu[5].flags = D_DISABLED;	//select like-named
+			eof_edit_selection_menu[6].flags = D_DISABLED;	//precise select like
+			eof_edit_selection_menu[7].flags = D_DISABLED;	//select rest
+			eof_edit_selection_menu[8].flags = D_DISABLED;	//select previous
+			eof_edit_selection_menu[10].flags = D_DISABLED;	//deselect>
+			eof_edit_selection_menu[11].flags = D_DISABLED;	//deselect all
+			eof_edit_selection_menu[12].flags = D_DISABLED;	//conditional deselect
+			eof_edit_selection_menu[13].flags = D_DISABLED;	//status deselect
+			eof_edit_selection_menu[14].flags = D_DISABLED;	//invert selection
 		}
 
 		/* paste, old paste */
@@ -455,7 +492,7 @@ void eof_prepare_edit_menu(void)
 		{
 			eof_edit_selection_select_menu[19].flags = D_DISABLED;
 			eof_edit_selection_menu[3].flags = D_DISABLED;
-			eof_edit_selection_menu[12].flags = D_DISABLED;
+			eof_edit_selection_menu[13].flags = D_DISABLED;
 		}
 
 		/* zoom */
@@ -529,6 +566,16 @@ void eof_prepare_edit_menu(void)
 			eof_edit_menu[6].child = eof_edit_paste_from_menu_dance;
 			eof_active_edit_paste_from_menu = eof_edit_paste_from_menu_dance;
 		}
+		else if(eof_selected_track == EOF_TRACK_VOCALS)
+		{	//If this is the vocal track, insert the vocal specific paste from menu
+			eof_edit_menu[6].child = eof_edit_paste_from_menu_vocals;
+			eof_active_edit_paste_from_menu = eof_edit_paste_from_menu_vocals;
+		}
+		else if(eof_track_is_beatable_mode(eof_song, eof_selected_track))
+		{	//If this track is in BEATABLE mode, insert the BEATABLE specific paste from menu
+			eof_edit_menu[6].child = eof_edit_paste_from_menu_beatable;
+			eof_active_edit_paste_from_menu = eof_edit_paste_from_menu_beatable;
+		}
 		else
 		{	//Otherwise insert the generic paste from menu
 			eof_edit_menu[6].child = eof_edit_paste_from_menu;
@@ -557,8 +604,8 @@ void eof_prepare_edit_menu(void)
 			if((i == EOF_NOTE_CHALLENGE) && (eof_selected_track != EOF_TRACK_DANCE))
 				break;	//Don't check the BRE difficulty of non dance tracks
 
-			if((i != eof_note_type) && eof_track_diff_populated_status[i] && !eof_vocals_selected)
-			{		//If the difficulty is populated, isn't the active difficulty and PART VOCALS isn't active
+			if((i != eof_note_type) && eof_track_diff_populated_status[i])
+			{		//If the difficulty is populated and isn't the active difficulty
 				eof_active_edit_paste_from_menu[i].flags = 0;	//Enable paste from the difficulty
 			}
 			else
@@ -585,12 +632,14 @@ void eof_prepare_edit_menu(void)
 			else
 			{
 				eof_active_edit_paste_from_menu[5].flags = 0;	//Enable Paste from catalog
-				eof_edit_menu[6].flags = 0;						//Enable the Paste from menu
+				eof_edit_menu[6].flags = 0;					//Enable the Paste from menu
+				eof_edit_paste_from_menu[6].flags = 0;			//Enable the Paste from>Catalog entry name function
 			}
 		}
 		else
 		{
 			eof_active_edit_paste_from_menu[5].flags = D_DISABLED;
+			eof_edit_paste_from_menu[6].flags = D_DISABLED;
 		}
 
 		/* selection */
@@ -723,6 +772,15 @@ void eof_prepare_edit_menu(void)
 			eof_edit_paste_from_menu[2].text = "&Hard";
 			eof_edit_paste_from_menu[3].text = "E&Xpert";
 		}
+
+		if(eof_create_filtered_menu(eof_edit_menu, eof_filtered_edit_menu, EOF_SCRATCH_MENU_SIZE))
+		{	//If the Edit menu was recreated to filter out hidden items
+			eof_main_menu[1].child = eof_filtered_edit_menu;	//Use this in the edit menu
+		}
+		else
+		{	//Otherwise use the unabridged File menu
+			eof_main_menu[1].child = eof_edit_menu;
+		}
 	}//If a chart is loaded
 }
 
@@ -768,9 +826,9 @@ int eof_menu_edit_copy_vocal(void)
 	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
 	/* first, scan for selected notes */
 	for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-	{
+	{	//For each lyric
 		if((eof_selection.track == EOF_TRACK_VOCALS) && eof_selection.multi[i])
-		{
+		{	//If the lyric is selected
 			copy_notes++;
 			if(!first_pos_read || (eof_song->vocal_track[tracknum]->lyric[i]->pos < first_pos))
 			{	//If this is the first selected lyric in the active track, or if this lyric is the earliest selected one found so far
@@ -865,7 +923,7 @@ int eof_menu_edit_paste_vocal_logic(int function)
 	unsigned long source_id = 0;
 	unsigned long lastlinenum = 0xFFFFFFFF, linestart = 0, lineend = 0, lineflags;	//Used to create lyric lines
 	int oldpaste = 0;	//By default, assume the new paste logic is being used
-	unsigned long targetpos = eof_music_pos.value - eof_av_delay;	//By default, assume the paste will occur at the seek position
+	unsigned long targetpos = EOF_SEEK_POS;	//By default, assume the paste will occur at the seek position
 
 	//Beat interval variables used to automatically re-snap auto-adjusted timestamps
 	unsigned long intervalbeat = 0;
@@ -962,29 +1020,29 @@ int eof_menu_edit_paste_vocal_logic(int function)
 
 		if(!oldpaste)
 		{	//If new paste logic is being used, this lyric pastes into a position relative to the start and end of a beat marker
-			new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, temp_lyric.note, new_pos, new_end_pos - new_pos, 0, temp_lyric.name);
+			new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, temp_lyric.note, new_pos, new_end_pos - new_pos, eof_note_type, temp_lyric.name);
 		}
 		else
 		{	//If old paste logic is being used, this lyric pastes into a position relative to the previous pasted note
-			new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, temp_lyric.note, new_pos, temp_lyric.length, 0, temp_lyric.name);
+			new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, temp_lyric.note, new_pos, temp_lyric.length, eof_note_type, temp_lyric.name);
 		}
 		if(new_lyric)
 		{	//If the lyric was successfully created
 			paste_pos[paste_count] = new_lyric->pos;
 			paste_count++;
 
-			if(source_id == eof_log_id)
-			{	//If the copy/paste is being performed within the same EOF instance
+			if((source_id == eof_log_id) && (eof_note_type != 3))
+			{	//If the copy/paste is being performed within the same EOF instance, and the paste is being done into HARM3 (which shouldn't have any lyric lines defined)
 				if(temp_lyric.phrasenum != lastlinenum)
 				{	//If this pasted lyric's source line number is different from that of the previous pasted lyric
 					EOF_PHRASE_SECTION *phraseptr;
 
 					if(lastlinenum != 0xFFFFFFFF)
 					{	//If the previous pasted lyric's source lyric was in a line
-						(void) eof_track_add_section(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, 0xFF, linestart, lineend, lineflags, NULL);
+						(void) eof_track_add_section(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, eof_note_type, linestart, lineend, lineflags, NULL);
 					}
 					linestart = new_lyric->pos;	//Track start of new line
-					phraseptr = eof_get_section_instance_at_pos(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, temp_lyric.pos + firstnotepos);	//Look up the lyric line at the source note's original position
+					phraseptr = eof_get_section_instance_at_pos_of_diff(eof_song, eof_selected_track, eof_note_type, EOF_LYRIC_PHRASE_SECTION, temp_lyric.pos + firstnotepos);	//Look up the lyric line at the source note's original position in the active vocal set
 					if(phraseptr)
 					{	//If the original lyric line from the source lyrics was found
 						lineflags = phraseptr->flags;	//Retain any overdrive status
@@ -1002,11 +1060,11 @@ int eof_menu_edit_paste_vocal_logic(int function)
 			}
 		}//If the lyric was successfully created
 	}//For each lyric in the clipboard file
-	if(source_id == eof_log_id)
-	{	//If the copy/paste is being performed within the same EOF instance
+	if((source_id == eof_log_id) && (eof_note_type != 3))
+	{	//If the copy/paste is being performed within the same EOF instance, and the paste is being done into HARM3 (which shouldn't have any lyric lines defined)
 		if(lastlinenum != 0xFFFFFFFF)
 		{	//If a lyric line was in progress when the last of the lyrics were pasted, add the line now
-			(void) eof_track_add_section(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, 0xFF, linestart, lineend, lineflags, NULL);
+			(void) eof_track_add_section(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, eof_note_type, linestart, lineend, lineflags, NULL);
 		}
 	}
 	(void) pack_fclose(fp);
@@ -1018,9 +1076,12 @@ int eof_menu_edit_paste_vocal_logic(int function)
 		memset(eof_selection.multi, 0, sizeof(eof_selection.multi));	//Clear the selected notes array
 	}
 	for(i = 0; i < paste_count; i++)
-	{
+	{	//For each pasted note
 		for(j = 0; j < eof_song->vocal_track[tracknum]->lyrics; j++)
-		{
+		{	//For each lyric
+			if(eof_song->vocal_track[tracknum]->lyric[j]->type != eof_note_type_v)
+				continue;	//If the lyric isn't in the active vocal set, skip it
+
 			if(eof_song->vocal_track[tracknum]->lyric[j]->pos == paste_pos[i])
 			{
 				eof_selection.multi[j] = 1;
@@ -1638,7 +1699,7 @@ int eof_menu_edit_paste_logic(int function)
 	char technotesadded = 0;	//Tracks whether tech notes were created when pasting pro guitar notes into normal view
 	unsigned long source_id = 0;
 	int oldpaste = 0;	//By default, assume the new paste logic is being used
-	unsigned long targetpos = eof_music_pos.value - eof_av_delay;	//By default, assume the paste will occur at the seek position
+	unsigned long targetpos = EOF_SEEK_POS;	//By default, assume the paste will occur at the seek position
 	EOF_PRO_GUITAR_TRACK *stp = NULL;	//eof_song->pro_guitar_track[srctracknum];	//Simplify
 	EOF_PRO_GUITAR_TRACK *dtp = NULL;	//eof_song->pro_guitar_track[tracknum];		//Simplify
 	unsigned long firstpastepos = 0;	//Will store the timestamp of the first pasted note
@@ -1898,12 +1959,17 @@ int eof_menu_edit_paste_logic(int function)
 			eflags |= temp_note.eflags;
 			eof_set_note_eflags(eof_song, eof_selected_track, match, eflags);	//Merge the extended flags
 
-			eof_set_note_note(eof_song, eof_selected_track, match, eof_get_note_note(eof_song, eof_selected_track, match) | temp_note.note);		//Merge the note bitmask
-			eof_set_note_accent(eof_song, eof_selected_track, match, eof_get_note_accent(eof_song, eof_selected_track, match) | temp_note.accent);	//Merge the accent bitmask
-			eof_set_note_ghost(eof_song, eof_selected_track, match, eof_get_note_ghost(eof_song, eof_selected_track, match) | temp_note.ghost);		//Merge the ghost bitmask
+			eof_set_note_note(eof_song, eof_selected_track, match, eof_get_note_note(eof_song, eof_selected_track, match) | temp_note.note);				//Merge the note bitmask
+			eof_set_note_accent(eof_song, eof_selected_track, match, eof_get_note_accent(eof_song, eof_selected_track, match) | temp_note.accent);			//Merge the accent bitmask
+			eof_set_note_ghost(eof_song, eof_selected_track, match, eof_get_note_ghost(eof_song, eof_selected_track, match) | temp_note.ghost);				//Merge the ghost bitmask
+			eof_set_note_flam(eof_song, eof_selected_track, match, eof_get_note_flam(eof_song, eof_selected_track, match) | temp_note.flam);				//Merge the flam bitmask
+			eof_set_note_rimshot(eof_song, eof_selected_track, match, eof_get_note_rimshot(eof_song, eof_selected_track, match) | temp_note.rimshot);		//Merge the rimshot bitmask
+			eof_set_note_crossstick(eof_song, eof_selected_track, match, eof_get_note_crossstick(eof_song, eof_selected_track, match) | temp_note.crossstick);	//Merge the cross stick bitmask
+			eof_set_note_bellzone(eof_song, eof_selected_track, match, eof_get_note_bellzone(eof_song, eof_selected_track, match) | temp_note.bellzone);		//Merge the bell zone bitmask
+			eof_set_note_edgezone(eof_song, eof_selected_track, match, eof_get_note_edgezone(eof_song, eof_selected_track, match) | temp_note.edgezone);	//Merge the edge zone bitmask
 			//Erase ghost and legacy flags
 			if(dtp)
-			{
+			{	//If pasting into a pro guitar track
 				dtp->note[match]->legacymask = 0;	//Clear the legacy bit mask
 				dtp->note[match]->ghost = 0;	//Clear the ghost bit mask
 			}
@@ -1917,6 +1983,11 @@ int eof_menu_edit_paste_logic(int function)
 				eof_set_note_eflags(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.eflags);
 				eof_set_note_accent(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.accent);
 				eof_set_note_ghost(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.ghost);
+				eof_set_note_flam(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.flam);
+				eof_set_note_rimshot(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.rimshot);
+				eof_set_note_crossstick(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.crossstick);
+				eof_set_note_bellzone(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.bellzone);
+				eof_set_note_edgezone(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1, temp_note.edgezone);
 				if(isghl != eof_track_is_ghl_mode(eof_song, eof_selected_track))
 				{	//If the source and destination tracks for this paste didn't have matching GHL mode status, convert the note
 					if(eof_note_convert_ghl_authoring(eof_song, eof_selected_track, eof_get_track_size(eof_song, eof_selected_track) - 1))
@@ -1951,7 +2022,7 @@ int eof_menu_edit_paste_logic(int function)
 						unsigned char diff = 0xFF;	//By default, assume the tremolo is not specific to any difficulty
 						if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
 							diff = eof_note_type;	//When dynamic difficulty is in effect, tremolo phrases apply to the active track difficulty
-						(void) eof_track_add_section(eof_song, eof_selected_track, EOF_TREMOLO_SECTION, diff, newnotepos, newnotepos + newnotelength, 0, "");	//Add a new tremolo phrase
+						(void) eof_track_add_section(eof_song, eof_selected_track, EOF_TREMOLO_SECTION, diff, newnotepos, newnotepos + newnotelength, 0, NULL);	//Add a new tremolo phrase
 						tremoloptr = eof_get_section_instance_at_pos(eof_song, eof_selected_track, EOF_TREMOLO_SECTION, newnotepos);		//Track the pointer of the new tremolo phrase
 					}
 				}
@@ -2013,7 +2084,7 @@ int eof_menu_edit_paste_logic(int function)
 			{	//If this pasted note's source note is in an arpeggio/handshape
 				EOF_PHRASE_SECTION *phraseptr;
 
-				phraseptr = eof_get_section_instance_at_pos_of_diff(eof_song, eof_selected_track, sourcediff, EOF_ARPEGGIO_SECTION, temp_note.pos + firstnotepos);	//Look up the arpeggio/handshape at the source note's original position
+				phraseptr = eof_get_section_instance_at_pos_of_diff(eof_song, sourcetrack, sourcediff, EOF_ARPEGGIO_SECTION, temp_note.pos + firstnotepos);	//Look up the arpeggio/handshape at the source note's original position
 				if(phraseptr)
 				{	//The arpeggio was found, update arpeggend based on how many beats long the source arpeggio was
 					unsigned long srcstartbeat, srcendbeat, dststartbeat;
@@ -2468,7 +2539,7 @@ int eof_menu_edit_zoom_custom(void)
 	eof_render();
 	eof_color_dialog(eof_custom_zoom_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_custom_zoom_dialog);
-	(void) ustrcpy(eof_etext2, "");
+	(void) ustrzcpy(eof_etext2, sizeof(eof_etext2), "");
 	if(eof_popup_dialog(eof_custom_zoom_dialog, 2) == 3)
 	{	//User clicked OK
 		userinput = atoi(eof_etext2);
@@ -2871,9 +2942,9 @@ int eof_menu_edit_bookmark_helper(int b)
 		return 1;	//Do not place a bookmark at a negative or zero chart position
 
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	if(eof_song->bookmark_pos[b] != eof_music_pos.value - eof_av_delay)
+	if(eof_song->bookmark_pos[b] != EOF_SEEK_POS)
 	{
-		eof_song->bookmark_pos[b] = eof_music_pos.value - eof_av_delay;
+		eof_song->bookmark_pos[b] = EOF_SEEK_POS;
 	}
 	else
 	{
@@ -2968,14 +3039,14 @@ int eof_menu_edit_select_like_function(char thorough)
 	//Make a list of all the unique selected notes
 	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
 	{	//For each note in the active track
-		if((eof_selection.track != eof_selected_track) || !eof_selection.multi[i] || (eof_get_note_type(eof_song, eof_selected_track, i) != eof_note_type))
+		if(!eof_selection.multi[i] || (eof_get_note_type(eof_song, eof_selected_track, i) != eof_note_type))
 			continue;	//If the note isn't selected or in the active track difficulty, skip it
 
 		for(j = 0; j < ntypes; j++)
 		{	//For each unique note number in the ntype array
 			if(eof_note_compare(eof_song, eof_selected_track, ntype[j], eof_selected_track, i, thorough) == 0)
 			{	//If the notes are a match, (taking the calling function's specified level of thoroughness, ie. whether to require match of ghost and string mute statuses)
-				break;	//Break loop to reject this notes from the unique note list
+				break;	//Break loop to reject this note from the unique note list
 			}
 		}
 		if(j == ntypes)
@@ -2994,8 +3065,7 @@ int eof_menu_edit_select_like_function(char thorough)
 		{	//For each note bitmask in the ntype array (each of the unique notes that are selected)
 			if((eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type) && (eof_note_compare(eof_song, eof_selected_track, ntype[j], eof_selected_track, i, thorough) == 0))
 			{	//If the note is in the active difficulty and matches one of the unique notes that are selected (taking the calling function's specified level of thoroughness, ie. whether to require match of ghost and string mute statuses)
-				eof_selection.track = eof_selected_track;	//Change the selection's track to the active track
-				eof_selection.multi[i] = 1;					//Mark the note as selected
+				eof_selection.multi[i] = 1;		//Mark the note as selected
 			}
 		}
 	}
@@ -3014,6 +3084,68 @@ int eof_menu_edit_select_like(void)
 int eof_menu_edit_precise_select_like(void)
 {
 	return eof_menu_edit_select_like_function(3);	//Perform select like logic, comparing note flags, ghost status, mute status, bend strength, slide end position
+}
+
+int eof_menu_edit_select_like_named(void)
+{
+	unsigned long i, j, ntypes = 0;
+	unsigned long ntype[100] = {0};	//This tracks each unique selected note to allow multiple dislike notes to be selected during a "select like" operation
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+	char *name1 = NULL, *name2 = NULL;
+
+	if(eof_selection.track != eof_selected_track)
+	{
+		return 1;
+	}
+	if(eof_selection.current >= eof_get_track_size(eof_song, eof_selected_track))
+	{
+		return 1;
+	}
+	//Make a list of all the uniquely named selected notes
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if(!eof_selection.multi[i] || (eof_get_note_type(eof_song, eof_selected_track, i) != eof_note_type))
+			continue;	//If the note isn't selected or in the active track difficulty, skip it
+
+		name1 = eof_get_note_name(eof_song, eof_selected_track, i);
+		for(j = 0; j < ntypes; j++)
+		{	//For each unique note number in the ntype array
+			name2 = eof_get_note_name(eof_song, eof_selected_track, ntype[j]);
+			if(name1 && name2 && !strcasecmp(name1, name2))
+			{	//If both notes' names are identical (disregarding letter case)
+				break;	//Break loop to reject this note from the unique note list
+			}
+		}
+		if(j == ntypes)
+		{	//If no match was found
+			if(ntypes < 100)
+			{	//If the limit hasn't been reached
+				if(eof_check_string(name1))
+				{	//If the note name has at least one non-space character
+					ntype[ntypes] = i;	//Append this note's number to the ntype array
+					ntypes++;
+				}
+			}
+		}
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		name1 = eof_get_note_name(eof_song, eof_selected_track, i);
+		for(j = 0; j < ntypes; j++)
+		{	//For each uniquely named note in the ntype array
+			name2 = eof_get_note_name(eof_song, eof_selected_track, ntype[j]);
+			if((eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type) && !strcasecmp(name1, name2))
+			{	//If the note is in the active difficulty and its name matches one of the unique notes that are selected
+				eof_selection.multi[i] = 1;		//Mark the note as selected
+			}
+		}
+	}
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
 }
 
 int eof_menu_edit_deselect_all(void)
@@ -4248,7 +4380,7 @@ int eof_menu_edit_paste_from_difficulty(unsigned long source_difficulty, char *u
 
 	//Copy notes from the source difficulty
 	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
-	{	//For each note in this instrument track
+	{	//For each note in this track
 		if(eof_get_note_type(eof_song, eof_selected_track, i) == source_difficulty)
 		{	//If this note is in the source difficulty
 			pos = eof_get_note_pos(eof_song, eof_selected_track, i);
@@ -4262,7 +4394,7 @@ int eof_menu_edit_paste_from_difficulty(unsigned long source_difficulty, char *u
 		//Copy tech notes from the source difficulty
 		eof_menu_track_set_tech_view_state(eof_song, eof_selected_track, 1);	//Enable tech view
 		for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
-		{	//For each note in this instrument track
+		{	//For each note in this track
 			if(eof_get_note_type(eof_song, eof_selected_track, i) == source_difficulty)
 			{	//If this note is in the source difficulty
 				pos = eof_get_note_pos(eof_song, eof_selected_track, i);
@@ -4499,6 +4631,7 @@ void eof_sanitize_note_flags(unsigned long *flags, unsigned long sourcetrack, un
 			*flags &= ~EOF_DRUM_NOTE_FLAG_B_COMBO;			//Erase the blue tom/cymbal combo flag
 			*flags &= ~EOF_DRUM_NOTE_FLAG_G_COMBO;			//Erase the green tom/cymbal combo flag
 			*flags &= ~EOF_DRUM_NOTE_FLAG_FLAM;				//Erase the flam flag
+			*flags &= ~EOF_DRUM_NOTE_FLAG_FLAT_FLAM;			//Erase the flat flam flag
 		}
 	}
 	else
@@ -4579,7 +4712,7 @@ void eof_read_clipboard_note(PACKFILE *fp, EOF_EXTENDED_NOTE *temp_note, unsigne
 	(void) eof_load_song_string_pf(temp_note->name, fp, (size_t)namelength);	//Read the note's name, up to the specified number of characters
 	temp_note->type = pack_getc(fp);		//Read the note's difficulty
 	temp_note->note = pack_getc(fp);		//Read the note's bitmask value
-	temp_note->accent = pack_getc(fp);		//Read the note's accent bitmask value
+	temp_note->accent = pack_getc(fp);	//Read the note's accent bitmask value
 	temp_note->beat = pack_igetl(fp);		//Read the beat the note starts in
 	temp_note->endbeat = pack_igetl(fp);	//Read the beat the note ends in
 	temp_note->pos = pack_igetl(fp);		//Read the note's position relative to within the selection
@@ -4589,15 +4722,19 @@ void eof_read_clipboard_note(PACKFILE *fp, EOF_EXTENDED_NOTE *temp_note, unsigne
 	(void) pack_fread(&temp_note->porendpos, (long)sizeof(double), fp);	//Read the percent representing the note's end position within a beat
 	temp_note->flags = pack_igetl(fp);		//Read the note's flags
 	temp_note->eflags = pack_igetl(fp);		//Read the note's extended track flags
-	temp_note->sp_deploy = pack_getc(fp);		//Read the note's SP deploy bitmask
 	temp_note->legacymask = pack_getc(fp);		//Read the note's legacy bitmask
 	(void) pack_fread(temp_note->frets, (long)sizeof(temp_note->frets), fp);	//Read the note's fret array
 	(void) pack_fread(temp_note->finger, (long)sizeof(temp_note->finger), fp);	//Read the note's finger array
-	temp_note->ghost = pack_getc(fp);			//Read the note's ghost bitmask
+	temp_note->ghost = pack_getc(fp);		//Read the note's ghost bitmask
+	temp_note->flam = pack_getc(fp);			//Read the note's flam bitmask
+	temp_note->rimshot = pack_getc(fp);		//Read the note's rimshot bitmask
+	temp_note->crossstick = pack_getc(fp);		//Read the note's cross stick bitmask
+	temp_note->bellzone = pack_getc(fp);		//Read the note's bell hit zone bitmask
+	temp_note->edgezone = pack_getc(fp);	//Read the note's edge hit zone bitmask
 	temp_note->bendstrength = pack_getc(fp);	//Read the note's bend strength
 	temp_note->slideend = pack_getc(fp);		//Read the note's slide end position
-	temp_note->unpitchend = pack_getc(fp);		//Read the note's unpitched slide end position
-	temp_note->phrasenum = pack_igetl(fp);		//Read the arpeggio/handshape/lyric phrase number the note is in
+	temp_note->unpitchend = pack_getc(fp);	//Read the note's unpitched slide end position
+	temp_note->phrasenum = pack_igetl(fp);	//Read the arpeggio/handshape/lyric phrase number the note is in
 }
 
 void eof_read_clipboard_position_beat_interval_data(PACKFILE *fp, unsigned long *beat, unsigned char *intervalvalue, unsigned char *intervalnum)
@@ -4617,6 +4754,7 @@ void eof_write_clipboard_note(PACKFILE *fp, EOF_SONG *sp, unsigned long track, u
 	unsigned char frets[8] = {0};	//Used to store NULL fret data to support copying legacy notes to a pro guitar track
 	unsigned char finger[8] = {0};	//Used to store NULL finger data to support copying legacy notes to a pro guitar track
 	unsigned long tracknum, ctr;
+	unsigned char type;
 
 	if(!fp || !sp || (track >= sp->tracks) || (note >= eof_get_track_size(sp, track)) || !track)
 		return;	//Invalid parameters
@@ -4625,7 +4763,8 @@ void eof_write_clipboard_note(PACKFILE *fp, EOF_SONG *sp, unsigned long track, u
 
 	/* write the note */
 	(void) eof_save_song_string_pf(eof_get_note_name(sp, track, note), fp);		//Write the note's name
-	(void) pack_putc(eof_get_note_type(sp, track, note), fp);					//Write the note's difficulty
+	type = eof_get_note_type(sp, track, note);
+	(void) pack_putc(type, fp);											//Write the note's difficulty
 	(void) pack_putc(eof_get_note_note(sp, track, note), fp);					//Write the note bitmask value
 	(void) pack_putc(eof_get_note_accent(sp, track, note), fp);					//Write the note accent bitmask value
 	note_len = eof_get_note_length(sp, track, note);
@@ -4639,7 +4778,6 @@ void eof_write_clipboard_note(PACKFILE *fp, EOF_SONG *sp, unsigned long track, u
 	(void) pack_fwrite(&tfloat, (long)sizeof(double), fp);	//Write the percent representing the note's end position within a beat
 	(void) pack_iputl(eof_get_note_flags(sp, track, note), fp);		//Write the note's flags
 	(void) pack_iputl(eof_get_note_eflags(sp, track, note), fp);		//Write the extended flags
-	(void) pack_putc(eof_get_note_sp_deploy(sp, track, note), fp);	//Write the SP deploy flags
 
 	/* Write pro guitar specific data to disk */
 	if(eof_track_is_pro_guitar_track(sp, track))
@@ -4657,11 +4795,16 @@ void eof_write_clipboard_note(PACKFILE *fp, EOF_SONG *sp, unsigned long track, u
 			}
 		}
 		(void) pack_putc(np->legacymask, fp);					//Write the pro guitar note's legacy bitmask
-		(void) pack_fwrite(np->frets, (long)sizeof(frets), fp);	//Write the note's fret array
-		(void) pack_fwrite(np->finger, (long)sizeof(finger), fp);//Write the note's finger array
+		(void) pack_fwrite(np->frets, (long)sizeof(frets), fp);		//Write the note's fret array
+		(void) pack_fwrite(np->finger, (long)sizeof(finger), fp);	//Write the note's finger array
 		(void) pack_putc(np->ghost, fp);						//Write the note's ghost bitmask
-		(void) pack_putc(np->bendstrength, fp);					//Write the note's bend strength
-		(void) pack_putc(np->slideend, fp);						//Write the note's slide end position
+		(void) pack_putc(0, fp);								//Write a blank flam bitmask
+		(void) pack_putc(0, fp);								//Write a blank rimshot bitmask
+		(void) pack_putc(0, fp);								//Write a blank cross stick bitmask
+		(void) pack_putc(0, fp);								//Write a blank bell hit zone bitmask
+		(void) pack_putc(0, fp);								//Write a blank edge hit zone bitmask
+		(void) pack_putc(np->bendstrength, fp);				//Write the note's bend strength
+		(void) pack_putc(np->slideend, fp);					//Write the note's slide end position
 		(void) pack_putc(np->unpitchend, fp);					//Write the note's unpitched slide end position
 		(void) pack_iputl(arpeggnum, fp);						//Write the arpeggio/handshape number the phrase is in
 	}
@@ -4669,13 +4812,15 @@ void eof_write_clipboard_note(PACKFILE *fp, EOF_SONG *sp, unsigned long track, u
 	{
 		unsigned long linenum = 0xFFFFFFFF;	//If a lyric is being copied to the clipboard, and it is in a lyric line, this number will change to reflect that line number
 
-		if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+		if(eof_track_is_vocal_track(sp, track))
 		{	//If this is a lyric, obtain lyric line data to be written to the clipboard
 			EOF_VOCAL_TRACK *tp = sp->vocal_track[tracknum];
 			unsigned long pos = eof_get_note_pos(sp, EOF_TRACK_VOCALS, note);
 
 			for(ctr = 0; ctr < tp->lines; ctr++)
-			{	//For each lyric line in this track
+			{	//For each lyric line
+				if(tp->line[ctr].difficulty != type)
+					continue;	//If this lyric line isn't in the same vocal set as the lyric, skip it
 				if((pos >= tp->line[ctr].start_pos) && (pos <= tp->line[ctr].end_pos))
 				{	//If the lyric being written to the clipboard is inside the lyric line
 					linenum = ctr;	//Record this lyric line number
@@ -4688,6 +4833,11 @@ void eof_write_clipboard_note(PACKFILE *fp, EOF_SONG *sp, unsigned long track, u
 		(void) pack_fwrite(frets, (long)sizeof(frets), fp);	//Write 0 data for the note's fret array (legacy notes pasted into a pro guitar track will be played open by default)
 		(void) pack_fwrite(finger, (long)sizeof(finger), fp);	//Write 0 data for the note's finger array (legacy notes pasted into a pro guitar track will have no fingering by default)
 		(void) pack_putc(eof_get_note_ghost(sp, track, note), fp);	//Write the note's ghost bitmask
+		(void) pack_putc(eof_get_note_flam(sp, track, note), fp);	//Write the note's flam bitmask
+		(void) pack_putc(eof_get_note_rimshot(sp, track, note), fp);	//Write the note's rimshot bitmask
+		(void) pack_putc(eof_get_note_crossstick(sp, track, note), fp);	//Write the note's cross stick bitmask
+		(void) pack_putc(eof_get_note_bellzone(sp, track, note), fp);	//Write the note's bell hit zone bitmask
+		(void) pack_putc(eof_get_note_edgezone(sp, track, note), fp);	//Write the note's edge hit zone bitmask
 		(void) pack_putc(0, fp);			//Write a blank bend strength
 		(void) pack_putc(0, fp);			//Write a blank slide end position
 		(void) pack_putc(0, fp);			//Write a blank unpitched slide end position
@@ -5062,7 +5212,7 @@ int eof_menu_edit_set_start_point_at_timestamp(unsigned long timestamp)
 
 int eof_menu_edit_set_start_point(void)
 {
-	return eof_menu_edit_set_start_point_at_timestamp(eof_music_pos.value - eof_av_delay);
+	return eof_menu_edit_set_start_point_at_timestamp(EOF_SEEK_POS);
 }
 
 int eof_menu_edit_set_start_point_at_mouse(void)
@@ -5097,7 +5247,7 @@ int eof_menu_edit_set_end_point_at_timestamp(unsigned long timestamp)
 
 int eof_menu_edit_set_end_point(void)
 {
-	return eof_menu_edit_set_end_point_at_timestamp(eof_music_pos.value - eof_av_delay);
+	return eof_menu_edit_set_end_point_at_timestamp(EOF_SEEK_POS);
 }
 
 int eof_menu_edit_set_end_point_at_mouse(void)
@@ -5231,7 +5381,7 @@ int eof_menu_edit_benchmark_rubberband(void)
 		eof_log("\tBenchmarking canceled.", 1);
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 
 	return 1;
 }

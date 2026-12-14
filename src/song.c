@@ -62,7 +62,7 @@ EOF_TRACK_ENTRY eof_midi_tracks[EOF_MIDI_TRACK_DEFINITIONS] =
 	{EOF_LEGACY_TRACK_FORMAT, EOF_GUITAR_TRACK_BEHAVIOR, EOF_TRACK_GUITAR_COOP, 0, "PART GUITAR COOP", "", 0xFF, 5, 0},
 	{EOF_LEGACY_TRACK_FORMAT, EOF_GUITAR_TRACK_BEHAVIOR, EOF_TRACK_RHYTHM, 0, "PART RHYTHM", "", 0xFF, 5, 0},
 	{EOF_LEGACY_TRACK_FORMAT, EOF_DRUM_TRACK_BEHAVIOR, EOF_TRACK_DRUM, 0, "PART DRUMS", "", 0xFF, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "PART VOCALS", "", 0xFF, 5, 0},
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "PART VOCALS", "", EOF_NOTE_VOCALS, 5, 0},
 	{EOF_LEGACY_TRACK_FORMAT, EOF_KEYS_TRACK_BEHAVIOR, EOF_TRACK_KEYS, 0, "PART KEYS", "", 0xFF, 5, 0},
 	{EOF_PRO_GUITAR_TRACK_FORMAT, EOF_PRO_GUITAR_TRACK_BEHAVIOR, EOF_TRACK_PRO_BASS, 0, "PART REAL_BASS", "", 0xFF, 5, 0},
 	{EOF_PRO_GUITAR_TRACK_FORMAT, EOF_PRO_GUITAR_TRACK_BEHAVIOR, EOF_TRACK_PRO_GUITAR, 0, "PART REAL_GUITAR", "", 0xFF, 5, 0},
@@ -82,12 +82,12 @@ EOF_TRACK_ENTRY eof_midi_tracks[EOF_MIDI_TRACK_DEFINITIONS] =
 	{EOF_PRO_KEYS_TRACK_FORMAT, EOF_PRO_KEYS_TRACK_BEHAVIOR, EOF_TRACK_PRO_KEYS, 0, "PART REAL_KEYS_H", "", EOF_NOTE_MEDIUM, 5, 0},
 	{EOF_PRO_KEYS_TRACK_FORMAT, EOF_PRO_KEYS_TRACK_BEHAVIOR, EOF_TRACK_PRO_KEYS, 0, "PART REAL_KEYS_M", "", EOF_NOTE_EASY, 5, 0},
 	{EOF_PRO_KEYS_TRACK_FORMAT, EOF_PRO_KEYS_TRACK_BEHAVIOR, EOF_TRACK_PRO_KEYS, 0, "PART REAL_KEYS_E", "", EOF_NOTE_SUPAEASY, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_HARM, 0, "HARM1", "", 0xFF, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_HARM, 0, "HARM2", "", 0xFF, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_HARM, 0, "HARM3", "", 0xFF, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_HARM, 0, "PART HARM1", "", 0xFF, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_HARM, 0, "PART HARM2", "", 0xFF, 5, 0},
-	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_HARM, 0, "PART HARM3", "", 0xFF, 5, 0}
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "HARM1", "", EOF_NOTE_HARM1, 5, 0},
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "HARM2", "", EOF_NOTE_HARM2, 5, 0},
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "HARM3", "", EOF_NOTE_HARM3, 5, 0},
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "PART HARM1", "", EOF_NOTE_HARM1, 5, 0},
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "PART HARM2", "", EOF_NOTE_HARM2, 5, 0},
+	{EOF_VOCAL_TRACK_FORMAT, EOF_VOCAL_TRACK_BEHAVIOR, EOF_TRACK_VOCALS, 0, "PART HARM3", "", EOF_NOTE_HARM3, 5, 0}
 };	//These entries describe tracks in the RB3 MIDI file format and their associated EOF track type macros, for use during import/export
 	//One complication here is that the pro keys charting gets one MIDI track for each difficulty
 	//Another is that the pro guitar could have a separate track for use with the Squier guitar (22 frets instead of 17)
@@ -150,8 +150,8 @@ EOF_TRACK_ENTRY eof_array_txt_tracks[EOF_GHOT_ARRAY_TXT_IMPORT_TRACK_COUNT] =
 };	//These entries map the contents exported by a modified version of Queen Bee where all track data gets saved into a series of folders
 	//"beatlines", "sections" and "timesig" have less data defined because they are not associated with a specific track
 
-char *eof_section_type_names[EOF_NUM_SECTION_TYPES + 1] = {"", "Solo", "SP", "Bookmark", "Song Catalog", "Lyric line", "Yellow cymbal", "Blue cymbal", "Green cymbal", "Trill",
-"Arpeggio", "Trainer", "Custom MIDI note", "Preview", "Tremolo", "Slider", "Fret Hand Position", "RS popup message", "RS Tone Change", "Handshape", "Hand mode change"};
+char *eof_section_type_names[EOF_NUM_SECTION_TYPES + 1] = {"", "solo", "SP", "bookmark", "Song Catalog", "lyric line", "yellow cymbal", "blue cymbal", "green cymbal", "trill",
+"arpeggio", "trainer", "custom MIDI note", "preview", "tremolo", "slider", "fret hand position", "RS popup message", "RS tone change", "handshape", "hand mode change", "kick drum lane"};
 
 /* sort all notes according to position */
 int eof_song_qsort_legacy_notes(const void * e1, const void * e2)
@@ -197,11 +197,21 @@ int eof_song_qsort_lyrics(const void * e1, const void * e2)
 	EOF_LYRIC ** thing1 = (EOF_LYRIC **)e1;
 	EOF_LYRIC ** thing2 = (EOF_LYRIC **)e2;
 
+	//Sort first by chronological order
 	if((*thing1)->pos < (*thing2)->pos)
 	{
 		return -1;
 	}
 	if((*thing1)->pos > (*thing2)->pos)
+	{
+		return 1;
+	}
+	//Sort second by difficulty
+	if((*thing1)->type < (*thing2)->type)
+	{
+		return -1;
+	}
+	if((*thing1)->type > (*thing2)->type)
 	{
 		return 1;
 	}
@@ -229,14 +239,14 @@ EOF_SONG * eof_create_song(void)
 		return NULL;
 	}
 	memset(sp->tags, 0, sizeof(EOF_SONG_TAGS));	//Fill with 0s to satisfy Splint
-	(void) ustrcpy(sp->tags->artist, "");
-	(void) ustrcpy(sp->tags->title, "");
-	(void) ustrcpy(sp->tags->frettist, "");
-	(void) ustrcpy(sp->tags->year, "");
-	(void) ustrcpy(sp->tags->loading_text, "");
-	(void) ustrcpy(sp->tags->album, "");
-	(void) ustrcpy(sp->tags->genre, "");
-	(void) ustrcpy(sp->tags->tracknumber, "");
+	(void) ustrzcpy(sp->tags->artist, sizeof(sp->tags->artist), "");
+	(void) ustrzcpy(sp->tags->title, sizeof(sp->tags->title), "");
+	(void) ustrzcpy(sp->tags->frettist, sizeof(sp->tags->frettist), "");
+	(void) ustrzcpy(sp->tags->year, sizeof(sp->tags->year), "");
+	(void) ustrzcpy(sp->tags->loading_text, sizeof(sp->tags->loading_text), "");
+	(void) ustrzcpy(sp->tags->album, sizeof(sp->tags->album), "");
+	(void) ustrzcpy(sp->tags->genre, sizeof(sp->tags->genre), "");
+	(void) ustrzcpy(sp->tags->tracknumber, sizeof(sp->tags->tracknumber), "");
 	sp->tags->lyrics = 0;
 	sp->tags->eighth_note_hopo = 0;
 	sp->tags->eof_fret_hand_pos_1_pg = 0;
@@ -256,7 +266,7 @@ EOF_SONG * eof_create_song(void)
 	sp->tags->ogg[0].modified = 0;
 	sp->tags->ogg[0].description[0] = '\0';
 	sp->tags->ogg[0].flags = 0;
-	(void) ustrcpy(sp->tags->ogg[0].filename, "guitar.ogg");
+	(void) ustrzcpy(sp->tags->ogg[0].filename, sizeof(sp->tags->ogg[0].filename), "guitar.ogg");
 	sp->tags->oggs = 1;
 	sp->tags->revision = 0;
 	sp->tags->difficulty = 0xFF;
@@ -435,10 +445,10 @@ EOF_SONG * eof_load_song(const char * fn)
 	(void) pack_fclose(fp);
 
 //Update path variables
-	(void) ustrcpy(eof_filename, fn);
-	(void) replace_filename(eof_song_path, fn, "", 1024);	//Set the project folder path
-	(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));	//Set the project folder path
+	(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
 
 	eof_log("\tProject loaded", 1);
 
@@ -734,7 +744,7 @@ void eof_legacy_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel)
 				}
 				else
 				{	//Otherwise ensure one doesn't overlap the other improperly
-					long maxlength = eof_get_note_max_length(sp, track, i - 1, 1);	//Determine the maximum length for this note, taking its crazy status into account
+					long maxlength = eof_get_note_max_length(sp, track, i - 1, 1, 0);	//Determine the maximum length for this note, taking its crazy status into account
 					if((maxlength > 0) && (eof_get_note_length(sp, track, i - 1) > maxlength))
 					{	//If the note is longer than its maximum length (provided that maxlength was calculated with a valid value)
 						eof_set_note_length(sp, track, i - 1, maxlength);	//Truncate it to its valid maximum length
@@ -949,6 +959,45 @@ int eof_legacy_track_add_slider(EOF_LEGACY_TRACK * tp, unsigned long start_pos, 
 	return 0;	//Return error
 }
 
+int eof_track_add_kick_drum_lane(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos)
+{
+	unsigned long tracknum;
+
+ 	eof_log("eof_track_add_kick_drum_lane() entered", 1);
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+	if(!eof_track_is_drum(sp, track))
+		return 0;	//Only allow this phrase type to be added to drum tracks
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+		return eof_legacy_track_add_kick_drum_lane(sp->legacy_track[tracknum], start_pos, end_pos);
+
+		default:
+		break;
+	}
+	return 0;	//Return error
+}
+
+int eof_legacy_track_add_kick_drum_lane(EOF_LEGACY_TRACK * tp, unsigned long start_pos, unsigned long end_pos)
+{
+	if(tp && (tp->kickdrumlanes < EOF_MAX_PHRASES))
+	{	//If the maximum number of kick drum lane phrases for this track hasn't already been defined
+		tp->kickdrumlane[tp->kickdrumlanes].start_pos = start_pos;
+		tp->kickdrumlane[tp->kickdrumlanes].end_pos = end_pos;
+		tp->kickdrumlane[tp->kickdrumlanes].flags = 0;
+		tp->kickdrumlane[tp->kickdrumlanes].name[0] = '\0';
+		tp->kickdrumlane[tp->kickdrumlanes].difficulty = 0xFF;	//In legacy tracks, kick drum lane sections always apply to all difficulties
+		tp->kickdrumlanes++;
+		eof_sort_and_merge_overlapping_sections(tp->kickdrumlane, &tp->kickdrumlanes);	//Sort and remove overlapping instances
+		return 1;	//Return success
+	}
+	return 0;	//Return error
+}
+
 void eof_legacy_track_delete_solo(EOF_LEGACY_TRACK * tp, unsigned long index)
 {
 	unsigned long i;
@@ -1004,25 +1053,37 @@ void eof_vocal_track_sort_lyrics(EOF_VOCAL_TRACK * tp)
 
 long eof_fixup_previous_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric)
 {
-	if(tp)
+	unsigned long i;
+
+	if(!tp || (lyric >= tp->lyrics))
+		return -1;	//Invalid parameters
+
+	for(i = lyric; i > 0; i--)
 	{
-		if(lyric > 0)
+		if(tp->lyric[i - 1]->type == tp->lyric[lyric]->type)
 		{
-			return lyric - 1;
+			return i - 1;
 		}
 	}
+
 	return -1;
 }
 
 long eof_fixup_next_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric)
 {
-	if(tp)
+	unsigned long i;
+
+	if(!tp || (lyric >= tp->lyrics))
+		return -1;	//Invalid parameters
+
+	for(i = lyric + 1; i < tp->lyrics; i++)
 	{
-		if(lyric + 1 < tp->lyrics)
+		if(tp->lyric[i]->type == tp->lyric[lyric]->type)
 		{
-			return lyric + 1;
+			return i;
 		}
 	}
+
 	return -1;
 }
 
@@ -1121,6 +1182,9 @@ void eof_vocal_track_fixup_lyrics(EOF_SONG *sp, unsigned long track, int sel)
 		{
 			if(j != i)
 			{	//Comparing each lyric line to each other lyric line
+				if(tp->line[i].difficulty != tp->line[j].difficulty)
+					continue;	//If the lines are in different vocal sets, skip this comparison
+
 				if((tp->line[i].end_pos < tp->line[j].start_pos) && (tp->line[i].end_pos + 1 >= tp->line[j].start_pos))
 				{	//If the lines don't end at least 2ms apart from each other
 					if(tp->line[j].start_pos > 2)
@@ -1157,14 +1221,17 @@ void eof_vocal_track_fixup_lyrics(EOF_SONG *sp, unsigned long track, int sel)
 	{
 		lc = 0;
 		for(j = 0; j < tp->lyrics; j++)
-		{
+		{	//For each lyric
+			if(tp->lyric[j]->type != tp->line[i-1].difficulty)
+				continue;	//If this lyric isn't in the same vocal set as the lyric line being examined, skip it
+
 			if((tp->lyric[j]->pos >= tp->line[i-1].start_pos) && (tp->lyric[j]->pos <= tp->line[i-1].end_pos))
 			{
 				lc++;
 			}
 		}
 		if(lc <= 0)
-		{
+		{	//If there were no lyrics in this lyric line, delete it
 			eof_vocal_track_delete_line(tp, i-1);
 		}
 	}
@@ -1177,7 +1244,7 @@ void eof_vocal_track_fixup_lyrics(EOF_SONG *sp, unsigned long track, int sel)
 	}
 }
 
-int eof_vocal_track_add_star_power(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos)
+int eof_vocal_track_add_star_power(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos, unsigned char difficulty)
 {
 	unsigned long ctr;
 
@@ -1185,6 +1252,9 @@ int eof_vocal_track_add_star_power(EOF_VOCAL_TRACK * tp, unsigned long start_pos
 	{
 		for(ctr = 0; ctr < tp->lines; ctr++)
 		{	//For each line of lyrics
+			if(tp->line[ctr].difficulty != difficulty)
+				continue;	//If this lyric line isn't in the specified vocal set, skip it
+
 			if((tp->line[ctr].start_pos <= end_pos) && (tp->line[ctr].end_pos >= start_pos))
 			{	//If this lyric line overlaps with the target time range
 				tp->line[ctr].flags |= EOF_LYRIC_LINE_FLAG_OVERDRIVE;	//Set the overdrive flag
@@ -1195,7 +1265,7 @@ int eof_vocal_track_add_star_power(EOF_VOCAL_TRACK * tp, unsigned long start_pos
 	return 0;	//Return error
 }
 
-int eof_vocal_track_add_line(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos, unsigned long flags, unsigned char difficulty)
+int eof_vocal_track_add_line(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos, unsigned long flags, unsigned char difficulty, char suppress_sort)
 {
 	if(tp && (tp->lines < EOF_MAX_LYRIC_LINES))
 	{	//If the maximum number of lyric phrases hasn't already been defined
@@ -1205,7 +1275,8 @@ int eof_vocal_track_add_line(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsi
 		tp->line[tp->lines].name[0] = '\0';
 		tp->line[tp->lines].difficulty = difficulty;
 		tp->lines++;
-		eof_sort_and_merge_overlapping_sections(tp->line, &tp->lines);	//Sort and remove overlapping instances
+		if(!suppress_sort)
+			eof_sort_and_merge_overlapping_sections(tp->line, &tp->lines);	//Sort and remove overlapping instances, unless the calling function is preventing this
 		return 1;	//Return success
 	}
 	return 0;	//Return error
@@ -1270,14 +1341,21 @@ unsigned char eof_detect_difficulties(EOF_SONG * sp, unsigned long track)
 		return 0;	//Invalid parameters
 
 	memset(eof_track_diff_populated_status, 0, sizeof(eof_track_diff_populated_status));
-	memset(eof_track_diff_highlighted_status, 0, sizeof(eof_track_diff_highlighted_status));
-	memset(eof_track_diff_highlighted_tech_note_status, 0, sizeof(eof_track_diff_highlighted_tech_note_status));
+	memset(eof_track_diff_populated_tech_note_status, 0, sizeof(eof_track_diff_populated_tech_note_status));
+	if(track == eof_selected_track)
+	{	//If the active track is being processed, rebuild these status arrays
+		memset(eof_track_diff_highlighted_status, 0, sizeof(eof_track_diff_highlighted_status));
+		memset(eof_track_diff_highlighted_tech_note_status, 0, sizeof(eof_track_diff_highlighted_tech_note_status));
+	}
 	eof_note_type_name[0][0] = ' ';
 	eof_note_type_name[1][0] = ' ';
 	eof_note_type_name[2][0] = ' ';
 	eof_note_type_name[3][0] = ' ';
 	eof_note_type_name[4][0] = ' ';
 	eof_vocal_tab_name[0][0] = ' ';
+	eof_vocal_tab_name[1][0] = ' ';
+	eof_vocal_tab_name[2][0] = ' ';
+	eof_vocal_tab_name[3][0] = ' ';
 	eof_dance_tab_name[0][0] = ' ';
 	eof_dance_tab_name[1][0] = ' ';
 	eof_dance_tab_name[2][0] = ' ';
@@ -1294,12 +1372,15 @@ unsigned char eof_detect_difficulties(EOF_SONG * sp, unsigned long track)
 	for(i = 0; i < tracksize; i++)
 	{
 		note_type = eof_get_note_type(sp, track, i);
-		if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+		if(eof_track_is_vocal_track(sp, track))
 		{
 			if(sp->vocal_track[sp->track[track]->tracknum]->lyrics)
 			{
-				eof_vocal_tab_name[0][0] = '*';
-				eof_track_diff_populated_status[0] = 1;
+				if(note_type < 5)
+				{	//If a valid vocal part was identified for this lyric
+					eof_vocal_tab_name[note_type][0] = '*';
+					eof_track_diff_populated_status[note_type] = 1;
+				}
 			}
 		}
 		else
@@ -1324,8 +1405,8 @@ unsigned char eof_detect_difficulties(EOF_SONG * sp, unsigned long track)
 				}
 			}
 		}
-		if(eof_note_is_highlighted(sp, track, i))
-		{	//If the note/lyric has highlighting
+		if(eof_note_is_highlighted(sp, track, i) && (track == eof_selected_track))
+		{	//If the note/lyric has highlighting, and the active track is being processed
 			eof_track_diff_highlighted_status[note_type] = 1;
 		}
 	}
@@ -1342,13 +1423,15 @@ unsigned char eof_detect_difficulties(EOF_SONG * sp, unsigned long track)
 	{	//Otherwise if tech view is not in effect, the pgnotes counter is not yet up to date after a deletion operation
 		tp->pgnotes = tp->notes;	//Update it
 	}
-	memset(eof_track_diff_populated_tech_note_status, 0, sizeof(eof_track_diff_populated_tech_note_status));
 	for(i = 0; i < tp->technotes; i++)
 	{
 		eof_track_diff_populated_tech_note_status[tp->technote[i]->type] = 1;
-		if((tp->technote[i]->flags & EOF_NOTE_FLAG_HIGHLIGHT) || ((tp->technote[i]->tflags & EOF_NOTE_TFLAG_HIGHLIGHT) && sp->tags->highlight_unsnapped_notes))
-		{	//If the tech note has highlighting
-			eof_track_diff_highlighted_tech_note_status[tp->technote[i]->type] = 1;
+		if(track == eof_selected_track)
+		{	//If the active track is being processed
+			if((tp->technote[i]->flags & EOF_NOTE_FLAG_HIGHLIGHT) || ((tp->technote[i]->tflags & (EOF_NOTE_TFLAG_HIGHLIGHT | EOF_NOTE_TFLAG_HIGHLIGHT2)) && sp->tags->highlight_unsnapped_notes))
+			{	//If the tech note has highlighting
+				eof_track_diff_highlighted_tech_note_status[tp->technote[i]->type] = 1;
+			}
 		}
 	}
 
@@ -1623,6 +1706,7 @@ int eof_song_add_track(EOF_SONG * sp, EOF_TRACK_ENTRY * trackdetails)
 			ptr->trills = 0;
 			ptr->tremolos = 0;
 			ptr->sliders = 0;
+			ptr->kickdrumlanes = 0;
 			if(trackdetails->flags & EOF_TRACK_FLAG_SIX_LANES)
 			{	//Open strum and fifth drum lane are tracked as a sixth lane
 				ptr->numlanes = 6;
@@ -1721,8 +1805,8 @@ int eof_song_add_track(EOF_SONG * sp, EOF_TRACK_ENTRY * trackdetails)
 	ptr3->track_format = trackdetails->track_format;
 	ptr3->track_behavior = trackdetails->track_behavior;
 	ptr3->track_type = trackdetails->track_type;
-	(void) ustrcpy(ptr3->name, trackdetails->name);
-	(void) ustrcpy(ptr3->altname, trackdetails->altname);
+	(void) ustrzcpy(ptr3->name, sizeof(ptr3->name), trackdetails->name);
+	(void) ustrzcpy(ptr3->altname, sizeof(ptr3->altname), trackdetails->altname);
 	ptr3->difficulty = trackdetails->difficulty;
 	ptr3->numdiffs = 5;	//By default, all tracks are limited to the original 5 difficulties
 	ptr3->flags = trackdetails->flags;
@@ -2276,7 +2360,7 @@ int eof_load_song_pf(EOF_SONG * sp, PACKFILE * fp)
 				{	//For each lyric in this track
 					EOF_LYRIC *ptr = sp->vocal_track[sp->vocal_tracks-1]->lyric[ctr];	//Simplify
 					(void) eof_load_song_string_pf(ptr->text,fp,EOF_MAX_LYRIC_LENGTH);	//Read the lyric text
-					(void) pack_getc(fp);			//Read lyric set number (not supported yet)
+					ptr->type = pack_getc(fp);		//Read lyric set number
 					ptr->note = pack_getc(fp);		//Read lyric pitch
 					ptr->pos = pack_igetl(fp);		//Read lyric position
 					ptr->length = pack_igetl(fp);		//Read lyric length
@@ -2533,7 +2617,7 @@ int eof_load_song_pf(EOF_SONG * sp, PACKFILE * fp)
 							eof_log(error, 1);
 							return 0;
 						}
-						if(sp->track[track_ctr]->track_format == EOF_LEGACY_TRACK_FORMAT)
+						if(eof_track_is_legacy_track(sp, track_ctr))
 						{	//Ensure this logic only runs for a legacy track
 							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
 							{	//For each note in this track
@@ -2558,7 +2642,7 @@ int eof_load_song_pf(EOF_SONG * sp, PACKFILE * fp)
 						}
 					break;
 
-					case 10:	//SP deploy bitmasks
+					case 10:	//SP deploy bitmasks (DEPRECATED)
 						if(custom_data_size < 5)
 						{	//This data block is expected to be at least 5 bytes long
 							char *error = "Error:  Invalid custom data block size (SP deploy bitmasks).  Aborting";
@@ -2567,12 +2651,10 @@ int eof_load_song_pf(EOF_SONG * sp, PACKFILE * fp)
 							eof_log(error, 1);
 							return 0;
 						}
-						if(sp->track[track_ctr]->track_format == EOF_LEGACY_TRACK_FORMAT)
-						{	//Ensure this logic only runs for a legacy track
-							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
-							{	//For each note in this track
-								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->sp_deploy = pack_getc(fp);		//Read SP deploy bitmask
-							}
+						custom_data_size -= 5;	//Subtract the size of the block ID, which was already read
+						for(ctr=0; ctr<custom_data_size; ctr++)
+						{	//For each byte in the custom data block
+							(void) pack_getc(fp);	//Read the data (ignoring it)
 						}
 					break;
 
@@ -2585,11 +2667,101 @@ int eof_load_song_pf(EOF_SONG * sp, PACKFILE * fp)
 							eof_log(error, 1);
 							return 0;
 						}
-						if(sp->track[track_ctr]->track_format == EOF_LEGACY_TRACK_FORMAT)
+						if(eof_track_is_legacy_track(sp, track_ctr))
 						{	//Ensure this logic only runs for a legacy track
 							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
 							{	//For each note in this track
-								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->ghost = pack_getc(fp);		//Read ghost accent bitmask
+								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->ghost = pack_getc(fp);		//Read ghost bitmask
+							}
+						}
+					break;
+
+					case 12:	//Flam note bitmasks
+						if(custom_data_size < 5)
+						{	//This data block is expected to be at least 5 bytes long
+							char *error = "Error:  Invalid custom data block size (flam note bitmasks).  Aborting";
+
+							allegro_message("%s", error);
+							eof_log(error, 1);
+							return 0;
+						}
+						if(eof_track_is_legacy_track(sp, track_ctr))
+						{	//Ensure this logic only runs for a legacy track
+							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
+							{	//For each note in this track
+								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->flam = pack_getc(fp);		//Read flam bitmask
+							}
+						}
+					break;
+
+					case 13:	//Rimshot note bitmasks
+						if(custom_data_size < 5)
+						{	//This data block is expected to be at least 5 bytes long
+							char *error = "Error:  Invalid custom data block size (rimshot note bitmasks).  Aborting";
+
+							allegro_message("%s", error);
+							eof_log(error, 1);
+							return 0;
+						}
+						if(eof_track_is_legacy_track(sp, track_ctr))
+						{	//Ensure this logic only runs for a legacy track
+							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
+							{	//For each note in this track
+								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->rimshot = pack_getc(fp);		//Read rimshot bitmask
+							}
+						}
+					break;
+
+					case 14:	//Cross stick note bitmasks
+						if(custom_data_size < 5)
+						{	//This data block is expected to be at least 5 bytes long
+							char *error = "Error:  Invalid custom data block size (cross stick note bitmasks).  Aborting";
+
+							allegro_message("%s", error);
+							eof_log(error, 1);
+							return 0;
+						}
+						if(eof_track_is_legacy_track(sp, track_ctr))
+						{	//Ensure this logic only runs for a legacy track
+							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
+							{	//For each note in this track
+								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->crossstick = pack_getc(fp);		//Read cross stick bitmask
+							}
+						}
+					break;
+
+					case 15:	//Bell hit zone note bitmasks
+						if(custom_data_size < 5)
+						{	//This data block is expected to be at least 5 bytes long
+							char *error = "Error:  Invalid custom data block size (bell hit zone note bitmasks).  Aborting";
+
+							allegro_message("%s", error);
+							eof_log(error, 1);
+							return 0;
+						}
+						if(eof_track_is_legacy_track(sp, track_ctr))
+						{	//Ensure this logic only runs for a legacy track
+							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
+							{	//For each note in this track
+								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->bellzone = pack_getc(fp);		//Read bell hit zone note bitmask
+							}
+						}
+					break;
+
+					case 16:	//Edge hit zone note bitmasks
+						if(custom_data_size < 5)
+						{	//This data block is expected to be at least 5 bytes long
+							char *error = "Error:  Invalid custom data block size (edge hit zone note bitmasks).  Aborting";
+
+							allegro_message("%s", error);
+							eof_log(error, 1);
+							return 0;
+						}
+						if(eof_track_is_legacy_track(sp, track_ctr))
+						{	//Ensure this logic only runs for a legacy track
+							for(ctr = 0; ctr < eof_get_track_size(sp, track_ctr); ctr++)
+							{	//For each note in this track
+								sp->legacy_track[sp->legacy_tracks-1]->note[ctr]->edgezone = pack_getc(fp);		//Read edge hit zone note bitmask
 							}
 						}
 					break;
@@ -2635,7 +2807,7 @@ EOF_PHRASE_SECTION *eof_lookup_track_section_type(EOF_SONG *sp, unsigned long tr
 		*count = &sp->catalog->entries;
 		*ptr = sp->catalog->entry;
 	}
-	else if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	else if(eof_track_is_legacy_track(sp, track))
 	{	//Legacy track format
 		EOF_LEGACY_TRACK *tp = sp->legacy_track[tracknum];;
 
@@ -2687,12 +2859,23 @@ EOF_PHRASE_SECTION *eof_lookup_track_section_type(EOF_SONG *sp, unsigned long tr
 			break;
 			case EOF_RS_TONE_CHANGE:	//Not applicable
 			break;
+			case EOF_HANDSHAPE_SECTION:	//Not applicable
+			break;
+			case EOF_HAND_MODE_CHANGE:	//Not applicable
+			break;
+			case EOF_KICK_DRUM_LANE:
+				if(sp->track[track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
+				{	//This section is only applicable to drum tracks
+					*count = &tp->kickdrumlanes;
+					*ptr = tp->kickdrumlane;
+				}
+			break;
 
 			default:
 			break;
 		}
 	}//Legacy track format
-	else if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	else if(eof_track_is_vocal_track(sp, track))
 	{	//Vocal track format
 		EOF_VOCAL_TRACK *tp = sp->vocal_track[tracknum];
 
@@ -2735,6 +2918,12 @@ EOF_PHRASE_SECTION *eof_lookup_track_section_type(EOF_SONG *sp, unsigned long tr
 			case EOF_RS_POPUP_MESSAGE:	//Not applicable
 			break;
 			case EOF_RS_TONE_CHANGE:	//Not applicable
+			break;
+			case EOF_HANDSHAPE_SECTION:	//Not applicable
+			break;
+			case EOF_HAND_MODE_CHANGE:	//Not applicable
+			break;
+			case EOF_KICK_DRUM_LANE:		//Not applicable
 			break;
 
 			default:
@@ -2803,6 +2992,8 @@ EOF_PHRASE_SECTION *eof_lookup_track_section_type(EOF_SONG *sp, unsigned long tr
 			case EOF_HAND_MODE_CHANGE:
 				*count = &tp->handmodechanges;
 				*ptr = tp->handmodechange;
+			break;
+			case EOF_KICK_DRUM_LANE:		//Not applicable
 			break;
 
 			default:
@@ -2879,7 +3070,7 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 					}
 					else
 					{
-						(void) ustrcpy(sp->catalog->entry[sp->catalog->entries].name, name);
+						(void) ustrzcpy(sp->catalog->entry[sp->catalog->entries].name, sizeof(sp->catalog->entry[0].name), name);
 					}
 					sp->catalog->entries++;
 				}
@@ -2899,9 +3090,9 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 		return eof_track_add_star_power_path(sp, track, start, end);
 
 		case EOF_LYRIC_PHRASE_SECTION:	//Lyric Phrase section
-			if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+			if(eof_track_is_vocal_track(sp, track))
 			{	//Lyric phrases are only valid for vocal tracks
-				int retval = eof_vocal_track_add_line(sp->vocal_track[tracknum], start, end, flags, difficulty);
+				int retval = eof_vocal_track_add_line(sp->vocal_track[tracknum], start, end, flags, difficulty, 0);
 				if(retval)
 				{	//The lyric line was added
 					return 1;	//Return success
@@ -2945,7 +3136,7 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 				}
 				else
 				{
-					(void) ustrcpy(sp->pro_guitar_track[tracknum]->arpeggio[count].name, name);
+					(void) ustrzcpy(sp->pro_guitar_track[tracknum]->arpeggio[count].name, sizeof(sp->pro_guitar_track[0]->arpeggio[0].name), name);
 				}
 				if((unsigned char)difficulty == 0xFF)
 				{	//Beta versions of EOF 1.8 (up to beta 15) stored arpeggios without a specified difficulty, re-assign them to Expert
@@ -2969,29 +3160,8 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 		return eof_track_add_tremolo(sp, track, start, end, difficulty);
 
 		case EOF_SLIDER_SECTION:
-			if(((sp->track[track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) && (sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)) || (track == EOF_TRACK_KEYS))
-			{	//Only legacy guitar tracks and the keys track are able to use this type of section
-				count = sp->legacy_track[tracknum]->sliders;
-				if(count >= EOF_MAX_PHRASES)	//If EOF cannot store another slider section
-					return 1;
+		return eof_track_add_slider(sp, track, start, end);
 
-				sp->legacy_track[tracknum]->slider[count].start_pos = start;
-				sp->legacy_track[tracknum]->slider[count].end_pos = end;
-				sp->legacy_track[tracknum]->slider[count].difficulty = difficulty;
-				sp->legacy_track[tracknum]->slider[count].flags = 0;
-				if(name == NULL)
-				{
-					sp->legacy_track[tracknum]->slider[count].name[0] = '\0';
-				}
-				else
-				{
-					(void) ustrcpy(sp->legacy_track[tracknum]->slider[count].name, name);
-				}
-				sp->legacy_track[tracknum]->sliders++;
-				eof_sort_and_merge_overlapping_sections(sp->legacy_track[tracknum]->slider, &sp->legacy_track[tracknum]->sliders);	//Sort and remove overlapping instances
-				return 1;	//Return success
-			}
-		break;
 		case EOF_FRET_HAND_POS_SECTION:	//Fret hand position
 			if(eof_track_is_pro_guitar_track(sp, track))
 			{
@@ -3010,7 +3180,7 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 						}
 						else
 						{
-							(void) ustrcpy(sp->pro_guitar_track[tracknum]->handposition[count].name, name);
+							(void) ustrzcpy(sp->pro_guitar_track[tracknum]->handposition[count].name, sizeof(sp->pro_guitar_track[0]->handposition[0].name), name);
 						}
 						sp->pro_guitar_track[tracknum]->handpositions++;
 						return 1;	//Return success
@@ -3035,7 +3205,7 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 				}
 				else
 				{
-					(void) ustrcpy(sp->pro_guitar_track[tracknum]->popupmessage[count].name, name);
+					(void) ustrzcpy(sp->pro_guitar_track[tracknum]->popupmessage[count].name, sizeof(sp->pro_guitar_track[0]->popupmessage[0].name), name);
 				}
 				sp->pro_guitar_track[tracknum]->popupmessages++;
 				eof_sort_and_merge_overlapping_sections(sp->pro_guitar_track[tracknum]->popupmessage, &sp->pro_guitar_track[tracknum]->popupmessages);	//Sort and remove overlapping instances
@@ -3053,7 +3223,7 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 
 				//Otherwise add the tone change to the project
 				sp->pro_guitar_track[tracknum]->tonechange[count].start_pos = start;
-				(void) ustrcpy(sp->pro_guitar_track[tracknum]->tonechange[count].name, name);
+				(void) ustrzcpy(sp->pro_guitar_track[tracknum]->tonechange[count].name, sizeof(sp->pro_guitar_track[0]->tonechange[0].name), name);
 				for(ctr = 0; ctr < (unsigned long)strlen(sp->pro_guitar_track[tracknum]->tonechange[count].name); ctr++)
 				{	//For each character in the name
 					if(sp->pro_guitar_track[tracknum]->tonechange[count].name[ctr] == ' ')
@@ -3070,7 +3240,6 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 				return 1;	//Return success
 			}
 		break;
-
 		case EOF_HAND_MODE_CHANGE:	//Popup message
 			if(eof_track_is_pro_guitar_track(sp, track))
 			{
@@ -3088,11 +3257,147 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 				return 1;	//Return success
 			}
 		break;
-
+		case EOF_KICK_DRUM_LANE:
+			if(eof_track_is_drum(sp, track))
+			{	//Only add this section type to drum tracks
+				return eof_track_add_kick_drum_lane(sp, track, start, end);
+			}
 		default:
 		break;
 	}
 	return 0;	//Return error
+}
+
+void eof_track_delete_section(EOF_SONG *sp, unsigned long track, unsigned long sectiontype, unsigned long index)
+{
+	unsigned long *sectioncount = NULL, ctr;
+	EOF_PHRASE_SECTION *ptr;
+
+	if(!sp || !track || (track >= sp->tracks) || (sectiontype > EOF_NUM_SECTION_TYPES))
+		return;	//Invalid parameters
+
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "Copying \"%s\" sections instance %lu from track %lu", eof_section_type_names[sectiontype], index, track);
+	eof_log(eof_log_string, 1);
+
+	if(eof_lookup_track_section_type(sp, track, sectiontype, &sectioncount, &ptr) && ptr && *sectioncount && (index < *sectioncount))
+	{	//If the array of the track's section type was found and the index of the section to delete is valid
+		ptr[index].name[0] = '\0';	//Empty the name string of the instance being deleted
+		for(ctr = index; ctr < *sectioncount; ctr++)
+		{	//For each instance after the one being deleted
+			memcpy(&(ptr[ctr]), &(ptr[ctr + 1]), sizeof(EOF_PHRASE_SECTION));	//Copy it one element earlier
+		}
+		*sectioncount = *sectioncount - 1;	//Decrement the counter for that section type
+	}
+}
+
+int eof_menu_copy_lyric_lines_from_vocal_set(EOF_SONG *sp, unsigned char source_set, unsigned char dest_set)
+{
+	unsigned long ctr;
+	EOF_PHRASE_SECTION *lineptr;
+	int prompted = 0, undo_made = 0;
+
+	if(!sp || (source_set == 3) || (dest_set == 3) || (source_set == dest_set))
+		return 0;	//Invalid parameters
+
+	//Remove any lyric lines from the destination vocal set
+	for(ctr = sp->vocal_track[0]->lines; ctr > 0; ctr--)
+	{	//For each lyric line in reverse order
+		lineptr = &sp->vocal_track[0]->line[ctr - 1];
+		if(lineptr->difficulty == dest_set)
+		{	//If this lyric line is in the destination vocal set
+			if(!prompted)
+			{	//If the user had not been prompted yet
+				prompted = 1;
+				if(alert(NULL, "Warning:  Existing lyric lines in this vocal set will be lost.", "Continue?", "&Yes", "&No", 'y', 'n') != 1)
+				{	//If the user does not opt to continue
+					return 0;
+				}
+			}
+			if(!undo_made)
+			{
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				undo_made = 1;
+			}
+			eof_vocal_track_delete_line(sp->vocal_track[0], ctr - 1);	//Delete the lyric line
+		}
+	}
+
+	//Copy any lyric lines from the source vocal set to the destination vocal set
+	for(ctr = 0; ctr < sp->vocal_track[0]->lines; ctr++)
+	{	//For each lyric line
+		lineptr = &sp->vocal_track[0]->line[ctr];
+		if(lineptr->difficulty == source_set)
+		{	//If this lyric line is in the source vocal set
+			if(!undo_made)
+			{
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				undo_made = 1;
+			}
+			eof_vocal_track_add_line(sp->vocal_track[0], lineptr->start_pos, lineptr->end_pos, lineptr->flags, dest_set, 1);	//Create a matching lyric line in the destination vocal set, DO NOT sort the lyric array while lyric lines are being copied
+		}
+	}
+
+	qsort(sp->vocal_track[0]->line, (size_t)sp->vocal_track[0]->lines, sizeof(EOF_PHRASE_SECTION), eof_song_qsort_phrase_sections);	//Sort the lyric lines now that they have been appropriately copied
+
+	///DEBUG
+	eof_check_and_log_lyric_line_errors(eof_song, 0);
+
+	return 1;
+}
+
+int eof_menu_copy_sections_from_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack, unsigned long sectiontype)
+{
+	unsigned long *src_sectioncount = NULL, *dst_sectioncount = NULL, ctr, exclude_flag = 0, include_flag = 0;
+	EOF_PHRASE_SECTION *src_ptr, *dst_ptr;
+
+	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack) || (sectiontype > EOF_NUM_SECTION_TYPES))
+		return 0;	//Invalid parameters
+	if(sectiontype == EOF_ARPEGGIO_SECTION)
+		exclude_flag = EOF_RS_ARP_HANDSHAPE;	//Arpeggios and handshapes share a phrase array, if arpeggios are being searched, exclude instnaces having the handshape flag
+	if(sectiontype == EOF_HANDSHAPE_SECTION)
+		include_flag = EOF_RS_ARP_HANDSHAPE;	//If handshapes are being searched, mandate instances having the handshape flag
+
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "Copying \"%s\" sections from track %lu to track %lu", eof_section_type_names[sectiontype], sourcetrack, desttrack);
+	eof_log(eof_log_string, 1);
+	if(eof_lookup_track_section_type(sp, sourcetrack, sectiontype, &src_sectioncount, &src_ptr) && src_ptr && *src_sectioncount)
+	{	//If the array of the source track's section type was found and there is at least one instance of the section
+		if(eof_lookup_track_section_type(sp, desttrack, sectiontype, &dst_sectioncount, &dst_ptr) && dst_ptr)
+		{	//If the array of the destination track's section type was found
+			if(*dst_sectioncount)
+			{	//If there are any instances of the section in the destination track
+				eof_clear_input();
+				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "Warning:  Existing %s sections in this track will be lost.", eof_section_type_names[sectiontype]);
+				if(alert(NULL, eof_log_string, "Continue?", "&Yes", "&No", 'y', 'n') != 1)
+				{	//If the user does not opt to continue
+					return 0;
+				}
+			}
+
+			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+			for(ctr = *dst_sectioncount; ctr > 0; ctr--)
+			{	//For each instance of the section in the destination track, in reverse order
+				if(exclude_flag && (dst_ptr[ctr - 1].flags & exclude_flag))
+					continue;	//If this instance is a handshape and arpeggios are being searched for, skip it
+				if(include_flag && !(dst_ptr[ctr - 1].flags & include_flag))
+					continue;	//If this instance is an arpeggio and handshapes are being searched for, skip it
+				eof_track_delete_section(sp, desttrack, sectiontype, ctr - 1);	//Delete the instance from the destination track
+			}
+
+			for(ctr = 0; ctr < *src_sectioncount; ctr++)
+			{	//For each instance of the phrase in the source track
+				if(exclude_flag && (src_ptr[ctr].flags & exclude_flag))
+					continue;	//If this instance is a handshape and arpeggios are being searched for, skip it
+				if(include_flag && !(src_ptr[ctr].flags & include_flag))
+					continue;	//If this instance is an arpeggio and handshapes are being searched for, skip it
+				(void) eof_track_add_section(sp, desttrack, sectiontype, src_ptr[ctr].difficulty, src_ptr[ctr].start_pos, src_ptr[ctr].end_pos, src_ptr[ctr].flags, src_ptr[ctr].name);	//Create a copy of it in the destination track
+			}
+
+			eof_determine_phrase_status(sp, eof_selected_track);
+			return 1;	//Return completion
+		}
+	}
+
+	return 0;	//Return failure
 }
 
 int eof_menu_section_mark(unsigned long section_type)
@@ -3121,6 +3426,8 @@ int eof_menu_section_mark(unsigned long section_type)
 		{
 			track = eof_selected_track;	//For all sections marked with this function, catalog entries excluded, the active track is the one the section applies to
 			diff = 0xFF;				//And does not apply to a specific difficulty
+			if(section_type == EOF_LYRIC_PHRASE_SECTION)
+				diff = eof_note_type;	//Lyric lines are exceptions, which are specific to each vocal set
 			if((section_type == EOF_HANDSHAPE_SECTION) || (section_type == EOF_ARPEGGIO_SECTION))
 				diff = eof_note_type;	//Arpeggio/handshape phrases are exceptions, which will be defined for the active track difficulty
 			if((section_type == EOF_TREMOLO_SECTION) && (eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS))
@@ -3147,7 +3454,7 @@ int eof_menu_section_mark(unsigned long section_type)
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 		if(section_type == EOF_LYRIC_PHRASE_SECTION)
 		{	//If the section that was added/edited is a lyric line
-			if(insp)
+			if(insp >= 0)
 			{	//If one or more existing lyric lines are being re-marked
 				(void) eof_menu_lyric_line_unmark_logic(0);	//Remove the lyric lines that the selected notes are in, don't make an undo state
 				insp = -1;
@@ -3157,7 +3464,7 @@ int eof_menu_section_mark(unsigned long section_type)
 		{	//If selected notes are not within an existing section, add one
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tAdding section of type %lu", section_type);
 			eof_log(eof_log_string, 1);
-			(void) eof_track_add_section(eof_song, track, section_type, diff, sel_start, sel_end, flags, "");	//Add a section of the specified type
+			(void) eof_track_add_section(eof_song, track, section_type, diff, sel_start, sel_end, flags, NULL);	//Add a section of the specified type
 			instanceptr = eof_get_section_instance_at_pos(eof_song, track, section_type, sel_start);		//Get the pointer to the new section
 		}
 		else
@@ -3220,8 +3527,8 @@ void eof_enforce_midi_section_endings(int silent)
 	char resize_conflict = 0;	//Set to 1 if a section couldn't be extended by 1ms as needed because it would cause it to include a note that wasn't already in the section
 	char corrections_made = 0;
 
-	if(!eof_song)
-		return;
+	if(!eof_song || !eof_write_fof_files)
+		return;	//Don't run this function if a project isn't open or if a relevant export format isn't enabled
 
 	eof_log("eof_enforce_midi_section_endings() entered", 1);
 	eof_sort_notes(eof_song);	//The notes must be sorted
@@ -3272,6 +3579,9 @@ void eof_enforce_midi_section_endings(int silent)
 				{	//For each note in this track
 					unsigned long notepos = eof_get_note_pos(eof_song, track, ctr);
 
+					if((sectiontype == EOF_LYRIC_PHRASE_SECTION) && (phrase[sectionnum].difficulty != eof_get_note_type(eof_song, track, ctr)))
+						continue;	//If lyric lines are being checked, and this lyric is not in the same vocal set, skip the lyric
+
 					if(notepos == endpos)
 					{	//If this note starts at the end position of this section instance
 						need_resize = 1;
@@ -3284,6 +3594,13 @@ void eof_enforce_midi_section_endings(int silent)
 					else if(notepos > endpos + 1)
 					{	//If this and all notes begin over 1ms after the end position of this section instance
 						break;	//Stop iterating notes for this section instance
+					}
+				}
+				for(ctr = 0; ctr < *sectioncount; ctr++)
+				{	//For each instance of this type of section in the track
+					if(phrase[ctr].start_pos == endpos + 1)
+					{	//If this instance would start 1ms after the instance being considered for modification
+						cant_resize = 1;	//Don't corrupt the sections by causing them to overlap
 					}
 				}
 
@@ -3321,7 +3638,7 @@ void eof_enforce_midi_section_endings(int silent)
 		line2 = resize_conflict ? string2 : string4;
 		line3 = resize_conflict ? string3 : string4;
 
-		allegro_message("%s\n%s\n%s\n", line1, line2, line3);
+		allegro_message("Clone Hero:  %s\n%s\n%s\n", line1, line2, line3);
 	}
 }
 
@@ -3409,7 +3726,8 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 	unsigned long count, ctr, ctr2, tracknum = 0;
 	unsigned long track_count,track_ctr,bookmark_count,track_custom_block_count,bitmask,fingerdefinitions;
 	char has_raw_midi_data, has_start_end_points;
-	char has_solos,has_star_power,has_bookmarks,has_catalog,has_lyric_phrases,has_arpeggios,has_trills,has_tremolos,has_sliders,has_handpositions,has_popupmesages,has_fingerdefinitions,has_arrangement,has_tonechanges,ignore_tuning,has_capo,has_tech_notes,has_accent,has_diff_count,has_sp_deploy,has_ghost,has_handmodechanges;
+	char has_solos,has_star_power,has_bookmarks,has_catalog,has_lyric_phrases,has_arpeggios,has_trills,has_tremolos,has_sliders,has_handpositions,has_popupmesages,has_fingerdefinitions,has_arrangement,has_tonechanges,ignore_tuning,has_capo,has_tech_notes,has_diff_count,has_handmodechanges,has_kickdrumlanes;
+	char has_accent, has_ghost, has_flam, has_rimshot, has_crossstick, has_bellzone, has_edgezone;	//Drum note statuses
 	char omit_bonus = 0;	//Set to nonzero if the bonus pro guitar track is empty and will be omitted from the exported project file
 							//This is to maintain as much backwards compatibility with older releases of EOF 1.8 as possible, since they would crash when trying to open a file with the bonus track
 	int temp_file_error = 0;	//Set to nonzero if the temp files for any custom data blocks couldn't be written due to the temp files used to create the data being empty (ie. disk full)
@@ -3827,7 +4145,7 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 			}
 
 			tracknum = sp->track[track_ctr]->tracknum;
-			has_solos = has_star_power = has_lyric_phrases = has_arpeggios = has_trills = has_tremolos = has_sliders = has_handpositions = has_popupmesages = has_tonechanges = has_handmodechanges = 0;
+			has_solos = has_star_power = has_lyric_phrases = has_arpeggios = has_trills = has_tremolos = has_sliders = has_handpositions = has_popupmesages = has_tonechanges = has_handmodechanges = has_kickdrumlanes = 0;
 			switch(sp->track[track_ctr]->track_format)
 			{	//Perform the appropriate logic to write this format of track
 				case EOF_LEGACY_TRACK_FORMAT:	//Legacy (non pro guitar, non pro bass, non pro keys, pro or non pro drums)
@@ -3879,7 +4197,11 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 					{
 						has_sliders = 1;
 					}
-					(void) pack_iputw(has_solos + has_star_power + has_trills + has_tremolos + has_sliders, fp);	//Write number of section types
+					if(sp->legacy_track[tracknum]->kickdrumlanes)
+					{
+						has_kickdrumlanes = 1;
+					}
+					(void) pack_iputw(has_solos + has_star_power + has_trills + has_tremolos + has_sliders + has_kickdrumlanes, fp);	//Write number of section types
 					if(has_solos)
 					{	//Write solo sections
 						(void) pack_iputw(EOF_SOLO_SECTION, fp);	//Write solo section type
@@ -3945,6 +4267,19 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 							(void) pack_iputl(0, fp);						//Write section flags (not used)
 						}
 					}
+					if(has_kickdrumlanes)
+					{	//Write kick drum lane sections
+						(void) pack_iputw(EOF_KICK_DRUM_LANE, fp);			//Write kick drum lane section type
+						(void) pack_iputl(sp->legacy_track[tracknum]->kickdrumlanes, fp);	//Write number of kick drum lane sections for this track
+						for(ctr=0; ctr < sp->legacy_track[tracknum]->kickdrumlanes; ctr++)
+						{	//For each kick drum lane section in the track
+							(void) eof_save_song_string_pf(NULL, fp);		//Write an empty section name string (not supported yet)
+							(void) pack_putc(0xFF, fp);						//Write an associated difficulty of "all difficulties"
+							(void) pack_iputl(sp->legacy_track[tracknum]->kickdrumlane[ctr].start_pos, fp);	//Write the kick drum lane phrase's position
+							(void) pack_iputl(sp->legacy_track[tracknum]->kickdrumlane[ctr].end_pos, fp);	//Write the kick drum lane phrase's end position
+							(void) pack_iputl(0, fp);						//Write section flags (not used)
+						}
+					}
 				break;
 				case EOF_VOCAL_TRACK_FORMAT:	//Vocal
 					(void) pack_putc(0, fp);	//Write the tone set number assigned to this track (not supported yet)
@@ -3952,7 +4287,7 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 					for(ctr=0; ctr < sp->vocal_track[tracknum]->lyrics; ctr++)
 					{	//For each lyric in this track
 						(void) eof_save_song_string_pf(sp->vocal_track[tracknum]->lyric[ctr]->text, fp);	//Write the lyric string
-						(void) pack_putc(0, fp);	//Write lyric set number (not supported yet)
+						(void) pack_putc(sp->vocal_track[tracknum]->lyric[ctr]->type, fp);		//Write lyric set number
 						(void) pack_putc(sp->vocal_track[tracknum]->lyric[ctr]->note, fp);		//Write the lyric pitch
 						(void) pack_iputl(sp->vocal_track[tracknum]->lyric[ctr]->pos, fp);		//Write the lyric position
 						(void) pack_iputl(sp->vocal_track[tracknum]->lyric[ctr]->length, fp);		//Write the lyric length
@@ -3971,7 +4306,7 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 						for(ctr=0; ctr < sp->vocal_track[tracknum]->lines; ctr++)
 						{	//For each lyric phrase in the track
 							(void) eof_save_song_string_pf(NULL, fp);		//Write an empty section name string (not supported yet)
-							(void) pack_putc(0, fp);						//Write the associated difficulty (lyric set) (not supported yet, stored to file as 0, changed to 0xFF while in use in EOF to reflect being difficulty agnostic)
+							(void) pack_putc(sp->vocal_track[tracknum]->line[ctr].difficulty, fp);	//Write the associated difficulty (lyric set)
 							(void) pack_iputl(sp->vocal_track[tracknum]->line[ctr].start_pos, fp);	//Write the lyric phrase's position
 							(void) pack_iputl(sp->vocal_track[tracknum]->line[ctr].end_pos, fp);	//Write the lyric phrase's end position
 							(void) pack_iputl(sp->vocal_track[tracknum]->line[ctr].flags, fp);		//Write section flags
@@ -4177,7 +4512,7 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 		}//Write other tracks
 
 		//Write custom track data blocks
-		fingerdefinitions = has_fingerdefinitions = has_arrangement = ignore_tuning = has_capo = has_tech_notes = has_accent = has_diff_count = has_sp_deploy = has_ghost = 0;
+		fingerdefinitions = has_fingerdefinitions = has_arrangement = ignore_tuning = has_capo = has_tech_notes = has_accent = has_diff_count = has_ghost = has_flam = has_rimshot = has_crossstick = has_bellzone = has_edgezone = 0;
 		if(track_ctr && tp && (eof_track_is_pro_guitar_track(sp, track_ctr)))
 		{	//If this is a pro guitar track
 			//Count the number of notes with finger definitions
@@ -4210,7 +4545,7 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 				has_diff_count = 1;
 			}
 		}//If this is a pro guitar track
-		if(track_ctr && (sp->track[track_ctr]->track_format == EOF_LEGACY_TRACK_FORMAT))
+		if(track_ctr && eof_track_is_legacy_track(sp, track_ctr))
 		{	//If this is a legacy track
 			//Check if any notes use accent status
 			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
@@ -4218,15 +4553,6 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 				if(eof_get_note_accent(sp, track_ctr, ctr))
 				{	//If at least one gem in the note is accented
 					has_accent = 1;
-					break;
-				}
-			}
-			//Check if any notes have SP deploy status
-			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
-			{	//For each note in the track
-				if(eof_get_note_eflags(sp, track_ctr, ctr) & EOF_NOTE_EFLAG_SP_DEPLOY)
-				{	//If at least one note has SP deploy status
-					has_sp_deploy = 1;
 					break;
 				}
 			}
@@ -4239,8 +4565,53 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 					break;
 				}
 			}
+			//Check if any notes have lane-specific flam status
+			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+			{	//For each note in the track
+				if(eof_get_note_flam(sp, track_ctr, ctr))
+				{	//If at least one gem has flam status
+					has_flam = 1;
+					break;
+				}
+			}
+			//Check if any notes have lane-specific rimshot status
+			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+			{	//For each note in the track
+				if(eof_get_note_rimshot(sp, track_ctr, ctr))
+				{	//If at least one gem has rimshot status
+					has_rimshot = 1;
+					break;
+				}
+			}
+			//Check if any notes have lane-specific cross stick status
+			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+			{	//For each note in the track
+				if(eof_get_note_crossstick(sp, track_ctr, ctr))
+				{	//If at least one gem has cross stick status
+					has_crossstick = 1;
+					break;
+				}
+			}
+			//Check if any notes have lane-specific bell zone status
+			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+			{	//For each note in the track
+				if(eof_get_note_bellzone(sp, track_ctr, ctr))
+				{	//If at least one gem has flam status
+					has_bellzone = 1;
+					break;
+				}
+			}
+			//Check if any notes have lane-specific edge zone status
+			for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+			{	//For each note in the track
+				if(eof_get_note_edgezone(sp, track_ctr, ctr))
+				{	//If at least one gem has flam status
+					has_edgezone = 1;
+					break;
+				}
+			}
 		}
-		track_custom_block_count = has_fingerdefinitions + has_arrangement + ignore_tuning + has_capo + has_tech_notes + has_accent + has_diff_count + has_sp_deploy + has_ghost;
+		track_custom_block_count = has_fingerdefinitions + has_arrangement + ignore_tuning + has_capo + has_tech_notes + has_accent + has_diff_count + has_ghost + has_flam + has_rimshot + has_crossstick + has_bellzone + has_edgezone;
 		if(track_custom_block_count)
 		{	//If writing data in a custom data block
 			(void) pack_iputl(track_custom_block_count, fp);		//Write the number of custom data blocks
@@ -4329,7 +4700,7 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 					(void) pack_putc(tp->parent->numdiffs, fp);	//Write the track's difficulty count
 				}
 			}//If this is a pro guitar track
-			if(track_ctr && (sp->track[track_ctr]->track_format == EOF_LEGACY_TRACK_FORMAT))
+			if(track_ctr && eof_track_is_legacy_track(sp, track_ctr))
 			{	//If this is a legacy track
 				if(has_accent)
 				{	//Write accent note bitmasks
@@ -4340,15 +4711,6 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 						(void) pack_putc(eof_get_note_accent(sp, track_ctr, ctr), fp);	//Write this note's accent bitmask
 					}
 				}
-				if(has_sp_deploy)
-				{	//Write SP deploy bitmasks
-					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (SP deploy bitmask data and a 4 byte block ID)
-					(void) pack_iputl(10, fp);		//Write the sP deploy bitmask custom data block ID
-					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
-					{	//For each note in the track
-						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->sp_deploy, fp);	//Write this note's SP deploy bitmask
-					}
-				}
 				if(has_ghost)
 				{	//Write ghost note bitmasks
 					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (ghost bitmask data and a 4 byte block ID)
@@ -4356,6 +4718,51 @@ int eof_save_song(EOF_SONG * sp, const char * fn)
 					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
 					{	//For each note in the track
 						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->ghost, fp);	//Write this note's ghost note bitmask
+					}
+				}
+				if(has_flam)
+				{	//Write flam bitmasks
+					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (flam bitmask data and a 4 byte block ID)
+					(void) pack_iputl(12, fp);		//Write the flam note bitmask custom data block ID
+					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+					{	//For each note in the track
+						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->flam, fp);	//Write this note's flam note bitmask
+					}
+				}
+				if(has_rimshot)
+				{	//Write rimshot bitmasks
+					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (flam bitmask data and a 4 byte block ID)
+					(void) pack_iputl(13, fp);		//Write the rimshot note bitmask custom data block ID
+					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+					{	//For each note in the track
+						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->rimshot, fp);	//Write this note's rimshot note bitmask
+					}
+				}
+				if(has_crossstick)
+				{	//Write cross stick  bitmasks
+					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (flam bitmask data and a 4 byte block ID)
+					(void) pack_iputl(14, fp);		//Write the rimshot note bitmask custom data block ID
+					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+					{	//For each note in the track
+						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->crossstick, fp);	//Write this note's cross stick note bitmask
+					}
+				}
+				if(has_bellzone)
+				{	//Write bell hit zone bitmasks
+					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (flam bitmask data and a 4 byte block ID)
+					(void) pack_iputl(15, fp);		//Write the bell hit zone note bitmask custom data block ID
+					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+					{	//For each note in the track
+						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->bellzone, fp);	//Write this note's bell hit zone note bitmask
+					}
+				}
+				if(has_edgezone)
+				{	//Write edge hit zone bitmasks
+					(void) pack_iputl(sp->legacy_track[tracknum]->notes + 4, fp);	//Write the number of bytes this block will contain (flam bitmask data and a 4 byte block ID)
+					(void) pack_iputl(16, fp);		//Write the edge hit zone note bitmask custom data block ID
+					for(ctr = 0; ctr < sp->legacy_track[tracknum]->notes; ctr++)
+					{	//For each note in the track
+						(void) pack_putc(sp->legacy_track[tracknum]->note[ctr]->edgezone, fp);	//Write this note's edge hit zone note bitmask
 					}
 				}
 			}
@@ -4423,7 +4830,7 @@ unsigned long eof_count_track_lanes(EOF_SONG *sp, unsigned long track)
 	if((sp == NULL) || !track || (track >= sp->tracks))
 		return 5;	//Return default value if the specified track doesn't exist
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{	//If this is a legacy track, return the number of lanes it uses
 		if(sp->legacy_track[sp->track[track]->tracknum]->numlanes <= EOF_MAX_FRETS)
 		{	//If the lane count is valid
@@ -4468,7 +4875,7 @@ int eof_lane_six_enabled(unsigned long track)
 	{	//If this is a pro guitar track
 		return (eof_song->pro_guitar_track[eof_song->track[track]->tracknum]->numstrings == 6);
 	}
-	else if(eof_song->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	else if(eof_track_is_legacy_track(eof_song, track))
 	{	//If this is a five lane style track
 		if(eof_song->track[track]->flags & EOF_TRACK_FLAG_SIX_LANES)
 			return 1;
@@ -5311,6 +5718,126 @@ unsigned char eof_get_note_ghost(EOF_SONG *sp, unsigned long track, unsigned lon
 	return 0;	//Return error or not applicable
 }
 
+unsigned char eof_get_note_flam(EOF_SONG *sp, unsigned long track, unsigned long note)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				return sp->legacy_track[tracknum]->note[note]->flam;
+			}
+		break;
+
+		default:
+		break;
+	}
+
+	return 0;	//Return error or not applicable
+}
+
+unsigned char eof_get_note_rimshot(EOF_SONG *sp, unsigned long track, unsigned long note)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				return sp->legacy_track[tracknum]->note[note]->rimshot;
+			}
+		break;
+
+		default:
+		break;
+	}
+
+	return 0;	//Return error or not applicable
+}
+
+unsigned char eof_get_note_crossstick(EOF_SONG *sp, unsigned long track, unsigned long note)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				return sp->legacy_track[tracknum]->note[note]->crossstick;
+			}
+		break;
+
+		default:
+		break;
+	}
+
+	return 0;	//Return error or not applicable
+}
+
+unsigned char eof_get_note_bellzone(EOF_SONG *sp, unsigned long track, unsigned long note)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				return sp->legacy_track[tracknum]->note[note]->bellzone;
+			}
+		break;
+
+		default:
+		break;
+	}
+
+	return 0;	//Return error or not applicable
+}
+
+unsigned char eof_get_note_edgezone(EOF_SONG *sp, unsigned long track, unsigned long note)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				return sp->legacy_track[tracknum]->note[note]->edgezone;
+			}
+		break;
+
+		default:
+		break;
+	}
+
+	return 0;	//Return error or not applicable
+}
+
 unsigned char eof_get_note_roll(EOF_SONG *sp, unsigned long track, unsigned long note)
 {
 	if(track != EOF_TRACK_DANCE)
@@ -5327,7 +5854,7 @@ unsigned char eof_get_note_accent(EOF_SONG *sp, unsigned long track, unsigned lo
 		return 0;	//Return error
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{
 		if(note < sp->legacy_track[tracknum]->notes)
 		{
@@ -5398,7 +5925,7 @@ void *eof_track_add_create_note(EOF_SONG *sp, unsigned long track, unsigned char
 			ptr->tflags = 0;
 			if(text != NULL)
 			{
-				(void) ustrcpy(ptr->name, text);
+				(void) ustrzcpy(ptr->name, sizeof(ptr->name), text);
 			}
 			else
 			{
@@ -5421,7 +5948,7 @@ void *eof_track_add_create_note(EOF_SONG *sp, unsigned long track, unsigned char
 			ptr2->note = note;
 			if(text != NULL)
 			{
-				(void) ustrcpy(ptr2->text, text);
+				(void) ustrzcpy(ptr2->text, sizeof(ptr2->text), text);
 			}
 			else
 			{
@@ -5439,7 +5966,7 @@ void *eof_track_add_create_note(EOF_SONG *sp, unsigned long track, unsigned char
 			ptr3 = (EOF_PRO_GUITAR_NOTE *)new_note;
 			if(text != NULL)
 			{
-				(void) ustrcpy(ptr3->name, text);
+				(void) ustrzcpy(ptr3->name, sizeof(ptr3->name), text);
 			}
 			else
 			{
@@ -5734,7 +6261,7 @@ void eof_set_note_accent(EOF_SONG *sp, unsigned long track, unsigned long note, 
 		return;
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{
 		if(note < sp->legacy_track[tracknum]->notes)
 		{
@@ -5778,32 +6305,7 @@ void eof_set_note_ghost(EOF_SONG *sp, unsigned long track, unsigned long note, u
 	}
 }
 
-void eof_set_note_roll(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
-{
-	if(track == EOF_TRACK_DANCE)
-		eof_set_note_ghost(sp, track, note, value);		//Only the dance track has roll status, other tracks store a ghost bitmask status in this variable
-}
-
-unsigned char eof_get_note_sp_deploy(EOF_SONG *sp, unsigned long track, unsigned long note)
-{
-	unsigned long tracknum;
-
-	if((sp == NULL) || !track || (track >= sp->tracks))
-		return 0;	//Return error
-	tracknum = sp->track[track]->tracknum;
-
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
-	{
-		if(note < sp->legacy_track[tracknum]->notes)
-		{
-			return sp->legacy_track[tracknum]->note[note]->sp_deploy;
-		}
-	}
-
-	return 0;	//Return error
-}
-
-void eof_set_note_sp_deploy(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
+void eof_set_note_flam(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
 {
 	unsigned long tracknum;
 
@@ -5811,18 +6313,168 @@ void eof_set_note_sp_deploy(EOF_SONG *sp, unsigned long track, unsigned long not
 		return;
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	switch(sp->track[track]->track_format)
 	{
-		if(note < sp->legacy_track[tracknum]->notes)
-		{
-			sp->legacy_track[tracknum]->note[note]->sp_deploy = value;
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				sp->legacy_track[tracknum]->note[note]->flam = value;
+			}
+		break;
+
+		default:
+		break;
+	}
+}
+
+void eof_set_note_rimshot(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return;
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				sp->legacy_track[tracknum]->note[note]->rimshot = value;
+			}
+		break;
+
+		default:
+		break;
+	}
+}
+
+void eof_set_note_crossstick(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return;
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				sp->legacy_track[tracknum]->note[note]->crossstick = value;
+			}
+		break;
+
+		default:
+		break;
+	}
+}
+
+void eof_set_note_bellzone(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return;
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				sp->legacy_track[tracknum]->note[note]->bellzone = value;
+			}
+		break;
+
+		default:
+		break;
+	}
+}
+
+void eof_set_note_edgezone(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return;
+	tracknum = sp->track[track]->tracknum;
+
+	switch(sp->track[track]->track_format)
+	{
+		case EOF_LEGACY_TRACK_FORMAT:
+			if(note < sp->legacy_track[tracknum]->notes)
+			{
+				sp->legacy_track[tracknum]->note[note]->edgezone = value;
+			}
+		break;
+
+		default:
+		break;
+	}
+}
+
+void eof_set_note_roll(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value)
+{
+	if(track == EOF_TRACK_DANCE)
+		eof_set_note_ghost(sp, track, note, value);		//Only the dance track has roll status, other tracks store a ghost bitmask status in this variable
+}
+
+unsigned long eof_backup_note_selection(void)
+{
+	unsigned long ctr, tflags, selected_count = 0;
+
+	if(!eof_song || !eof_selection.track)
+		return 0;	//No project open or no notes selected
+
+	for(ctr = eof_get_track_size(eof_song, eof_selection.track); ctr > 0; ctr--)
+	{	//For each note in the track that has selected notes, in reverse order
+		tflags = eof_get_note_tflags(eof_song, eof_selection.track, ctr - 1);
+		if(eof_selection.multi[ctr - 1])
+		{	//If this note is selected
+			tflags |= EOF_NOTE_TFLAG_SELECTED;	//Set this temporary flag to track this note is selected
+			selected_count++;	//Track how many notes were found to be selected
+		}
+		else
+		{	//This note is not selected
+			tflags &= ~EOF_NOTE_TFLAG_SELECTED;	//Ensure this temporary flag is cleared
+		}
+		eof_set_note_tflags(eof_song, eof_selection.track, ctr - 1, tflags);	//Update the note flags
+	}
+
+	return selected_count;
+}
+
+unsigned long eof_restore_note_selection(void)
+{
+	unsigned long ctr, tflags, selected_count = 0;
+
+	if(!eof_song || !eof_selection.track)
+		return 0;	//No project open or no notes selected
+
+	for(ctr = eof_get_track_size(eof_song, eof_selection.track); ctr > 0; ctr--)
+	{	//For each note in the track that has selected notes, in reverse order
+		tflags = eof_get_note_tflags(eof_song, eof_selection.track, ctr - 1);
+		if(tflags & EOF_NOTE_TFLAG_SELECTED)
+		{	//If this note was marked with the temporary flag to reflect that it was selected
+			eof_selection.multi[ctr - 1] = 1;
+			selected_count++;	//Track how many notes were marked as selected
+///			tflags &= ~EOF_NOTE_TFLAG_SELECTED;	//Ensure this temporary flag is cleared
+			eof_set_note_tflags(eof_song, eof_selection.track, ctr - 1, tflags);	//Update the note flags
+		}
+		else
+		{	//The note was not previously marked as selected
+			eof_selection.multi[ctr - 1] = 0;
 		}
 	}
+
+	return selected_count;
 }
 
 void eof_track_sort_notes(EOF_SONG *sp, unsigned long track)
 {
-	unsigned long tracknum, tflags, ctr;
+	unsigned long tracknum;
 
  	eof_log("\teof_track_sort_notes() entered", 3);
 
@@ -5831,18 +6483,8 @@ void eof_track_sort_notes(EOF_SONG *sp, unsigned long track)
 	tracknum = sp->track[track]->tracknum;
 
 	//Preserve the note selection, which would be destroyed by note sorting, if applicable
-	if(eof_selection.track == track)
-	{	//If the track being sorted has selected notes
-		for(ctr = eof_get_track_size(sp, track); ctr > 0; ctr--)
-		{	//For each note in the track, in reverse order
-			if(eof_selection.multi[ctr - 1])
-			{	//If this note is selected
-				tflags = eof_get_note_tflags(sp, track, ctr - 1);
-				tflags |= EOF_NOTE_TFLAG_SORT;	//Set this temporary flag to track this note is selected
-				eof_set_note_tflags(sp, track, ctr - 1, tflags);	//Update the note flags
-			}
-		}
-	}
+	if(track == eof_selection.track)
+		(void) eof_backup_note_selection();
 
 	switch(sp->track[track]->track_format)
 	{
@@ -5863,23 +6505,8 @@ void eof_track_sort_notes(EOF_SONG *sp, unsigned long track)
 	}
 
 	//Recreate the note selection if applicable
-	if(eof_selection.track == track)
-	{	//If the track being sorted has selected notes
-		for(ctr = eof_get_track_size(sp, track); ctr > 0; ctr--)
-		{	//For each note in the track, in reverse order
-			tflags = eof_get_note_tflags(sp, track, ctr - 1);
-			if(tflags & EOF_NOTE_TFLAG_SORT)
-			{	//If this note was previously marked as selected
-				eof_selection.multi[ctr - 1] = 1;	//Mark this note as selected in the selection array
-			}
-			else
-			{	//This note was not selected before the sort was performed
-				eof_selection.multi[ctr - 1] = 0;
-			}
-			tflags &= ~EOF_NOTE_TFLAG_SORT;	//Clear the temporary flag
-			eof_set_note_tflags(sp, track, ctr - 1, tflags);	//Restore the note's original flags
-		}
-	}
+	if(track == eof_selection.track)
+		(void) eof_restore_note_selection();
 }
 
 void eof_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel)
@@ -5907,7 +6534,7 @@ void eof_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel)
 
 			tp = sp->pro_guitar_track[sp->track[track]->tracknum];
 			eof_pro_guitar_track_toggle_tech_view(tp);
-			eof_pro_guitar_track_fixup_notes(sp, track, sel);	//Also fixup the tech note set
+			eof_pro_guitar_track_fixup_notes(sp, track, sel);	//Also fixup the other note set
 			eof_pro_guitar_track_toggle_tech_view(tp);
 		break;
 
@@ -5917,12 +6544,13 @@ void eof_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel)
 
 	if(sp->tags->highlight_unsnapped_notes || sp->tags->highlight_arpeggios || eof_notes_panel_wants_grid_snap_data)
 	{	//If the user has enabled the dynamic highlighting of non grid snapped notes or notes in arpeggios, or the notes panel wants such information maintained
-		eof_track_remove_highlighting(sp, track, 1);	//Remove existing temporary highlighting from the track
+		eof_track_remove_highlighting(sp, track, 6);	//Remove all existing temporary highlighting from the track
 		if(sp->tags->highlight_unsnapped_notes || eof_notes_panel_wants_grid_snap_data)
 			eof_song_highlight_non_grid_snapped_notes(sp, track);	//Re-create the non grid snapped highlighting as appropriate
 		if(sp->tags->highlight_arpeggios)
 			eof_song_highlight_arpeggios(sp, track);	//Re-create the arpeggio highlighting as appropriate
-		(void) eof_detect_difficulties(sp, track);	//Update arrays for note set population and highlighting to reflect the specified track
+		if(track == eof_selected_track)
+			(void) eof_detect_difficulties(sp, track);		//Update arrays for note set population and highlighting to reflect the specified track if it happens to be the active track
 	}
 
 	eof_sanitize_phrase_names(sp, track);	//Empty any invalid names in the track's phrase items (ie. star power phrases)
@@ -6346,10 +6974,11 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 	char allmuted;	//Used to track whether all used strings are string muted
 	EOF_PRO_GUITAR_TRACK * tp;
 	EOF_RS_TECHNIQUES ptr = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-	char has_link_next;	//Is set to nonzero if any strings used in the note have sustain status applied
+	char has_link_next;	//Is set to nonzero if any strings used in the note have linknext status applied (directly or via tech note)
 	EOF_PHRASE_SECTION *pp, *ppp;
 	EOF_PRO_GUITAR_NOTE *np;
 	int notes_added = 0;	//Set to nonzero if a disjointed chord is broken up into multiple notes, which would necessitate a note sort
+	char has_disjointed = 0;
 
 	if(!sp || !track || (track >= sp->tracks) || (!eof_track_is_pro_guitar_track(sp, track)) || !sp->beats)
 	{
@@ -6365,6 +6994,8 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 		}
 		eof_selection.current = EOF_MAX_NOTES - 1;
 	}
+	eof_track_sort_notes(sp, track);	//Ensure the notes are sorted
+
 	//Loop through notes looking for any marked as temporary or ignored and return from function if any are found to avoid merging/deleting them
 	for(i = 0; i < tp->notes; i++)
 	{	//For each note in the track
@@ -6404,6 +7035,7 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 	{	//For each note (in reverse order)
 		if(tp->note[i-1]->eflags & EOF_NOTE_EFLAG_DISJOINTED)
 		{	//If this note has disjointed status
+			has_disjointed = 1;	//Track that at least one note has this status
 			tp->note[i-1]->flags |= EOF_NOTE_FLAG_CRAZY;	//Add crazy status to ensure other editor logic allows the overlapping notes with minimal interference
 
 			//Force any other notes at the same timestamp to have this status as well
@@ -6471,22 +7103,25 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 	}
 
 	//Check for matching disjointed gems at the same timestamp, which should negate each other (such as when trying to toggle a gem off in a track where disjointed status is applied by force, such as a BEATABLE track)
-	for(i = 0; i < tp->notes; i++)
-	{	//For each note
-		if(tp->note[i]->eflags & EOF_NOTE_EFLAG_DISJOINTED)
-		{	//If this note has disjointed status
-			for(ctr = i + 1; ctr < tp->notes; ctr++)
-			{	//For the remaining notes in the track
-				if(tp->note[ctr]->pos > tp->note[i]->pos)
-					break;		//Once there are no more notes at the same timestamp as the outer loop's note, stop checking for matches
-				if(!(tp->note[ctr]->eflags & EOF_NOTE_EFLAG_DISJOINTED))
-					continue;	//If the note doesn't have disjointed status, skip it
-				if(tp->note[ctr]->type != tp->note[i]->type)
-					continue;	//If the note isn't in the same difficulty as the outer loop's note, skip it
-				if(tp->note[ctr]->note == tp->note[i]->note)
-				{	//If both notes have the same note bitmask, they cancel each other out.  Clearing the note bitmasks will cause the loop below to delete them
-					tp->note[ctr]->note = 0;
-					tp->note[i]->note = 0;
+	if(has_disjointed)
+	{	//If any notes were found in the previous loop to have disjointed status
+		for(i = 0; i < tp->notes; i++)
+		{	//For each note
+			if(tp->note[i]->eflags & EOF_NOTE_EFLAG_DISJOINTED)
+			{	//If this note has disjointed status
+				for(ctr = i + 1; ctr < tp->notes; ctr++)
+				{	//For the remaining notes in the track
+					if(tp->note[ctr]->pos > tp->note[i]->pos)
+						break;		//Once there are no more notes at the same timestamp as the outer loop's note, stop checking for matches
+					if(!(tp->note[ctr]->eflags & EOF_NOTE_EFLAG_DISJOINTED))
+						continue;	//If the note doesn't have disjointed status, skip it
+					if(tp->note[ctr]->type != tp->note[i]->type)
+						continue;	//If the note isn't in the same difficulty as the outer loop's note, skip it
+					if(tp->note[ctr]->note == tp->note[i]->note)
+					{	//If both notes have the same note bitmask, they cancel each other out.  Clearing the note bitmasks will cause the loop below to delete them
+						tp->note[ctr]->note = 0;
+						tp->note[i]->note = 0;
+					}
 				}
 			}
 		}
@@ -6627,7 +7262,7 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 							{	//If this note and the next note have no strings in common
 								tp->note[i-1]->flags |= EOF_NOTE_FLAG_CRAZY;	//This note will overlap at least one note, apply crazy status
 							}
-							maxlength = eof_get_note_max_length(sp, track, i - 1, 0);	//Determine the maximum length for this note, taking its crazy status into account and disregarding the minimum distance between notes
+							maxlength = eof_get_note_max_length(sp, track, i - 1, 0, 1);	//Determine the maximum length for this note, taking its crazy status into account and disregarding the minimum distance between notes forcing it to recognize the note has linknext status
 							if(tp->note[i - 1]->length + maxlength > sp->beat[sp->beats - 1]->pos)
 							{	//If there was no note using any of the same lanes and would truncate the note
 								maxlength = sp->beat[sp->beats - 1]->pos - tp->note[i - 1]->pos;	//Cap it at the last beat's position
@@ -6636,7 +7271,7 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 						}
 						else
 						{	//Otherwise enforce the minimum distance between the two notes
-							maxlength = eof_get_note_max_length(sp, track, i - 1, 1);	//Determine the maximum length for this note, taking its crazy status into account
+							maxlength = eof_get_note_max_length(sp, track, i - 1, 1, 0);	//Determine the maximum length for this note, taking its crazy status into account
 							if(maxlength && (eof_get_note_length(sp, track, i - 1) > maxlength))
 							{	//If the note is longer than its maximum length
 								eof_set_note_length(sp, track, i - 1, maxlength);	//Truncate it to its valid maximum length
@@ -6716,6 +7351,18 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 				tp->note[i-1]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION;	//Clear this flag
 			}
 
+			/* ensure that a note isn't marked as multiple slide types */
+			if((tp->note[i-1]->flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP) && (tp->note[i-1]->flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN))
+			{	//If the note is marked as sliding both up and down
+				tp->note[i-1]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN;	//Remove the slide down status
+				tp->note[i-1]->slideend = 0;	//Erase the end of slide position
+			}
+			if((tp->note[i-1]->flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE) && (tp->note[i-1]->flags & (EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP | EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN)))
+			{	//If the note is marked as an unpitched slide AND a pitched up or down slide
+				tp->note[i-1]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE;	//Remove the unpitched slide status
+				tp->note[i-1]->unpitchend = 0;	//Erase the end of unpitched slide position
+			}
+
 			/* ensure that a note doesn't specify that an unused string is ghosted */
 			tp->note[i-1]->ghost &= tp->note[i-1]->note;	//Clear all lanes that are specified by the note bitmask as being used
 
@@ -6726,51 +7373,9 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 				tp->note[i-1]->eflags &= ~EOF_PRO_GUITAR_NOTE_EFLAG_PRE_BEND;
 			}
 		}//If the note is valid, perform other cleanup
-	}//For each note in the track
+	}//For each note in the track, in reverse order
 
-	//Run another pass to check crazy notes overlapping with gems on their same lanes more than 1 note ahead
-	for(i = 0; i < tp->notes; i++)
-	{	//For each note
-		if(!(tp->note[i]->flags & EOF_NOTE_FLAG_CRAZY))
-			continue;	//If this note is not marked as crazy, skip it
-
-		//Otherwise find the next gem that occupies any of the same lanes
-		has_link_next = 0;	//Reset this status
-		for(ctr = 0, bitmask = 1; ctr < 6; ctr++, bitmask <<= 1)
-		{	//For each of the 6 supported strings
-			if(tp->note[i]->note & bitmask)
-			{	//If this string is used
-				(void) eof_get_rs_techniques(sp, track, i, ctr, &ptr, 2, 1);	//Get the statuses in effect for this string, checking all applicable tech notes
-				if(ptr.linknext)
-				{	//If this string used linkNext status
-					has_link_next = 1;
-					break;	//The other strings don't need to be checked
-				}
-			}
-		}
-		if(has_link_next)
-			continue;	//If this note has linknext status, skip the logic below to enforce a minimum gap between notes
-
-		next = i;
-		while(1)
-		{
-			next = eof_fixup_next_pro_guitar_note(tp, next);
-			if(next >= 0)
-			{	//If there's a note in this difficulty after this note
-				if(tp->note[i]->note & tp->note[next]->note)
-				{	//And it uses at least one of the same lanes as the crazy note being checked
-					if(tp->note[i]->pos + tp->note[i]->length >= tp->note[next]->pos - 1)
-					{	//If it does not end at least 1ms before the next note starts
-						tp->note[i]->length = tp->note[next]->pos - tp->note[i]->pos - 1;	//Truncate the crazy note so it does not overlap the next gem on its lane(s)
-					}
-					break;
-				}
-			}
-			else
-				break;
-		}
-	}
-
+	//Clear the hammer on flag from notes in tremolo phrases
 	for(i = 0; i < tp->tremolos; i++)
 	{	//For each tremolo section in the track
 		for(ctr = 0; ctr < tp->notes; ctr++)
@@ -6836,6 +7441,7 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 						break;	//Break inner for loop after processing the first note in the phrase
 					}
 				}
+				eof_track_sort_notes(sp, track);	//Sort the notes so they can be processed in chronological order below
 			}
 			else if(eof_rebuild_arpeggio_base_chords)
 			{	//Otherwise if a note was found at the beginning of the phrase, and if the user preference to recreate the base chord at the beginning of each arpeggio/handshape phrase is enabled
@@ -6847,8 +7453,6 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 				note &= ~eof_get_note_ghost(sp, track, ghostnote);	//Clear all gems that are ghosted (this will erase the fret and finger values for those gems)
 				eof_set_note_note(sp, track, ghostnote, note);		//Update the note at the start of the arpeggio/handshape
 			}
-
-			eof_track_sort_notes(sp, track);	//Sort the notes so they can be processed in chronological order below
 
 			//Alter the first note in the arpeggio/handshape phrase (the base chord)
 			for(ctr2 = 0; ctr2 < tp->notes; ctr2++)
@@ -6902,14 +7506,15 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 				memcpy(tp->note[ctr2]->frets, frets, 6);	//Apply changes (if any) to the note at the base of the arpeggio phrase
 				tp->note[ctr2]->note = note;
 				tp->note[ctr2]->ghost = ghost;
+
+				//Restore the base chord's finger definitions if applicable
+				if((tp->note[ctr2]->note == oldnote) && !memcmp(tp->note[ctr2]->frets, oldfrets, sizeof(oldfrets)))
+				{	//If the base chord has the same fret values and used lanes as it did at the beginning of this loop
+					memcpy(tp->note[ctr2]->finger, oldfinger, sizeof(oldfinger));	//Re-apply the original fingering
+				}
+
 				break;	//Exit the inner for loop (no other notes in this track will be within the arpeggio phrase that was just parsed)
 			}//For each note in the track (inner for loop)
-
-			//Restore the base chord's finger definitions if applicable
-			if((tp->note[ctr2]->note == oldnote) && !memcmp(tp->note[ctr2]->frets, oldfrets, sizeof(oldfrets)))
-			{	//If the base chord has the same fret values and used lanes as it did at the beginning of this loop
-				memcpy(tp->note[ctr2]->finger, oldfinger, sizeof(oldfinger));	//Re-apply the original fingering
-			}
 		}//For each arpeggio phrase in the track (outer for loop)
 
 		eof_menu_track_set_tech_view_state(sp, track, restore_tech_view);	//Re-enable tech view if applicable
@@ -6926,15 +7531,18 @@ void eof_pro_guitar_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel
 	}
 
 	/* fix selections */
-	for(i = 0; i < tp->notes; i++)
-	{	//For each note in the active set
-		if((tp->note[i]->type == eof_note_type) && (tp->note[i]->pos == eof_selection.current_pos))
-		{
-			eof_selection.current = i;
-		}
-		if((tp->note[i]->type == eof_note_type) && (tp->note[i]->pos == eof_selection.last_pos))
-		{
-			eof_selection.last = i;
+	if(eof_selection.track == track)
+	{	//If the target track is the one with selected notes, make some corrections if necessary
+		for(i = 0; i < tp->notes; i++)
+		{	//For each note in the active set
+			if((tp->note[i]->type == eof_note_type) && (tp->note[i]->pos == eof_selection.current_pos))
+			{
+				eof_selection.current = i;
+			}
+			if((tp->note[i]->type == eof_note_type) && (tp->note[i]->pos == eof_selection.last_pos))
+			{
+				eof_selection.last = i;
+			}
 		}
 	}
 
@@ -7154,7 +7762,7 @@ void eof_track_find_crazy_notes(EOF_SONG *sp, unsigned long track, int option)
 	if((sp == NULL) || !track || (track >= sp->tracks))
 		return;
 
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 		return;	//Vocal tracks don't have the capability to have "crazy" notes
 
 	for(i = 0; i < eof_get_track_size(sp, track); i++)
@@ -7189,7 +7797,7 @@ void eof_track_find_disjointed_notes(EOF_SONG *sp, unsigned long track)
 	if((sp == NULL) || !track || (track >= sp->tracks))
 		return;
 
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 		return;	//Vocal tracks don't have the capability to have disjointed notes
 
 	for(i = 0; i < eof_get_track_size(sp, track); i++)
@@ -7495,7 +8103,7 @@ int eof_track_add_star_power_path(EOF_SONG *sp, unsigned long track, unsigned lo
 		return eof_pro_guitar_track_add_star_power(sp->pro_guitar_track[tracknum], start_pos, end_pos);
 
 		case EOF_VOCAL_TRACK_FORMAT:
-		return eof_vocal_track_add_star_power(sp->vocal_track[tracknum], start_pos, end_pos);
+		return eof_vocal_track_add_star_power(sp->vocal_track[tracknum], start_pos, end_pos, eof_note_type_v);
 
 		default:
 		break;
@@ -7711,9 +8319,25 @@ unsigned long eof_get_num_sliders(EOF_SONG *sp, unsigned long track)
 		return 0;	//Return error
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{
 		return sp->legacy_track[tracknum]->sliders;
+	}
+
+	return 0;	//Return error
+}
+
+unsigned long eof_get_num_kick_drum_lanes(EOF_SONG *sp, unsigned long track)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	if(eof_track_is_legacy_track(sp, track))
+	{
+		return sp->legacy_track[tracknum]->kickdrumlanes;
 	}
 
 	return 0;	//Return error
@@ -7797,11 +8421,29 @@ EOF_PHRASE_SECTION *eof_get_slider(EOF_SONG *sp, unsigned long track, unsigned l
 		return NULL;	//Return error
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{
 		if(index < EOF_MAX_PHRASES)
 		{
 			return &sp->legacy_track[tracknum]->slider[index];
+		}
+	}
+	return NULL;	//Return error
+}
+
+EOF_PHRASE_SECTION *eof_get_kick_drum_lane(EOF_SONG *sp, unsigned long track, unsigned long index)
+{
+	unsigned long tracknum;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return NULL;	//Return error
+	tracknum = sp->track[track]->tracknum;
+
+	if(eof_track_is_legacy_track(sp, track))
+	{
+		if(index < EOF_MAX_PHRASES)
+		{
+			return &sp->legacy_track[tracknum]->kickdrumlane[index];
 		}
 	}
 	return NULL;	//Return error
@@ -8056,7 +8698,7 @@ void eof_track_delete_slider(EOF_SONG *sp, unsigned long track, unsigned long in
 		return;
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{
 		if(index < sp->legacy_track[tracknum]->sliders)
 		{
@@ -8066,6 +8708,31 @@ void eof_track_delete_slider(EOF_SONG *sp, unsigned long track, unsigned long in
 				memcpy(&sp->legacy_track[tracknum]->slider[ctr], &sp->legacy_track[tracknum]->slider[ctr + 1], sizeof(EOF_PHRASE_SECTION));
 			}
 			sp->legacy_track[tracknum]->sliders--;
+		}
+	}
+}
+
+void eof_track_delete_kick_drum_lane(EOF_SONG *sp, unsigned long track, unsigned long index)
+{
+	unsigned long ctr;
+	unsigned long tracknum;
+
+ 	eof_log("eof_track_delete_slider() entered", 1);
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return;
+	tracknum = sp->track[track]->tracknum;
+
+	if(eof_track_is_legacy_track(sp, track))
+	{
+		if(index < sp->legacy_track[tracknum]->kickdrumlanes)
+		{
+			sp->legacy_track[tracknum]->kickdrumlane[index].name[0] = '\0';	//Empty the name string
+			for(ctr = index; ctr < sp->legacy_track[tracknum]->kickdrumlanes; ctr++)
+			{
+				memcpy(&sp->legacy_track[tracknum]->kickdrumlane[ctr], &sp->legacy_track[tracknum]->kickdrumlane[ctr + 1], sizeof(EOF_PHRASE_SECTION));
+			}
+			sp->legacy_track[tracknum]->kickdrumlanes--;
 		}
 	}
 }
@@ -8138,10 +8805,89 @@ void eof_set_num_sliders(EOF_SONG *sp, unsigned long track, unsigned long number
 		return;
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(sp, track))
 	{
 		sp->legacy_track[tracknum]->sliders = number;
 	}
+}
+
+void eof_set_num_kick_drum_lanes(EOF_SONG *sp, unsigned long track, unsigned long number)
+{
+	unsigned long tracknum;
+
+ 	eof_log("eof_set_num_sliders() entered", 3);
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return;
+	tracknum = sp->track[track]->tracknum;
+
+	if(eof_track_is_legacy_track(sp, track))
+	{
+		sp->legacy_track[tracknum]->kickdrumlanes = number;
+	}
+}
+
+int eof_adjust_note_slide(EOF_PRO_GUITAR_TRACK *tp, unsigned long notenum, int fret_diff)
+{
+	unsigned long flags;
+	int retval = 1, invalid = 0;
+	EOF_PRO_GUITAR_NOTE *np;
+
+	if(!tp || (notenum >= tp->notes) || !fret_diff)
+		return 0;	//Invalid parameters, no adjustments will be made
+
+	np = tp->note[notenum];	//Simplify
+	flags = np->flags;
+	if((flags & EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION) && (flags & (EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP | EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN)) && np->slideend)
+	{	//If this note has a defined pitched slide
+		retval = 1;	//A note will be modified
+		if(fret_diff < 0)
+		{
+			if(abs(fret_diff) >= np->slideend)
+			{	//If the change would bring the slide end position at or below fret 0
+				invalid = 1;
+			}
+		}
+		else if(np->slideend + fret_diff > tp->numfrets)
+		{	//If the change would bring the slide end position above the track's fret limit
+			invalid = 1;
+		}
+		if(invalid)
+		{
+			np->flags |= EOF_NOTE_FLAG_HIGHLIGHT;	//Apply highlight status
+		}
+		else
+		{
+			np->slideend += fret_diff;	//Adjust the slide's ending by the same number of frets that the note was changed
+		}
+	}
+	if((flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE) && np->unpitchend)
+	{	//If this note has a defined unpitched slide
+		retval = 1;	//A note will be modified
+		if(fret_diff < 0)
+		{
+			if(abs(fret_diff) >= np->unpitchend)
+			{	//If the change would bring the slide end position at or below fret 0
+				invalid = 1;
+			}
+		}
+		else if(np->unpitchend + fret_diff > tp->numfrets)
+		{	//If the change would bring the slide end position above the track's fret limit
+			invalid = 1;
+		}
+		if(invalid)
+		{
+			np->flags |= EOF_NOTE_FLAG_HIGHLIGHT;	//Apply highlight status
+		}
+		else
+		{
+			np->unpitchend += fret_diff;	//Adjust the slide's ending by the same number of frets that the note was changed
+		}
+	}
+	if(invalid)
+		retval = -1;	//If either slide type failed to transpose, it will be considered a failure
+
+	return retval;
 }
 
 void eof_set_pro_guitar_fret_or_finger_number(char function, unsigned long value)
@@ -8149,7 +8895,8 @@ void eof_set_pro_guitar_fret_or_finger_number(char function, unsigned long value
 	unsigned long ctr, ctr2, bitmask, tracknum;
 	char undo_made = 0;
 	unsigned char oldvalue = 0, newvalue = 0;
-	int note_selection_updated;
+	int note_selection_updated, fret_diff = 0;;
+	EOF_PRO_GUITAR_TRACK *tp;
 
  	eof_log("eof_set_pro_guitar_fret_or_finger_number() entered", 1);
 
@@ -8162,31 +8909,32 @@ void eof_set_pro_guitar_fret_or_finger_number(char function, unsigned long value
 
 	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
 	tracknum = eof_song->track[eof_selected_track]->tracknum;
-	for(ctr = 0; ctr < eof_song->pro_guitar_track[tracknum]->notes; ctr++)
+	tp = eof_song->pro_guitar_track[tracknum];	//Simplify
+	for(ctr = 0; ctr <tp->notes; ctr++)
 	{	//For each note in the active pro guitar track
-		if((eof_selection.track != eof_selected_track) || !eof_selection.multi[ctr] || (eof_song->pro_guitar_track[tracknum]->note[ctr]->type != eof_note_type))
+		if((eof_selection.track != eof_selected_track) || !eof_selection.multi[ctr] || (tp->note[ctr]->type != eof_note_type))
 			continue;	//If the note is not selected, skip it
 
 		for(ctr2 = 0, bitmask = 1; ctr2 < 6; ctr2++, bitmask<<=1)
 		{	//For each of the 6 usable strings
-			if(!(eof_song->pro_guitar_track[tracknum]->note[ctr]->note & bitmask) || !(eof_pro_guitar_fret_bitmask & bitmask))
+			if(!(tp->note[ctr]->note & bitmask) || !(eof_pro_guitar_fret_bitmask & bitmask))
 				continue;	//If this string is not in use or it is not enabled for fret shortcut manipulation, skip it
 
 			if(eof_fingering_view)
 			{	//If fingering view is in effect, alter the finger value
 				if(value == 0)
 					value = 5;	//Convert from Rocksmith's numbering (0 = thumb) to EOF's numbering (5 = thumb)
-				oldvalue = eof_song->pro_guitar_track[tracknum]->note[ctr]->finger[ctr2];	//Simplify
+				oldvalue =tp->note[ctr]->finger[ctr2];	//Simplify
 				if(!undo_made && (value != oldvalue))
 				{	//Make an undo state before making the first change
 					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 					undo_made = 1;
 				}
-				eof_song->pro_guitar_track[tracknum]->note[ctr]->finger[ctr2] = value;	//Update the string's finger value
+				tp->note[ctr]->finger[ctr2] = value;	//Update the string's finger value
 			}
 			else
 			{	//Otherwise edit the fret value
-				oldvalue = eof_song->pro_guitar_track[tracknum]->note[ctr]->frets[ctr2];
+				oldvalue = tp->note[ctr]->frets[ctr2];
 				newvalue = oldvalue;
 
 				if(function && (oldvalue == 0xFF))	//Don't allow a muted gem with no defined fret value to be incremented/decremented
@@ -8200,26 +8948,34 @@ void eof_set_pro_guitar_fret_or_finger_number(char function, unsigned long value
 
 					case 1:	//Increment fret value
 						if(oldvalue != 0xFF)	//Don't increment a muted note
+						{
 							newvalue++;
+							fret_diff = 1;
+						}
 					break;
 
 					case 2:	//Decrement fret value
 						if(oldvalue > 0)	//Don't decrement an open note
+						{
 							newvalue--;
+							fret_diff = -1;
+						}
 					break;
 
 					default:
 					break;
 				}
-				if(((newvalue & 0x7F) <= eof_song->pro_guitar_track[tracknum]->numfrets) || (newvalue == 0xFF))
+				if(((newvalue & 0x7F) <= tp->numfrets) || (newvalue == 0xFF))
 				{	//Only set the fret value (when masking out the mute bit) if it is valid
 					if(!undo_made && (newvalue != oldvalue))
 					{	//Make an undo state before making the first change
 						eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 						undo_made = 1;
 					}
-					eof_song->pro_guitar_track[tracknum]->note[ctr]->frets[ctr2] = newvalue;		//Update the string's fret value
-					memset(eof_song->pro_guitar_track[tracknum]->note[ctr]->finger, 0, 8);		//Initialize all fingers to undefined
+					tp->note[ctr]->frets[ctr2] = newvalue;		//Update the string's fret value
+					memset(tp->note[ctr]->finger, 0, 8);		//Initialize all fingers to undefined
+
+					(void) eof_adjust_note_slide(tp, ctr, fret_diff);		//Increment/decrement the note's slide end position if applicable, highlight the note if its slide fails to be adjusted
 				}
 			}
 		}
@@ -8457,10 +9213,10 @@ int eof_create_image_sequence(char benchmark_only)
 		}
 
 		/* check to make sure \sequence folder exists */
-		(void) ustrcpy(eof_temp_filename, eof_song_path);
+		(void) ustrzcpy(eof_temp_filename, sizeof(eof_temp_filename), eof_song_path);
 		(void) replace_filename(eof_temp_filename, eof_temp_filename, "", (int)sizeof(eof_temp_filename));
 		put_backslash(eof_temp_filename);
-		(void) ustrcat(eof_temp_filename, "sequence");
+		(void) ustrzcat(eof_temp_filename, sizeof(eof_temp_filename), "sequence");
 		eof_clear_input();
 		if(!eof_folder_exists(eof_temp_filename))
 		{	//If this folder doesn't already exist
@@ -8487,7 +9243,7 @@ int eof_create_image_sequence(char benchmark_only)
 	alogg_seek_abs_msecs_ogg_ul(eof_music_track, startpos);
 	eof_music_actual_pos = alogg_get_pos_msecs_ogg_ul(eof_music_track);
 	eof_set_music_pos(&eof_music_pos, eof_music_actual_pos + eof_av_delay);
-	clear_to_color(eof_screen, eof_color_light_gray);
+	clear_to_color(eof_screen, eof_color_fill_accent);
 	#ifndef ALLEGRO_LEGACY
 		blit(eof_image[EOF_IMAGE_MENU_FULL], eof_screen, 0, 0, 0, 0, eof_screen->w, eof_screen->h);
 	#endif
@@ -8535,12 +9291,13 @@ int eof_create_image_sequence(char benchmark_only)
 		endtime = clock();	//Get the start time of the image sequence export
 		fps = (double)framectr / ((double)(endtime - starttime) / (double)CLOCKS_PER_SEC);	//Find the average FPS
 		set_window_title("Benchmarking image sequence: 100%");
+		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t%lu frames rendered in %lu clocks (%f seconds) -> %fFPS", framectr, endtime - starttime, ((double)(endtime - starttime) / (double)CLOCKS_PER_SEC), fps);
+		eof_log(eof_log_string, 1);
 		(void) snprintf(windowtitle, sizeof(windowtitle) - 1, "Average render rate was %.2fFPS",fps);
 		allegro_message("%s", windowtitle);
-		eof_log(windowtitle, 1);
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 
 	if(!benchmark_only)
 	{
@@ -8572,7 +9329,7 @@ unsigned long eof_get_num_lyric_sections(EOF_SONG *sp, unsigned long track)
 		return 0;	//Return error
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 	{
 		return sp->vocal_track[tracknum]->lines;
 	}
@@ -8588,7 +9345,7 @@ EOF_PHRASE_SECTION *eof_get_lyric_section(EOF_SONG *sp, unsigned long track, uns
 		return NULL;	//Return error
 	tracknum = sp->track[track]->tracknum;
 
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 	{
 		if(sectionnum < EOF_MAX_LYRIC_LINES)
 		{
@@ -8599,7 +9356,7 @@ EOF_PHRASE_SECTION *eof_get_lyric_section(EOF_SONG *sp, unsigned long track, uns
 	return NULL;	//Return error
 }
 
-void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long amount, int dir)
+void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long amount, int dir, int halve)
 {
 	unsigned long i, undo_made = 0, adjustment, notepos, notelength, newnotelength, newnotelength2;
 	long next_note;
@@ -8674,6 +9431,7 @@ void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long am
 			unsigned long targetpos = notepos + notelength;		//The position from which the end of the note's tail will reposition
 			unsigned long beat = eof_get_beat(sp, targetpos);	//Get the beat in which the tail currently ends
 			unsigned long newtailendpos = targetpos;
+			unsigned long closestpos;
 
 			if(eof_beat_num_valid(sp, beat) && (beat > 0) && (beat < sp->beats))
 			{	//If the beat containing the tail's current end position was located, add a redundant bounds check to avoid a false positive with Coverity
@@ -8684,10 +9442,21 @@ void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long am
 			}
 			eof_snap_logic(&eof_tail_snap, targetpos);	//Find grid snap positions before and after the tail's current ending position
 			if(dir < 0)
-			{	//If the tail is being shortened by one grid snap
-				if(eof_tail_snap.previous_snap > notepos)
-				{	//Only allow the tail to shorten to end at the previous grid snap if it will still end after the note begins
+			{	//If the tail is being shortened by grid snap
+				if(halve)
+				{	//If the tail is being shortened by half of a grid snap
+					newtailendpos = targetpos - (eof_tail_snap.snap_length / 2.0) + 0.5;	//Find the position one half grid snap before the current position
+				}
+				else
+				{	//The tail is being shortened by a full grid snap
 					newtailendpos = eof_tail_snap.previous_snap;
+				}
+				if(newtailendpos > notepos)
+				{	//Only allow the tail to shorten to end at the previous grid snap if it will still end after the note begins
+					if(!halve)
+					{	//This only applies to adjusting by a full grid snap
+						newtailendpos = eof_tail_snap.previous_snap;
+					}
 				}
 				else
 				{	//Otherwise enforce the minimum length of 1ms
@@ -8695,17 +9464,24 @@ void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long am
 				}
 			}
 			else
-			{	//If the tail is being lengthened by one grid snap
-				if(eof_tail_snap.next_snap > notepos + notelength)
-				{	//If the next grid snap position was able to be determined
-					if(next_note > 0)
-					{	//Check if the increase would be canceled due to being unable to overlap the next note
-						if((notepos + notelength + eof_min_note_distance >= eof_get_note_pos(sp, track, next_note)) && !(eof_get_note_flags(sp, track, i) & EOF_NOTE_FLAG_CRAZY))
-						{	//If this note cannot increase its length because it would overlap the next (taking the minimum note distance into account) and the note isn't "crazy"
-							continue;	//Skip adjusting this note
+			{	//If the tail is being lengthened by grid snap
+				if(halve)
+				{	//If the tail is being lengtehened by half of a grid snap
+					newtailendpos = targetpos + (eof_tail_snap.snap_length / 2.0) + 0.5;	//Find the position one half grid snap after the current position
+				}
+				else
+				{	//The tail is being lengthened by a full grid snap
+					if(eof_tail_snap.next_snap > notepos + notelength)
+					{	//If the next grid snap position was able to be determined
+						if(next_note > 0)
+						{	//Check if the increase would be canceled due to being unable to overlap the next note
+							if((notepos + notelength + eof_min_note_distance >= eof_get_note_pos(sp, track, next_note)) && !(eof_get_note_flags(sp, track, i) & EOF_NOTE_FLAG_CRAZY))
+							{	//If this note cannot increase its length because it would overlap the next (taking the minimum note distance into account) and the note isn't "crazy"
+								continue;	//Skip adjusting this note
+							}
 						}
+						newtailendpos = eof_tail_snap.next_snap;
 					}
-					newtailendpos = eof_tail_snap.next_snap;
 				}
 			}
 			if(newtailendpos != notepos + notelength)
@@ -8720,8 +9496,18 @@ void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long am
 			newnotelength = eof_get_note_length(sp, eof_selected_track, i);
 			if(newnotelength > 1)
 			{	//If the note's length, after the adjustment, is over 1
-				eof_snap_logic(&eof_tail_snap, notepos + newnotelength);
-				eof_note_set_tail_pos(sp, eof_selected_track, i, eof_tail_snap.pos);	//Clean up the grid snap increase/decrease by re-snapping the tail
+				if(!halve)
+				{	//If the note length was adjusted by a full grid snap, resnap based on current grid snap value
+					eof_snap_logic(&eof_tail_snap, notepos + newnotelength);
+					eof_note_set_tail_pos(sp, eof_selected_track, i, eof_tail_snap.pos);	//Clean up the grid snap increase/decrease by re-snapping the tail
+				}
+				else
+				{	//The note was adjusted by half a grid snap, resnap based on the nearest grid snap position
+					if(!eof_is_any_beat_interval_position(newtailendpos, NULL, NULL, NULL, &closestpos, eof_prefer_midi_friendly_grid_snapping) && (closestpos != ULONG_MAX))
+					{	//If that position isn't a grid snap, but the closest grid snap of any interval was found
+						eof_note_set_tail_pos(sp, eof_selected_track, i, closestpos);
+					}
+				}
 
 				newnotelength2 = eof_get_note_length(sp, eof_selected_track, i);
 				if((dir > 0) && (notelength == newnotelength2))
@@ -8805,21 +9591,21 @@ void eof_set_note_name(EOF_SONG *sp, unsigned long track, unsigned long note, ch
 		case EOF_LEGACY_TRACK_FORMAT:
 			if(note < sp->legacy_track[tracknum]->notes)
 			{
-				(void) ustrcpy(sp->legacy_track[tracknum]->note[note]->name, name);
+				(void) ustrzcpy(sp->legacy_track[tracknum]->note[note]->name, sizeof(sp->legacy_track[0]->note[0]->name), name);
 			}
 		break;
 
 		case EOF_VOCAL_TRACK_FORMAT:
 			if(note < sp->vocal_track[tracknum]->lyrics)
 			{
-				(void) ustrcpy(sp->vocal_track[tracknum]->lyric[note]->text, name);
+				(void) ustrzcpy(sp->vocal_track[tracknum]->lyric[note]->text, sizeof(sp->vocal_track[0]->lyric[0]->text), name);
 			}
 		break;
 
 		case EOF_PRO_GUITAR_TRACK_FORMAT:
 			if(note < sp->pro_guitar_track[tracknum]->notes)
 			{
-				(void) ustrcpy(sp->pro_guitar_track[tracknum]->note[note]->name, name);
+				(void) ustrzcpy(sp->pro_guitar_track[tracknum]->note[note]->name, sizeof(sp->pro_guitar_track[0]->note[0]->name), name);
 			}
 		break;
 
@@ -9130,12 +9916,34 @@ char eof_track_has_highlighting(EOF_SONG *sp, unsigned long track)
 	return 0;	//Track has no highlighted notes
 }
 
+int eof_track_is_legacy_track(EOF_SONG *sp, unsigned long track)
+{
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;
+
+	if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+		return 1;
+
+	return 0;
+}
+
 int eof_track_is_legacy_guitar(EOF_SONG *sp, unsigned long track)
 {
 	if((sp == NULL) || !track || (track >= sp->tracks))
 		return 0;
 
 	if((sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT) && (sp->track[track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR))
+		return 1;
+
+	return 0;
+}
+
+int eof_track_is_drum(EOF_SONG *sp, unsigned long track)
+{
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;
+
+	if((sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT) && (sp->track[track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR))
 		return 1;
 
 	return 0;
@@ -9172,7 +9980,7 @@ int eof_track_is_beatable_mode(EOF_SONG *sp, unsigned long track)
 {
 	if((sp == NULL) || !track || (track >= sp->tracks))
 		return 0;
-	if(sp->track[track]->track_format != EOF_LEGACY_TRACK_FORMAT)
+	if(!eof_track_is_legacy_track(sp, track))
 		return 0;
 	if(sp->track[track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
 		return 0;
@@ -9192,6 +10000,19 @@ int eof_track_is_pro_guitar_track(EOF_SONG *sp, unsigned long track)
 
 	if(sp->track[track]->track_format == EOF_PRO_GUITAR_TRACK_FORMAT)
 	{	//If this is a pro guitar track
+		return 1;
+	}
+
+	return 0;
+}
+
+int eof_track_is_vocal_track(EOF_SONG *sp, unsigned long track)
+{
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return 0;
+
+	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	{	//If this is a vocal track
 		return 1;
 	}
 
@@ -9773,7 +10594,7 @@ void eof_truncate_chart(EOF_SONG *sp)
 // 	eof_log("eof_truncate_chart() exiting", 1);
 }
 
-long eof_get_note_max_length(EOF_SONG *sp, unsigned long track, unsigned long note, char enforcegap)
+long eof_get_note_max_length(EOF_SONG *sp, unsigned long track, unsigned long note, char enforcegap, char forcelinknext)
 {
 	long next = note;
 	unsigned long thisflags, thispos = 0, nextpos = 0;
@@ -9789,8 +10610,8 @@ long eof_get_note_max_length(EOF_SONG *sp, unsigned long track, unsigned long no
 
 	thisflags = eof_get_note_flags(sp, track, note);	//Get the note's flags so it can be checked for "crazy" status
 	thisnote = eof_get_note_note(sp, track, note);		//Also get its note bitflag
-	if((eof_track_is_pro_guitar_track(sp, track)) && (thisflags & EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT))
-	{	//If this is a pro guitar note and it has linknext status
+	if((eof_track_is_pro_guitar_track(sp, track)) && ((thisflags & EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT) || forcelinknext))
+	{	//If this is a pro guitar note and it has linknext status, or was told by the calling function that it has linknext status
 		effective_min_note_distance = 0;	//The note is allowed to extend all the way up to the next note
 	}
 	if(eof_track_is_beatable_mode(sp, track))
@@ -9839,6 +10660,7 @@ unsigned long eof_get_effective_minimum_note_distance(EOF_SONG *sp, unsigned lon
 {
 	long next;
 	unsigned long nextnotepos, cutoff;
+	int intervals = eof_min_note_distance, per_measure = 0;	//Default settings reflect 1/# beat note gap
 
 	if(!sp || !track || (track >= sp->tracks) || (notenum >= eof_get_track_size(sp, track)))
 		return ULONG_MAX;	//Invalid parameters
@@ -9852,8 +10674,21 @@ unsigned long eof_get_effective_minimum_note_distance(EOF_SONG *sp, unsigned lon
 
 	nextnotepos = eof_get_note_pos(sp, track, next);
 
+	//Determine the note gap settings to use
+	if(eof_min_note_distance_intervals == 1)
+	{	//Using a 1/# measure note gap
+		if((eof_min_note_distance % 4 == 0) && eof_convert_measure_note_gap)
+		{	//If the interval count is divisible by 4, and the user preference to convert this into a 1/# beat note gap is enabled
+			intervals = eof_min_note_distance / 4;	//Remap to 1/# beat note gap so it matches the built-in grid snap intervals being per beat
+		}
+		else
+		{
+			per_measure = 1;	//Perform per-measure note gap calculation
+		}
+	}
+
 	//Since the next note may occur on a time signature change, the note gap must be calculated based on the time signature in effect BEFORE the next note
-	cutoff = eof_get_position_minus_one_grid_snap_length(nextnotepos - 1, eof_min_note_distance, (eof_min_note_distance_intervals == 1) ? 1 : 0);	//Determine where the note is required to end in order to meet the min. note distance setting requirement
+	cutoff = eof_get_position_minus_one_grid_snap_length(nextnotepos, intervals, per_measure);	//Determine where the note is required to end in order to meet the min. note distance setting requirement
 
 	if((cutoff == ULONG_MAX)  || (cutoff >= nextnotepos))
 		return ULONG_MAX;	//Could not determine the appropriate cutoff position for the specified note
@@ -9967,7 +10802,7 @@ int eof_check_if_notes_exist_beyond_audio_end(EOF_SONG *sp)
 
 	for(ctr = 1; ctr < sp->tracks; ctr++)
 	{	//For each track in the chart
-		if(sp->track[ctr]->track_format == EOF_LEGACY_TRACK_FORMAT)
+		if(eof_track_is_legacy_track(sp, ctr))
 		{	//If this is a legacy track
 			if(!eof_write_rb_files && !eof_write_fof_files && !eof_write_gh_files)
 			{	//If none of the relevant game format exports are enabled
@@ -10479,7 +11314,7 @@ void eof_erase_track_content(EOF_SONG *sp, unsigned long track, unsigned char di
 		eof_set_num_trills(sp, track, 0);
 		eof_set_num_sliders(sp, track, 0);
 
-		if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+		if(eof_track_is_vocal_track(sp, track))
 		{
 			sp->vocal_track[tracknum]->lines = 0;
 		}
@@ -10541,7 +11376,7 @@ void eof_hightlight_all_notes_above_fret_number(EOF_SONG *sp, unsigned long trac
 	}
 }
 
-void eof_track_remove_highlighting(EOF_SONG *sp, unsigned long track, char function)
+void eof_track_remove_highlighting(EOF_SONG *sp, unsigned long track, unsigned char function)
 {
 	unsigned long ctr, ctr2, flags, loopcount = 1;
 
@@ -10553,24 +11388,35 @@ void eof_track_remove_highlighting(EOF_SONG *sp, unsigned long track, char funct
 		loopcount = 2;	//The main loop will run a second time to process the inactive note set
 	}
 
-	memset(eof_track_diff_highlighted_status, 0, sizeof(eof_track_diff_highlighted_status));
-	memset(eof_track_diff_highlighted_tech_note_status, 0, sizeof(eof_track_diff_highlighted_tech_note_status));
+	if(track == eof_selected_track)
+	{	//If the active track is being processed, clear the highlighting status so it can be rebuilt with eof_detect_difficulties() later
+		memset(eof_track_diff_highlighted_status, 0, sizeof(eof_track_diff_highlighted_status));
+		memset(eof_track_diff_highlighted_tech_note_status, 0, sizeof(eof_track_diff_highlighted_tech_note_status));
+	}
 
 	for(ctr2 = 0; ctr2 < loopcount; ctr2++)
 	{	//For each note set in the specified track
 		for(ctr = 0; ctr < eof_get_track_size(sp, track); ctr++)
 		{	//For each note in the specified track
-			if(!function || (function > 1))
+			if(function & 1)
 			{	//If the calling function signaled to remove the permanent highlight flag
 				flags = eof_get_note_flags(sp, track, ctr);
 				flags &= ~EOF_NOTE_FLAG_HIGHLIGHT;
 				eof_set_note_flags(sp, track, ctr, flags);	//Clear the note's permanent hightlight flag
 			}
-			if((function == 1) || (function > 1))
-			{	//If the calling function signaled to remove the temporary highlight flag
+			if(function & 6)
+			{	//If either temporary flag is to be removed
 				flags = eof_get_note_tflags(sp, track, ctr);
-				flags &= ~EOF_NOTE_TFLAG_HIGHLIGHT;
-				eof_set_note_tflags(sp, track, ctr, flags);	//Clear the note's temporary hightlight flag
+				if(function & 2)
+				{	//If the calling function signaled to remove the non grid-snapped temporary highlight flag
+					flags &= ~EOF_NOTE_TFLAG_HIGHLIGHT;	//Clear it
+					eof_grid_snap_data_generated = 0;		//Track that the grid snap information is no longer known for notes
+				}
+				if(function & 4)
+				{	//If the calling function signaled to remove the in-arpeggio temporary highlight flag
+					flags &= ~EOF_NOTE_TFLAG_HIGHLIGHT2;	//Clear it
+				}
+				eof_set_note_tflags(sp, track, ctr, flags);
 			}
 		}
 		eof_menu_track_toggle_tech_view_state(sp, track);	//Toggle to the other note set as applicable
@@ -10606,6 +11452,9 @@ void eof_export_audio_time_range(ALOGG_OGG * ogg, double start_time, double end_
 
 	if(!ogg || !fn)
 		return;	//Invalid parameters
+
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tExporting audio from %fs to %fs", start_time, end_time);
+	eof_log(eof_log_string, 1);
 
 	num_samples = (end_time - start_time) * alogg_get_wave_freq_ogg(ogg) * (alogg_get_wave_is_stereo_ogg(ogg) ? 2 : 1);
 	eof_export_audio_time_range_sample = create_sample(alogg_get_wave_bits_ogg(ogg), alogg_get_wave_is_stereo_ogg(ogg), alogg_get_wave_freq_ogg(ogg), num_samples / (alogg_get_wave_is_stereo_ogg(ogg) ? 2 : 1));
@@ -10674,16 +11523,16 @@ char eof_pro_guitar_note_bitmask_has_tech_note(EOF_PRO_GUITAR_TRACK *tp, unsigne
 		{	//If this tech note (and all those that follow) are after the end position of this note
 			break;	//Break from loop, no overlapping note will be found
 		}
+		if(tp->technote[ctr]->pos < notepos)
+			continue;	//If this tech note does not overlap with the specified pro guitar regular note, skip it
+
 		if((tp->technote[ctr]->type == tp->pgnote[note]->type) && (mask & tp->technote[ctr]->note))
 		{	//If the tech note is in the same difficulty as the pro guitar regular note and uses any of the specified strings
-			if(tp->technote[ctr]->pos >= notepos)
-			{	//If this tech note overlaps with the specified pro guitar regular note
-				if(technote_num)
-				{	//If the calling function passed a non NULL address
-					*technote_num = ctr;	//Return the index number of the first tech note that overlaps with the specified note
-				}
-				return 1;	//Return overlapping tech note found
+			if(technote_num)
+			{	//If the calling function passed a non NULL address
+				*technote_num = ctr;	//Return the index number of the first tech note that overlaps with the specified note
 			}
+			return 1;	//Return overlapping tech note found
 		}
 	}
 	return 0;	//Return overlapping tech note not found
@@ -10861,7 +11710,7 @@ char eof_pro_guitar_tech_note_overlaps_a_note(EOF_PRO_GUITAR_TRACK *tp, unsigned
 			eof_menu_pro_guitar_track_set_tech_view_state(tp, restore_tech_view);	//Re-enable tech view if applicable
 			return 1;	//Return overlap found at start of note
 		}
-		if((techpos >= np->pos) && (techpos <= np->pos + notelen))
+		if(techpos <= np->pos + notelen)
 		{	//If the tech note overlaps this regular note
 			if(note_num)
 			{	//If the calling function passed a non NULL pointer
@@ -11128,10 +11977,10 @@ EOF_SONG *eof_clone_chart_time_range(EOF_SONG *sp, unsigned long start, unsigned
 	csp->tags->start_point = csp->tags->end_point = ULONG_MAX;	//And don't retain the start/end points
 	csp->resolution = sp->resolution;
 	csp->fpbeattimes = sp->fpbeattimes;
-	(void) ustrcpy(csp->tags->ogg[0].filename, "guitar.ogg");	//Create a default OGG profile
+	(void) ustrzcpy(csp->tags->ogg[0].filename, sizeof(csp->tags->ogg[0].filename), "guitar.ogg");	//Create a default OGG profile
 	csp->tags->ogg[0].midi_offset = 0;
 	csp->tags->ogg[0].modified = 0;
-	(void) ustrcpy(csp->tags->ogg[0].description, "");
+	(void) ustrzcpy(csp->tags->ogg[0].description, sizeof(csp->tags->ogg[0].description), "");
 
 	//Clone beat map
 	for(ctr = 0; ctr < sp->beats; ctr++)
@@ -11236,7 +12085,7 @@ EOF_SONG *eof_clone_chart_time_range(EOF_SONG *sp, unsigned long start, unsigned
 		{
 			loopcount = 1;
 
-			if(sp->track[ctr]->track_format == EOF_LEGACY_TRACK_FORMAT)
+			if(eof_track_is_legacy_track(sp, ctr))
 			{	//If this is a legacy track
 				csp->legacy_track[csp->track[ctr]->tracknum]->numlanes = sp->legacy_track[sp->track[ctr]->tracknum]->numlanes;	//Copy the lane count
 			}
@@ -11396,12 +12245,12 @@ int eof_note_is_not_grid_snapped(EOF_SONG *sp, unsigned long track, unsigned lon
 
 int eof_note_is_highlighted(EOF_SONG *sp, unsigned long track, unsigned long notenum)
 {
-	if((eof_get_note_flags(sp, track, notenum) & EOF_NOTE_FLAG_HIGHLIGHT) || ((eof_get_note_tflags(sp, track, notenum) & EOF_NOTE_TFLAG_HIGHLIGHT) && sp->tags->highlight_unsnapped_notes))
-	{	//If either the static or dynamic highlight flag of this note is set (the dynamic highlighting may be set by the notes panel, only reflect it's highlighted if the option to show this is enabled)
-		return 1;
-	}
+	if(eof_get_note_flags(sp, track, notenum) & EOF_NOTE_FLAG_HIGHLIGHT)
+		return 1;	//If the note is statically highlighted, return true
+	if((eof_get_note_tflags(sp, track, notenum) & (EOF_NOTE_TFLAG_HIGHLIGHT | EOF_NOTE_TFLAG_HIGHLIGHT2)) && (sp->tags->highlight_unsnapped_notes || sp->tags->highlight_arpeggios))
+		return 1;	//If the note is dynamically highlighted, and one of the dynamic highlighting options is enabled ("Highlight non grid snapped notes" or "Highlight notes in arpeggios"), return true
 
-	return 0;
+	return 0;	//False
 }
 
 int eof_note_is_not_highlighted(EOF_SONG *sp, unsigned long track, unsigned long notenum)
@@ -11493,7 +12342,7 @@ int eof_note_has_accent(EOF_SONG *sp, unsigned long track, unsigned long notenum
 			if(eof_get_note_flags(sp, track, notenum) & EOF_PRO_GUITAR_NOTE_FLAG_ACCENT)
 				return 1;	//This note has the pro guitar accent status
 		}
-		else if(sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+		else if(eof_track_is_legacy_track(sp, track))
 		{	//Legacy tracks use an accent bitmask
 			if(eof_get_note_accent(sp, track, notenum) & eof_get_note_note(sp, track, notenum))
 				return 1;	//This note has at least one accented gem
@@ -11839,7 +12688,7 @@ void eof_convert_all_lyrics_from_extended_ascii(EOF_VOCAL_TRACK *tp)
 		{	//If the string was able to be converted
 			if(ustrsizez(buffer) < EOF_MAX_LYRIC_LENGTH)
 			{	//If the converted string will fit
-				(void) ustrcpy(tp->lyric[ctr]->text, buffer);	//Store it as the new lyric text
+				(void) ustrzcpy(tp->lyric[ctr]->text, sizeof(tp->lyric[ctr]->text), buffer);	//Store it as the new lyric text
 			}
 		}
 	}
@@ -11930,6 +12779,7 @@ int eof_get_drum_note_masks(EOF_SONG *sp, unsigned long track, unsigned long not
 				tom |= 16;
 			}
 		}
+		tom |= (note & 32);	//Track lane 6 gems
 	}
 
 	*match_bitmask = tom;
@@ -12191,6 +13041,7 @@ int eof_pro_guitar_note_derive_string_fingering(EOF_SONG *sp, unsigned long trac
 	EOF_PRO_GUITAR_NOTE *arpeggio_base = NULL;
 	unsigned long ctr, ctr2;
 	unsigned char fhp;
+	unsigned char fret, arpeggio_base_fret;
 
 	if(!sp || !track || (track >= sp->tracks) || (!eof_track_is_pro_guitar_track(sp, track)) || (stringnum > 7) || !result)
 		return 0;	//Invalid parameters
@@ -12207,19 +13058,24 @@ int eof_pro_guitar_note_derive_string_fingering(EOF_SONG *sp, unsigned long trac
 		return 0;	//Otherwise the note does not use the specified string and cannot have a fingering
 
 	//If the string is an open string, the fingering must be not defined in order to be valid
-	if(np->frets[stringnum] == 0)
+	fret = np->frets[stringnum] & 0x7F;	//Store this with the mute bit masked out
+	if(fret == 0)
 	{	//This string is played open
 		if(np->finger[stringnum])
-			return -3;	//If there is a finger defined for this string, this is invalid
+			return -1;	//If there is a finger defined for this string, this is invalid
 
 		return 1;	//Otherwise having no fingering is correct for an open string
 	}
 
 	//Validate the specified gem against any FHP in effect at the note's starting position
 	fhp = eof_pro_guitar_track_find_effective_fret_hand_position(tp, np->type, np->pos);	//Find if there's a fret hand position in effect
-	if(np->frets[stringnum] < fhp)
+	if(fret < fhp)
 	{	//If the specified gem uses a fret value that is below any active (nonzero-valued) FHP at the gem's position
 		return -2;	//The specified gem defines a fret that contradicts the FHP
+	}
+	if(fhp && (np->finger[stringnum] == 1) && (fret != fhp))
+	{	//If there is a fret hand position in effect, this string is defined as being fretted with the index finger, but is also defined as using the index finger at a different fret (masking out the mute bit) than the FHP
+		return -2;	//The specified gem defines a fingering that contradicts the FHP
 	}
 
 	//Identify the arpeggio/handshape phrase the note is in and its base note, if any
@@ -12239,20 +13095,24 @@ int eof_pro_guitar_note_derive_string_fingering(EOF_SONG *sp, unsigned long trac
 		}
 	}
 
-	if(arpeggio_base && (arpeggio_base->frets[stringnum] == 0))
-	{	//If this gem is within an arpeggio/handshape that does not use the specified string
-		return -1;	//The specified gem violates the arpeggio/handshape
-	}
-	if(arpeggio_base && (arpeggio_base->frets[stringnum] != np->frets[stringnum]))
-	{	//If this gem is within an arpeggio/handshape but does not use the same fret as the base chord
-		return -1;	//The specified gem violates the arpeggio/handshape
+	if(arpeggio_base)
+	{
+		arpeggio_base_fret = arpeggio_base->frets[stringnum] & 0x7F;	//Store this with the mute bit masked out
+		if(arpeggio_base_fret == 0)
+		{	//If this gem is within an arpeggio/handshape that does not use the specified string
+			return -3;	//The specified gem violates the arpeggio/handshape
+		}
+		if(arpeggio_base_fret != fret)
+		{	//If this gem is within an arpeggio/handshape but does not use the same fret as the base chord
+			return -4;	//The specified fret violates the arpeggio/handshape
+		}
 	}
 	if(*result)
 	{	//If the string has a fingering defined
 		if(arpeggio_base && (np->pos != arpeggio_base->pos))
 		{	//If the specified note is in the scope of an arpeggio/handshape phrase, and it isn't itself the first note in the phrase (which would define the phrase's collective notes)
 			if(*result != arpeggio_base->finger[stringnum])
-				return -1;	//The specified gem defines a fingering that contradicts the string's fingering defined by the arpeggio/handshape
+				return -5;	//The specified gem defines a fingering that contradicts the string's fingering defined by the arpeggio/handshape
 		}
 		return 1;	//Defined fret and fingering is valid
 	}
@@ -12266,12 +13126,15 @@ int eof_pro_guitar_note_derive_string_fingering(EOF_SONG *sp, unsigned long trac
 				return 2;	//The specified gem's fingering was derived from the arpeggio/handshape
 			}
 		}
-		if(fhp && (np->frets[stringnum] >= fhp) && (np->frets[stringnum] < fhp + 4))
+		if(fhp && (fret >= fhp) && (fret < fhp + 4))
 		{	//If the specified gem's fret is within 3 frets of the active FHP
-			*result = np->frets[stringnum] - fhp + 1;	//Treat the FHP as the index finger, one fret higher as middle finger, etc.
+			*result = fret - fhp + 1;	//Treat the FHP as the index finger, one fret higher as middle finger, etc.
 			return 3;	//The specified gem's fingering was derived from the FHP
 		}
 	}
+
+	if(np->frets[stringnum] & 0x80)
+		return 1;	//If this gem is muted, and any fingering that may have been defined didn't violate any other rules, any defined/undefined fingering is valid
 
 	return 0;	//No fingering could be determined
 }
@@ -12318,6 +13181,8 @@ static unsigned long lyrics_in_beat(unsigned long beat)
 	{
 		for(i = 0; i < eof_song->vocal_track[0]->lyrics; i++)
 		{
+			if(eof_note_type_v != eof_get_note_type(eof_song, EOF_TRACK_VOCALS, i))
+				continue;	//If the lyric doesn't apply to the active vocal part, skip it
 			if(eof_song->vocal_track[0]->lyric[i]->pos >= eof_song->beat[beat]->pos)
 			{
 				count++;
@@ -12328,6 +13193,8 @@ static unsigned long lyrics_in_beat(unsigned long beat)
 	{
 		for(i = 0; i < eof_song->vocal_track[0]->lyrics; i++)
 		{
+			if(eof_note_type_v != eof_get_note_type(eof_song, EOF_TRACK_VOCALS, i))
+				continue;	//If the lyric doesn't apply to the active vocal part, skip it
 			if((eof_song->vocal_track[0]->lyric[i]->pos >= eof_song->beat[beat]->pos) && (eof_song->vocal_track[0]->lyric[i]->pos < eof_song->beat[beat + 1]->pos))
 			{
 				count++;
@@ -12345,9 +13212,9 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 	unsigned long note_count = 0;
 	unsigned long first = ULONG_MAX;
 	unsigned long first_beat = ULONG_MAX;
-	unsigned long start_beat = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long start_beat = eof_get_beat(eof_song, EOF_SEEK_POS);
 	unsigned long this_beat = ULONG_MAX;
-	unsigned long current_beat = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+	unsigned long current_beat = eof_get_beat(eof_song, EOF_SEEK_POS);
 	unsigned long last_current_beat = current_beat;
 	unsigned long end_beat = ULONG_MAX;
 	double nporpos, nporendpos;
@@ -12363,7 +13230,7 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 	entry = &eof_song->catalog->entry[entrynum];
 
 	/* make sure we can paste */
-	if(eof_music_pos.value - eof_av_delay < eof_song->beat[0]->pos)
+	if(EOF_SEEK_POS < eof_song->beat[0]->pos)
 	{
 		return D_O_K;
 	}
@@ -12371,7 +13238,7 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 	sourcetrack = entry->flags;
 
 	/* make sure we can't paste inside of the catalog entry */
-	if((sourcetrack == eof_selected_track) && (entry->difficulty == eof_note_type) && (eof_music_pos.value - eof_av_delay >= entry->start_pos) && (eof_music_pos.value - eof_av_delay <= entry->end_pos))
+	if((sourcetrack == eof_selected_track) && (entry->difficulty == eof_note_type) && (EOF_SEEK_POS >= entry->start_pos) && (EOF_SEEK_POS <= entry->end_pos))
 	{
 		return D_O_K;
 	}
@@ -12431,7 +13298,7 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 		}
 	}
 
-	newpasteoffset = eof_get_porpos(eof_music_pos.value - eof_av_delay);	//Find the seek position's percentage within the current beat
+	newpasteoffset = eof_get_porpos(EOF_SEEK_POS);	//Find the seek position's percentage within the current beat
 	eof_prepare_undo(EOF_UNDO_TYPE_NOTE_SEL);
 	if(eof_paste_erase_overlap)
 	{	//If the user decided to delete existing notes that are between the start and end of the pasted notes
@@ -12453,7 +13320,7 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 			{
 				break;
 			}
-			current_beat = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay) + (this_beat - first_beat);
+			current_beat = eof_get_beat(eof_song, EOF_SEEK_POS) + (this_beat - first_beat);
 			if(!eof_beat_num_valid(eof_song, current_beat) || (current_beat >= eof_song->beats - 1))
 			{
 				break;
@@ -12479,11 +13346,11 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 
 		//Re-initialize some variables for the regular paste from catalog logic
 		first = first_beat = this_beat = end_beat = ULONG_MAX;
-		current_beat = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);
+		current_beat = eof_get_beat(eof_song, EOF_SEEK_POS);
 		last_current_beat = current_beat;
 	}
 
-	newpasteoffset = eof_get_porpos(eof_music_pos.value - eof_av_delay);	//Find the seek position's percentage within the current beat
+	newpasteoffset = eof_get_porpos(EOF_SEEK_POS);	//Find the seek position's percentage within the current beat
 	for(i = 0; i < eof_get_track_size(eof_song, sourcetrack); i++)
 	{	//For each note in the active catalog entry's track
 		unsigned long pos = eof_get_note_pos(eof_song, sourcetrack, i);
@@ -12504,7 +13371,7 @@ int eof_paste_from_catalog_entry_number(unsigned long entrynum)
 			break;
 		}
 		last_current_beat = current_beat;
-		current_beat = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay) + (this_beat - first_beat);
+		current_beat = eof_get_beat(eof_song, EOF_SEEK_POS) + (this_beat - first_beat);
 		if(!eof_beat_num_valid(eof_song, current_beat) || (current_beat >= eof_song->beats - 1))
 		{	//If the beat is at or after the last beat or otherwise not valid
 			break;
@@ -12597,7 +13464,7 @@ void eof_song_reapply_all_dynamic_highlighting(void)
 
 	for(ctr = 1; ctr < eof_song->tracks; ctr++)
 	{	//For each track
-		eof_track_remove_highlighting(eof_song, ctr, 1);	//Remove existing temporary highlighting from the track
+		eof_track_remove_highlighting(eof_song, ctr, 6);	//Remove all existing temporary highlighting from the track
 		if(eof_song->tags->highlight_unsnapped_notes || eof_notes_panel_wants_grid_snap_data)
 			eof_song_highlight_non_grid_snapped_notes(eof_song, ctr);	//Re-create the non grid snapped highlighting as appropriate
 		if(eof_song->tags->highlight_arpeggios)
@@ -12612,8 +13479,11 @@ unsigned long eof_find_note_at_pos(EOF_SONG *sp, unsigned long track, unsigned c
 
 	for(ctr = 0; ctr < eof_get_track_size(sp, track); ctr++)
 	{	//For each note in the specified track
-		if((eof_get_note_type(sp, track, ctr) == diff) && (eof_get_note_pos(sp, track, ctr) == pos))
-			return ctr;
+		if((diff == 0xFF) || (eof_get_note_type(sp, track, ctr) == diff))
+		{	//If there is no target difficulty or the note is in the target difficulty
+			if(eof_get_note_pos(sp, track, ctr) == pos)
+				return ctr;	//If the note is at the target position, return its index
+		}
 	}
 
 	return ULONG_MAX;	//No match
@@ -12682,4 +13552,18 @@ unsigned long eof_get_pos_num_notes_after_timestamp(EOF_SONG *sp, unsigned long 
 	eof_menu_track_set_tech_view_state(sp, track, restore_tech_view);	//Re-enable tech view if applicable
 
 	return foundpos;	//Return the position that was found, if any
+}
+
+unsigned long eof_get_pro_guitar_track_arrangement_type(EOF_SONG *sp, unsigned long track)
+{
+	EOF_PRO_GUITAR_TRACK *tp;
+
+	if((sp == NULL) || !track || (track >= sp->tracks))
+		return ULONG_MAX;
+	if(!eof_track_is_pro_guitar_track(sp, track))
+		return ULONG_MAX;
+
+	tp = sp->pro_guitar_track[sp->track[track]->tracknum];	//Simplify
+
+	return tp->arrangement;
 }

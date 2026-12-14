@@ -1716,13 +1716,15 @@ void eof_guitar_pro_import_release_memory(struct eof_guitar_pro_import_vars *var
 			(void) pack_fclose(vars->inf);
 		if(vars->inf2)
 			(void) pack_fclose(vars->inf2);
+
+		memset(vars, 0, sizeof(struct eof_guitar_pro_import_vars));	//Re-initialize the variable structure to all zeroes since Guitar Pro import may depend on this
 	}
 }
 
 struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 {
 	#define EOF_GP_IMPORT_BUFFER_SIZE 256
-	char buffer[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, *buffer2, buffer3[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, buffer4[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, byte, bytemask, *ptr, patches[64] = {0};
+	char buffer[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, *buffer2, buffer3[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, buffer4[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, buffer5[EOF_GP_IMPORT_BUFFER_SIZE + 1] = {0}, byte, bytemask, *ptr, patches[64] = {0}, year[5];
 	unsigned char usedstrings, definedstrings;
 	unsigned char usedtie;	//Tracks which strings in an imported note were tie notes
 	unsigned word = 0, fileversion;
@@ -1770,12 +1772,13 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 		//During GPA import, timings can be configured so that beats start at a negative position (before the start of the audio) if the first sync point is not at measure 1
 		//This counter is an offset indicating how many beats of content are being omitted from the imported track, so source beat #N is imported to beat #(N-skipbeatsourcectr) in the project
 	char importnote = 0;	//A boolean variable tracking whether each note is at or after 0ms and will import
-	unsigned slide_in_from_warned = 0;	//Tracks whether the user has been warned that slide in from above/below notes were encountered
-	char hastitle = 0, hasartist = 0, hasalbum = 0;	//Tracks whether the Guitar Pro file has metadata that can be applied to the project
+	char hastitle = 0, hasartist = 0, hasalbum = 0, hasyear = 0;	//Tracks whether the Guitar Pro file has metadata that can be applied to the project
 	static struct eof_guitar_pro_import_vars vars;	//Store all of the memory and file pointers together to simplify freeing them.  A static struct has all members auto-initialized to 0/NULL
 	struct eof_guitar_pro_struct *retval;
+	unsigned long existing_time_signature_count;	//Used to determine whether the active project has any time signatures to potentially preserve, so as to prompt whether to overwrite them during import
 
-	eof_log("\tImporting Guitar Pro file", 1);
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tImporting Guitar Pro file \"%s\"", fn);
+	eof_log(eof_log_string, 1);
 	eof_log("eof_load_gp() entered", 1);
 
 	if(!fn ||  !eof_song)
@@ -1857,8 +1860,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 				}
 				buffer3[ctr] = '\0';	//Terminate the string
 				shrink_xml_text(buffer4, sizeof(buffer4), buffer3);	//Convert any escape sequences in the file name to regular characters
-				(void) replace_filename(eof_temp_filename, fn, "", 1024);
-				strncat(eof_temp_filename, buffer4, 1024 - strlen(eof_temp_filename) - 1);	//Build the path to the GP file
+				(void) replace_filename(eof_temp_filename, fn, "", sizeof(eof_temp_filename));
+				eof_strncat(eof_temp_filename, buffer4, sizeof(eof_temp_filename));	//Build the path to the GP file
 				vars.inf = pack_fopen(eof_temp_filename, "rb");
 				if(!vars.inf)
 				{
@@ -1867,8 +1870,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 
 					//Retry building the file path without converting escape sequences, in case Go PlayAlong did not correctly encode letters like ampersand
 					eof_log("\t\tRetrying without converting escape sequences in the GP5 file name", 1);
-					(void) replace_filename(eof_temp_filename, fn, "", 1024);
-					strncat(eof_temp_filename, buffer3, 1024 - strlen(eof_temp_filename) - 1);	//Build the path to the GP file, with the unaltered scoreUrl file name from the XML file
+					(void) replace_filename(eof_temp_filename, fn, "", sizeof(eof_temp_filename));
+					eof_strncat(eof_temp_filename, buffer3, sizeof(eof_temp_filename));	//Build the path to the GP file, with the unaltered scoreUrl file name from the XML file
 					vars.inf = pack_fopen(eof_temp_filename, "rb");
 					if(vars.inf)
 					{
@@ -1925,7 +1928,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 					vars.sync_points = malloc(sizeof(struct eof_gpa_sync_point) * raw_num_sync_points);
 					if(!vars.sync_points)
 					{
-						eof_log("\t\tError allocating memory (2).  Aborting", 1);
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tError allocating memory (2) for %lu sync points.  Aborting", raw_num_sync_points);
+						eof_log(eof_log_string, 1);
 						error = 1;
 					}
 					else
@@ -1935,8 +1939,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 				}
 
 				//Store sync points into array
-				for(ctr = 0; ctr < raw_num_sync_points; ctr++)
-				{	//For each expected sync point
+				for(ctr = 0; (ctr < raw_num_sync_points) && !error; ctr++)
+				{	//For each expected sync point, unless an error has been encountered
 					if(!eof_get_next_gpa_sync_point(&ptr, &temp_sync_point))
 					{	//If the sync point was not read
 						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tError parsing sync point #%lu.  Aborting", ctr);
@@ -1997,6 +2001,7 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 			free(buffer2);
 			return NULL;
 		}
+		eof_log("\t\tGo PlayAlong parse complete", 1);
 	}//If the input file was determined to be an XML file
 	free(buffer2);
 
@@ -2112,7 +2117,7 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 #endif
 
 
-//Read past various ignored information
+//Read various information
 	(void) eof_read_gp_string(vars.inf, NULL, buffer3, 1);	//Read title string
 	if(eof_check_string(buffer3) && !eof_check_string(eof_song->tags->title))
 		hastitle = 1;	//Track if the GP file defines the song title and the active project does not
@@ -2120,12 +2125,23 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 	(void) eof_read_gp_string(vars.inf, NULL, buffer4, 1);	//Read artist string
 	if(eof_check_string(buffer4) && !eof_check_string(eof_song->tags->artist))
 		hasartist = 1;	//Track if the GP file defines the artist name and the active project does not
-	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read album string
-	if(eof_check_string(buffer) && !eof_check_string(eof_song->tags->album))
+	(void) eof_read_gp_string(vars.inf, NULL, buffer5, 1);	//Read album string
+	if(eof_check_string(buffer5) && !eof_check_string(eof_song->tags->album))
 		hasalbum = 1;	//Track if the GP file defines the album name and the active project does not
-	if(hastitle || hasartist || hasalbum)
+	if(fileversion >= 500)
+	{	//The words field only exists in version 5.x or higher versions of the format
+		(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read words string
+	}
+	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read music string
+	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read copyright string
+	if(eof_parse_four_digit_year(buffer, year) && !eof_check_string(eof_song->tags->year))
+	{	//If a four digit number was found in the copyright string and the active project does not define the year
+		hasyear = 1;
+	}
+
+	if(hastitle || hasartist || hasalbum || hasyear)
 	{	//If the Guitar Pro file has metadata that isn't defined in the project, offer to use it
-		if(alert(NULL, "Load missing artist/title/album metadata from the Guitar Pro file?", NULL, "&Yes", "&No", 'y', 'n') == 1)
+		if(alert(NULL, "Load missing artist/title/album/year metadata from the Guitar Pro file?", NULL, "&Yes", "&No", 'y', 'n') == 1)
 		{	//If the user opts to import the metadata
 			if(hastitle)
 			{
@@ -2140,16 +2156,16 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 			if(hasalbum)
 			{
 				eof_log("\tImporting album title metadata", 2);
-				ustrncpy(eof_song->tags->album, buffer, sizeof(eof_song->tags->album) - 1);
+				ustrncpy(eof_song->tags->album, buffer5, sizeof(eof_song->tags->album) - 1);
+			}
+			if(hasyear)
+			{
+				eof_log("\tImporting year metadata", 2);
+				ustrncpy(eof_song->tags->year, year, sizeof(eof_song->tags->year) - 1);
 			}
 		}
 	}
-	if(fileversion >= 500)
-	{	//The words field only exists in version 5.x or higher versions of the format
-		(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read words string
-	}
-	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read music string
-	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read copyright string
+
 	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read tab string
 	(void) eof_read_gp_string(vars.inf, NULL, buffer, 1);	//Read instructions string
 	pack_ReadDWORDLE(vars.inf, &dword);			//Read the number of notice entries
@@ -2470,12 +2486,12 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 							rssectionname = eof_rs_section_text_valid(buffer);	//Determine whether this is a valid Rocksmith section name
 							if(eof_gp_import_preference_1 || !rssectionname)
 							{	//If the user preference is to import all section markers as RS phrases, or this section marker isn't validly named for a RS section anyway
-								(void) ustrcpy(vars.gp->text_event[vars.gp->text_events]->text, buffer);
+								(void) ustrzcpy(vars.gp->text_event[vars.gp->text_events]->text, sizeof(vars.gp->text_event[0]->text), buffer);
 								vars.gp->text_event[vars.gp->text_events]->flags = EOF_EVENT_FLAG_RS_PHRASE;	//Ensure this will be detected as a RS phrase
 							}
 							else
 							{	//Otherwise this section marker is valid as a RS section, then import it with the section's native name
-								(void) ustrcpy(vars.gp->text_event[vars.gp->text_events]->text, rssectionname);
+								(void) ustrzcpy(vars.gp->text_event[vars.gp->text_events]->text, sizeof(vars.gp->text_event[0]->text), rssectionname);
 								vars.gp->text_event[vars.gp->text_events]->flags = EOF_EVENT_FLAG_RS_SECTION;	//Ensure this will be detected as a RS section
 								vars.gp->text_event[vars.gp->text_events]->flags |= EOF_EVENT_FLAG_RS_PHRASE;		//As well as a RS phrase
 							}
@@ -2520,12 +2536,12 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 							rssectionname = eof_rs_section_text_valid(buffer);	//Determine whether this is a valid Rocksmith section name
 							if(eof_gp_import_preference_1 || !rssectionname)
 							{	//If the user preference is to import all section markers as RS phrases, or this section marker isn't validly named for a RS section anyway
-								(void) ustrcpy(vars.gp->text_event[vars.gp->text_events]->text, buffer);
+								(void) ustrzcpy(vars.gp->text_event[vars.gp->text_events]->text, sizeof(vars.gp->text_event[0]->text), buffer);
 								vars.gp->text_event[vars.gp->text_events]->flags = EOF_EVENT_FLAG_RS_PHRASE;	//Ensure this will be detected as a RS phrase
 							}
 							else
 							{	//Otherwise this section marker is valid as a RS section, then import it with the section's native name
-								(void) ustrcpy(vars.gp->text_event[vars.gp->text_events]->text, rssectionname);
+								(void) ustrzcpy(vars.gp->text_event[vars.gp->text_events]->text, sizeof(vars.gp->text_event[0]->text), rssectionname);
 								vars.gp->text_event[vars.gp->text_events]->flags = EOF_EVENT_FLAG_RS_SECTION;	//Ensure this will be detected as a RS section
 								vars.gp->text_event[vars.gp->text_events]->flags |= EOF_EVENT_FLAG_RS_PHRASE;		//As well as a RS phrase
 							}
@@ -2595,29 +2611,32 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 		}
 		eof_chart_length = eof_song->beat[eof_song->beats - 1]->pos;	//Alter the chart length so that the full transcription will display
 	}
-	eof_clear_input();
 	if(!vars.sync_points)
-	{	//Skip prompting to import time signatures if importing a Go PlayAlong file
+	{	//Importing just a Guitar Pro file, dtermine whether any time signatures may need to be preserved
 		if(eof_use_ts && !eof_song->tags->tempo_map_locked)
 		{	//If user has enabled the preference to import time signatures, and the project's tempo map isn't locked (skip the prompt if importing a Go PlayAlong file)
-			eof_clear_input();
-			if(alert(NULL, "Import Guitar Pro file's time signatures?", NULL, "&Yes", "&No", 'y', 'n') == 1)
-			{	//If the user opts to import those from this Guitar Pro file into the active project
-				import_ts = 1;
-				if(undo_made && (*undo_made == 0))
-				{	//If calling function wants to track an undo state being made if time signatures are imported into the project
-					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-					*undo_made = 1;
+			import_ts = 1;	//Tentatively plan to import time signature changes unless the user declines to overwrite time signatures that differ with existing ones in the project
+			for(ctr = 0, existing_time_signature_count = 0; ctr < eof_song->beats; ctr++)
+			{	//For each beat in the project
+				if(eof_get_ts(eof_song, NULL, NULL, ctr) == 1)
+				{	//If this beat has a defined time signature
+					existing_time_signature_count++;	//Count the time signature definitions
 				}
 			}
+			if(!existing_time_signature_count)
+				eof_log("\t\tImporting time signatures due to there being none defined yet in the project", 1);
 		}
 		else
 		{	//TS change importing is being skipped
+			eof_log("\t\tSkipping import of time signatures due to preference or tempo map being locked", 1);
+			eof_clear_input();
 			allegro_message("To allow time signatures to be imported, ensure the \"Import/Export TS\" preference is enabled and the tempo map isn't locked");
 		}
 	}
 	else
-	{	//Make an undo state before processing Go PlayAlong file, which will overwrite the tempo map
+	{	//Importing a Go PlayAlong file, which will overwrite the tempo map
+		existing_time_signature_count = 0;	//If a Go PlayAlong file is being imported, automatically overwrite any existing time signatures in the project
+		eof_log("\t\tForcibly importing time signatures and tempo changes as required for GPA import", 1);
 		if(undo_made && (*undo_made == 0))
 		{	//If calling function wants to track an undo state being made if time signatures are imported into the project
 			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
@@ -2638,7 +2657,35 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 		for(ctr2 = 0; ctr2 < vars.tsarray[ctr].num; ctr2++, beatctr++)
 		{	//For each beat in this measure, count the beats
 			if(import_ts || vars.sync_points)
-			{	//If the user opted to replace the active project's TS changes, or if a Go PlayAlong file is being imported
+			{	//If the user preference is to import TS changes, or if a Go PlayAlong file is being imported
+				if(existing_time_signature_count)
+				{	//If the project had time signatures defined before this import started to potentially preserve, and a Go PlayAlong file is not being imported
+					unsigned num = 0, den = 0;
+
+					eof_get_effective_ts(eof_song, &num, &den, beatctr, 1);	//Populate num and den with the time signature in effect at this beat in the project, or leave them at 0 if there is no signature defined
+					if((num != vars.tsarray[ctr].num) || (den != vars.tsarray[ctr].den))
+					{	//If this beat in the GP track would reflect a change in time signature
+						eof_clear_input();
+						if(alert(NULL, "Import Guitar Pro file's differing time signatures?", NULL, "&Yes", "&No", 'y', 'n') == 1)
+						{	//If the user opts to import time signatures from this Guitar Pro file into the active project
+							eof_log("\t\tOpted to import time signatures that differ with existing ones in the project", 1);
+							existing_time_signature_count = 0;		//Track that there are no pre-existing time signatures to preserve, import them from the GP file
+							if(undo_made && (*undo_made == 0))
+							{	//If calling function wants to track an undo state being made if time signatures are imported into the project
+								eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+								*undo_made = 1;
+							}
+						}
+						else
+						{
+							eof_log("\t\tDeclined to import time signatures that differ with existing ones in the project", 1);
+							import_ts = 0;	//Track that the user declined to import time signatures
+							break;	//Exit for loop
+						}
+					}
+				}
+
+				//If the import of time signatures wasn't declined
 				if(!ctr2 && ((vars.tsarray[ctr].num != curnum) || (vars.tsarray[ctr].den != curden)))
 				{	//If this is a time signature change on the first beat of the measure
 					(void) eof_apply_ts(vars.tsarray[ctr].num, vars.tsarray[ctr].den, beatctr, eof_song, 0);	//Apply the change to the active project
@@ -2897,11 +2944,12 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 					unsigned char gracefrets[7] = {0};	//Store fret values for each string (for tracking grace notes)
 					unsigned long beat_position;
 					double partial_beat_position, beat_length_ms;
-					char notebends = 0;	//Tracks whether any bend points were parsed for the note, since they may be applied as tech notes instead of toward the regular note
+					char notebends = 0;	//Tracks whether any bend points (with a height larger than 0) were parsed for the note, since they may be applied as tech notes instead of toward the regular note
 					char isquarterorlonger = 0, isaltered = 0;	//Boolean statuses used to more accurately track whether the "GP import truncates short notes" should take effect
 					char istuplet = 0;		//Set to nonzero if the note is explicitly in a tuplet (ie. triplet), which will cause any "triplet feel" notation to be ignored
 
 					char isupbeat = 0, isdownbeat = 0;	//Used to determine whether a note falls on an up beat or down beat, for triplet feel handling
+					char isrest = 0;
 					double beat_length;
 
 					unpitchend = 0;	//Assume no unpitched slide unless one is defined
@@ -2917,7 +2965,7 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 					if(bytemask & 64)
 					{	//Beat is a rest
 						(void) pack_getc(vars.inf);	//Rest beat type (empty/rest)
-						new_note = 0;
+						isrest = 1;
 					}
 					byte = pack_getc(vars.inf);		//Read beat duration
 					if((byte < -2) || (byte > 4))
@@ -2985,11 +3033,17 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 					//Determine whether triplet feel will influence this note's length
 					if(tripletfeel && (byte == tripletfeel) && !istuplet)
 					{	//If triplet feel is in effect, this note is the length that is altered by triplet feel and this note isn't in a tuplet, check if this note occurs on a down beat or up beat position
+						unsigned this_down_beat_percent, this_up_beat_percent, this_measure_pos_percent;
+
 						beat_length = 1.0 / (double)curnum;	//The amount of a measure (from 0 to 1) that represents one beat (the distance between each up beat)
-						for(ctr4 = 0; ctr4 < curnum; ctr4++)
-						{	//For each beat in this measure
+						if(tripletfeel == 2)
+						{	//If 1/16 note triplet feel is in effect
+							beat_length /= 2.0;		//The distance between each up beat is half as long
+						}
+						this_down_beat_percent = 0;
+						for(ctr4 = 0; this_down_beat_percent < 100; ctr4++)
+						{	//For each triplet feel down beat position in this measure
 							double this_down_beat, this_up_beat;
-							unsigned this_down_beat_percent, this_up_beat_percent, this_measure_pos_percent;
 
 							this_down_beat = (double)ctr4 * beat_length;			//How far into the measure this down beat is
 							this_up_beat = this_down_beat + (beat_length * (4.0 / 6.0));	//When triplet feel has influenced the up beat note, the down beat note would have to be one half beat plus one triplet of a beat further ahead
@@ -3169,14 +3223,14 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 									vars.gp->text_event[vars.gp->text_events]->is_temporary = 1;	//Track that the event's beat number has already been determined
 									if(rssectionname)
 									{	//If this beat text matches a valid Rocksmith section name, import it with the section's native name
-										(void) ustrcpy(vars.gp->text_event[vars.gp->text_events]->text, rssectionname);
+										(void) ustrzcpy(vars.gp->text_event[vars.gp->text_events]->text, sizeof(vars.gp->text_event[0]->text), rssectionname);
 										vars.gp->text_event[vars.gp->text_events]->flags = EOF_EVENT_FLAG_RS_SECTION;	//Ensure this will be detected as a RS section
 										vars.gp->text_event[vars.gp->text_events]->flags |= EOF_EVENT_FLAG_RS_PHRASE;		//As well as a RS phrase
 										vars.gp->text_events++;
 									}
 									else if(!eof_gp_import_preference_1)
 									{	//If the user preference to discard beat text that doesn't match a RS section isn't enabled, import it as a RS phrase
-										(void) ustrcpy(vars.gp->text_event[vars.gp->text_events]->text, buffer);	//Copy the beat text as-is
+										(void) ustrzcpy(vars.gp->text_event[vars.gp->text_events]->text, sizeof(vars.gp->text_event[0]->text), buffer);	//Copy the beat text as-is
 										vars.gp->text_event[vars.gp->text_events]->flags = EOF_EVENT_FLAG_RS_PHRASE;	//Ensure this will be detected as a RS phrase
 										vars.gp->text_events++;
 									}
@@ -3606,14 +3660,14 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 									eof_guitar_pro_import_release_memory(&vars);
 									return NULL;
 								}
-								//Don't mark entire chords with bend status, Guitar Pro defines which strings are to be bent
-								if(eof_note_count_colors_bitmask(usedstrings) == 1)
-								{	//If the note being parsed is not a chord
-									flags |= EOF_PRO_GUITAR_NOTE_FLAG_BEND;
-									notebends = 1;
-								}
 								if(bendstruct.summaryheight > 0)
 								{	//If the GP file defines the bend of being at least one quarter step
+									//Don't mark entire chords with bend status, Guitar Pro defines which strings are to be bent
+									if(eof_note_count_colors_bitmask(usedstrings) == 1)
+									{	//If the note being parsed is not a chord
+										flags |= EOF_PRO_GUITAR_NOTE_FLAG_BEND;
+										notebends = 1;
+									}
 									bendstrength = bendstruct.summaryheight;
 									bendstrength |= 0x80;	//Mark the MSB to indicate this value is measured in quarter steps
 									flags |= EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION;	//Indicate that the note has the bend height defined
@@ -3706,6 +3760,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 								if(fileversion >= 500)
 								{	//If the file version is 5.x or higher (this byte verified not to be in 3.0 and 4.06 files)
 									gracetrans = pack_getc(vars.inf);	//Grace note transition type
+									if(gracetrans == 1)
+										note_is_short = 0;	//If this grace note has a slide transition, force the note being slid into to keep its sustain even if it would otherwise have been trucated due to the import preference to truncate short notes
 								}
 								else
 								{	//The purpose of this field in 4.x or older files is unknown
@@ -3990,19 +4046,11 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 						}//Note effects
 						if(bytemask & 64)
 						{	//Heavy accented or accented note
-							if(!eof_gp_import_remove_accent_from_staccato || !note_is_staccato)
-							{	//As long as the import preference to remove accent from staccato notes isn't applicable
-								flags |= EOF_PRO_GUITAR_NOTE_FLAG_ACCENT;	//Apply accent status as defined
-								eof_log("\t\t\tAccent suppressed on staccato note", 2);
-							}
+							flags |= EOF_PRO_GUITAR_NOTE_FLAG_ACCENT;	//Apply accent status as defined
 						}
 						if((fileversion >= 500) && (bytemask & 2))
 						{	//Heavy accented note (GP5 or higher only)
-							if(!eof_gp_import_remove_accent_from_staccato || !note_is_staccato)
-							{	//As long as the import preference to remove accent from staccato notes isn't applicable
-								flags |= EOF_PRO_GUITAR_NOTE_FLAG_ACCENT;
-								eof_log("\t\t\tAccent suppressed on staccato note", 2);
-							}
+							flags |= EOF_PRO_GUITAR_NOTE_FLAG_ACCENT;	//Apply accent status as defined
 						}
 						if((thisgemtype == 2) || tie_note)
 						{	//If the note on this string was a tie note or the entire note itself was a tie
@@ -4021,6 +4069,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 					}
 					if(importnote)
 					{	//If this note is being imported
+						unsigned char remappednote = 0, remappedghost = 0;
+
 						if(tie_note)
 						{	//If this note had one or more tie gems
 							char newtech = 0;	//Is set to nonzero if the tie note is determined to add techniques to the note it is extending
@@ -4038,7 +4088,7 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 								}
 							}
 							if(!newtech)
-							{	//If the tie note doesn't enable a technique not in use by the previous note, alter the previous note's length to include the tie note
+							{	//If the tie note doesn't enable a technique not in use by the previous note, alter the previous note's length to include the tie note, and it isn't a tie note with dislike strings from the previous note
 								long oldlength;
 								unsigned int convertedtie = usedtie >> (7 - vars.strings[ctr2]);	//Re-map from GP's string numbering to EOF's
 
@@ -4071,13 +4121,15 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 										(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\t\tTie note:  Note starting at %lums lengthened from %ldms to %ldms", tp->note[ctr4 - 1]->pos, oldlength, tp->note[ctr4 - 1]->length);
 										eof_log(eof_log_string, 1);
 #endif
-										break;
+										convertedtie &= ~tp->note[ctr4 - 1]->note;	//Clear these strings from the tie note since they've been applied
+										if(!convertedtie)
+											break;		//If there are no more strings in the tie note to attach to previous notes, stop processing this tie note
 									}
 								}
 
 								definedstrings &= ~usedtie;
 								usedstrings &= ~usedtie;	//Clear the bits used to indicate the tie notes' strings as being played, since overlapping guitar notes isn't supported in Rock Band or Rocksmith
-															//This line had to be changed to not run when a tie note creates a new note, because the note bitmask needs to be intact in that condition
+														//This line had to be changed to not run when a tie note creates a new note, because the note bitmask needs to be intact in that condition
 							}
 							else
 							{	//Otherwise create a new note, since the tie note changes the techniques in use
@@ -4090,6 +4142,26 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 						if(new_note)
 						{	//If a new note is to be created
 							char truncate = 0;	//Is set to nonzero if any conditions are met that should cause the note's sustain to be removed
+
+							//Determine the bitmasks for the note and ghost gems first so it can be determined whether a tie note used different strings than the previous note
+							if(vars.strings[ctr2] > 6)
+							{	//If this is a 7 string track
+								if(effective_drop_7)
+								{	//The user opted to drop string 7 instead of string 1
+									remappednote = definedstrings >> 1;	//Shift out string 7 to leave the first 6 strings
+									remappedghost = ghost >> 1;		//Likewise translate the ghost bit mask
+								}
+								else
+								{	//The user opted to drop string 1
+									remappednote = definedstrings & 63;	//Mask out string 1
+									remappedghost = ghost & 63;		//Likewise mask out string 1 of the ghost bit mask
+								}
+							}
+							else
+							{	//This track has less than 7 strings
+								remappednote = definedstrings >> (7 - vars.strings[ctr2]);	//Guitar pro's note bitmask reflects string 7 being the LSB
+								remappedghost = ghost >> (7 - vars.strings[ctr2]);			//Likewise translate the ghost bit mask
+							}
 
 							vars.np[ctr2] = eof_pro_guitar_track_add_note(tp);	//Add a new note to the current track
 							if(!vars.np[ctr2])
@@ -4126,24 +4198,8 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 							vars.np[ctr2]->midi_length = 0;
 							vars.np[ctr2]->midi_pos = 0;
 							vars.np[ctr2]->name[0] = '\0';
-							if(vars.strings[ctr2] > 6)
-							{	//If this is a 7 string track
-								if(effective_drop_7)
-								{	//The user opted to drop string 7 instead of string 1
-									vars.np[ctr2]->note = definedstrings >> 1;	//Shift out string 7 to leave the first 6 strings
-									vars.np[ctr2]->ghost = ghost >> 1;		//Likewise translate the ghost bit mask
-								}
-								else
-								{	//The user opted to drop string 1
-									vars.np[ctr2]->note = definedstrings & 63;	//Mask out string 1
-									vars.np[ctr2]->ghost = ghost & 63;		//Likewise mask out string 1 of the ghost bit mask
-								}
-							}
-							else
-							{	//This track has less than 7 strings
-								vars.np[ctr2]->note = definedstrings >> (7 - vars.strings[ctr2]);	//Guitar pro's note bitmask reflects string 7 being the LSB
-								vars.np[ctr2]->ghost = ghost >> (7 - vars.strings[ctr2]);			//Likewise translate the ghost bit mask
-							}
+							vars.np[ctr2]->note = remappednote;
+							vars.np[ctr2]->ghost = remappedghost;
 							vars.np[ctr2]->type = voice;					//Store lead voice notes in difficulty 0, bass voice notes in difficulty 1
 							vars.np[ctr2]->bendstrength = bendstrength;	//Apply the note's bend strength if applicable
 
@@ -4172,11 +4228,15 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 									truncate = 1;
 								}
 							}
-							if(truncate)
-							{	//If the above conditions were triggered
-								if(!(notebends) && !(vars.np[ctr2]->flags & (EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP | EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN | EOF_PRO_GUITAR_NOTE_FLAG_VIBRATO | EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE)) && !(vars.np[ctr2]->tflags & EOF_NOTE_TFLAG_SLIDE_IN))
-								{	//If this note doesn't have bend, slide, vibrato or unpitched slide (in or out) status
-									vars.np[ctr2]->length = 1;	//Remove the note's sustain
+							if(eof_gp_import_truncate_short_notes || eof_gp_import_truncate_short_chords)
+							{	//If either of the GP import preferences for truncating short notes are enabled
+								if(!truncate)
+								{	//If the normal conditions to truncate the note due to the import preferences were not triggered
+									vars.np[ctr2]->tflags |= EOF_NOTE_TFLAG_DONT_TRUNCATE;	//Note this for the truncation logic at the end of import
+								}
+								if((notebends) || (vars.np[ctr2]->flags & (EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP | EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN | EOF_PRO_GUITAR_NOTE_FLAG_VIBRATO | EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE)) || (vars.np[ctr2]->tflags & EOF_NOTE_TFLAG_SLIDE_IN))
+								{	//If this note has bend, slide, vibrato or unpitched slide (in or out) status, it is exempted from being truncated by the import preferences
+									vars.np[ctr2]->tflags |= EOF_NOTE_TFLAG_DONT_TRUNCATE;
 								}
 							}
 
@@ -4214,6 +4274,19 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 								(void) strncat(eof_log_string, temp, sizeof(eof_log_string) - strlen(eof_log_string) - 1);
 							}
 							eof_log(eof_log_string, 1);
+							if(note_is_staccato)
+							{	//If the note is staccato, apply some additional rules
+								if((vars.np[ctr2]->flags & EOF_PRO_GUITAR_NOTE_FLAG_ACCENT) && eof_gp_import_remove_accent_from_staccato)
+								{	//If this staccato note had accent status, and the user preference is to remove accent status in this scenario
+									eof_log("\t\t\t\tAccent suppressed on staccato note", 2);
+									vars.np[ctr2]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_ACCENT;	//Remove this flag
+								}
+								if(truncate)
+								{	//If the staccato note would be truncated due to user preference for short notes
+									eof_log("\t\t\t\tSustain suppressed on staccato note", 2);
+									vars.np[ctr2]->length = 1;	//Truncate now instead of at the end of the import because there is no tracking to remember this was a staccato note
+								}
+							}
 							if(isdownbeat)
 								eof_log("\t\t\t\tLengthened as a triplet feel down beat", 1);
 							else if(isupbeat)
@@ -4227,6 +4300,15 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 							{	//If this tie note defined a stronger bend than the original note
 								vars.np[ctr2]->bendstrength = bendstrength;	//Apply this tie note's bend strength
 							}
+						}
+						else if(isrest)
+						{
+#ifdef GP_IMPORT_DEBUG
+							if(isdownbeat)
+								eof_log("\t\t\t(Rest lengthened as a triplet feel down beat)", 1);
+							else if(isupbeat)
+								eof_log("\t\t\t(Rest shortened as a triplet feel up beat)", 1);
+#endif
 						}
 
 						if(grace)
@@ -4394,6 +4476,53 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 		curbeat += curnum;	//Add this measure's number of beats to the beat counter
 	}//For each measure
 
+//Truncate notes if applicable to the GP import truncates short notes/chords preferences
+	if(eof_gp_import_truncate_short_notes || eof_gp_import_truncate_short_chords)
+	{	//If either of those preferences are enabled
+		eof_log("\tPerforming note truncation logic as enabled by GP import preferences", 1);
+		for(ctr = 0; ctr < vars.gp->numtracks; ctr++)
+		{	//For each imported track
+			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tProcessing track %lu", ctr);
+			eof_log(eof_log_string, 2);
+			for(ctr2 = 0; ctr2 < vars.gp->track[ctr]->notes; ctr2++)
+			{	//For each note in the track
+				double start, end, beatlength, measurelength;
+				unsigned num, den;
+
+				if(vars.gp->track[ctr]->note[ctr2]->tflags & EOF_NOTE_TFLAG_DONT_TRUNCATE)
+				{	//If the note was exempted from truncation during import (too long or has a technique requiring the length to be kept)
+					vars.gp->track[ctr]->note[ctr2]->tflags &= ~ EOF_NOTE_TFLAG_DONT_TRUNCATE;	//Clear that flag
+					continue;	//Skip processing the note any further
+				}
+
+				if(eof_note_count_colors_bitmask(vars.gp->track[ctr]->note[ctr2]->note) == 1)
+				{	//If the note is a single note
+					if(!eof_gp_import_truncate_short_notes)
+						continue;	//If the preference to truncate short notes is not enabled, skip it
+				}
+				else
+				{	//If the note is a chord
+					if(!eof_gp_import_truncate_short_chords)
+						continue;	//If the preference to truncate short chords is not enabled, skip it
+				}
+
+				start = eof_get_beatpos_abs(eof_song, vars.gp->track[ctr]->note[ctr2]->pos);	//Get the beat position of the note's start
+				if(eof_get_effective_ts(eof_song, &num, &den, eof_get_beat(eof_song, vars.gp->track[ctr]->note[ctr2]->pos), 0))
+				{	//If the time signature in effect at the start of the note was determined
+					end = eof_get_beatpos_abs(eof_song, vars.gp->track[ctr]->note[ctr2]->pos + vars.gp->track[ctr]->note[ctr2]->length);	//Get the beat position of the note's length
+					beatlength = eof_fpos_distance(start, end);	//Get the length of the note in beats
+					measurelength = beatlength / (double)den;	//Calculate this length in terms of measures (beat length divided by beat unit)
+					if((unsigned long)(measurelength * 100.0 + 0.5) < 25)
+					{	//If the note (rounded up to allow for floating point math error) is shorter than a quarter note
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tNote #%lu pos = %lums, len = %ldms, measure length = %f -> 1ms long", ctr2, vars.gp->track[ctr]->note[ctr2]->pos, vars.gp->track[ctr]->note[ctr2]->length, measurelength);
+						eof_log(eof_log_string, 2);
+						vars.gp->track[ctr]->note[ctr2]->length = 1;
+					}
+				}
+			}
+		}
+	}
+
 //Correct slide directions
 	for(ctr = 0; ctr < vars.gp->numtracks; ctr++)
 	{	//For each imported track
@@ -4451,7 +4580,18 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 				}
 				else
 				{	//Notate this as a normal pitched slide
-					vars.gp->track[ctr]->note[ctr2]->slideend = endfret;
+					if(!(vars.gp->track[ctr]->note[ctr2]->flags & EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT))
+					{	//If this note was not applied linknext (not notated as a legato slide)
+						vars.gp->track[ctr]->note[ctr2]->unpitchend = endfret;	//Convert it to an unpitched slide (the preferred way to denote shift slides in Rocksmith authoring)
+						vars.gp->track[ctr]->note[ctr2]->slideend = 0;
+						vars.gp->track[ctr]->note[ctr2]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP;
+						vars.gp->track[ctr]->note[ctr2]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN;
+						vars.gp->track[ctr]->note[ctr2]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE;
+					}
+					else
+					{
+						vars.gp->track[ctr]->note[ctr2]->slideend = endfret;
+					}
 				}
 				vars.gp->track[ctr]->note[ctr2]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION;	//Indicate that the note has the slide ending defined
 			}
@@ -4489,8 +4629,9 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 
 			if(!(vars.gp->track[ctr]->note[ctr2]->tflags & EOF_NOTE_TFLAG_SLIDE_IN))		//If this note wasn't marked as an unpitched slide in during import
 				continue;	//Skip the note
-			if(vars.gp->track[ctr]->note[ctr2]->flags & EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT)	//If this note was already linked to a tie note that follows it
-				continue;	//Skip the note
+///This condition would be met if it was a slide in from above/below note that is followed by a tied note
+///			if(vars.gp->track[ctr]->note[ctr2]->flags & EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT)	//If this note was already linked to a tie note that follows it
+///				continue;	//Skip the note
 
 			nnp = eof_pro_guitar_track_add_note(vars.gp->track[ctr]);		//Add a new note to the current track
 			if(nnp)
@@ -4498,12 +4639,27 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 				int dir = 0;	//Tracks whether the slide in is to convert into an upward (>0) or downward (<0) slide
 				unsigned long beatnum = eof_get_beat(eof_song, vars.gp->track[ctr]->note[ctr2]->pos);
 				unsigned long beatlength = eof_get_beat_length(eof_song, beatnum);
+				unsigned char lowest_fret = 0;
 
 				nnp->flags = vars.gp->track[ctr]->note[ctr2]->flags;		//The new note will inherit all of the statuses/techniques that were defined for the original note
 				nnp->flags &= ~EOF_NOTE_FLAG_HIGHLIGHT;		//Except for the highlight status
 				vars.gp->track[ctr]->note[ctr2]->flags = EOF_NOTE_FLAG_HIGHLIGHT;	//And the original note will just become a slide note (with highlighting)
 				nnp->length = vars.gp->track[ctr]->note[ctr2]->length;	//The new note will inherit the length of the orginal note
 
+				//Find the lowest fret number used in the note, to correctly parse the end of the slide
+				for(ctr3 = 0, bitmask = 1; ctr3 < 6; ctr3++, bitmask <<= 1)
+				{	//For each of the 6 supported strings
+					if(ctr3 < vars.gp->track[ctr]->numstrings)
+					{	//If this is a string used in the track
+						if(vars.gp->track[ctr]->note[ctr2]->note & bitmask)
+						{	//If this is a string used in the note
+							if(!lowest_fret || (vars.gp->track[ctr]->note[ctr2]->frets[ctr3] < lowest_fret))
+							{	//If the lowest fret number of this note wasn't found yet
+								lowest_fret = vars.gp->track[ctr]->note[ctr2]->frets[ctr3];	//Track it
+							}
+						}
+					}
+				}
 				//Find the direction of the slide and apply it to the note, place the newly added note 1/# beat after the slide beginning and link it
 				for(ctr3 = 0, bitmask = 1; ctr3 < 6; ctr3++, bitmask <<= 1)
 				{	//For each of the 6 supported strings
@@ -4519,7 +4675,7 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 								vars.gp->track[ctr]->note[ctr2]->tflags &= ~EOF_NOTE_TFLAG_SLIDE_IN;					//Clear the slide in temporary flag
 								vars.gp->track[ctr]->note[ctr2]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION;		//Denote that the slide end will be defined
 								vars.gp->track[ctr]->note[ctr2]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT;			//Link it to the newly added note
-								if(vars.gp->track[ctr]->note[ctr2]->frets[ctr3] > vars.gp->track[ctr]->note[ctr2]->unpitchend)
+								if(lowest_fret > vars.gp->track[ctr]->note[ctr2]->unpitchend)
 								{	//Downward slide
 									vars.gp->track[ctr]->note[ctr2]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN;
 								}
@@ -4527,7 +4683,7 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 								{	//Upward slide
 									vars.gp->track[ctr]->note[ctr2]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP;
 								}
-								dir = vars.gp->track[ctr]->note[ctr2]->unpitchend - vars.gp->track[ctr]->note[ctr2]->frets[ctr3];
+								dir = vars.gp->track[ctr]->note[ctr2]->unpitchend - lowest_fret;
 							}
 							gap = ((double)beatlength / (double)eof_gp_import_slide_in_beat_interval) + 0.5;
 							nnp->pos = vars.gp->track[ctr]->note[ctr2]->pos + gap;	//Place the newly added note 1/# beat forward, based on the eof_gp_import_slide_in_beat_interval eof.cfg setting
@@ -4636,6 +4792,49 @@ struct eof_guitar_pro_struct *eof_load_gp(const char * fn, char *undo_made)
 		for(ctr2 = 0; ctr2 < vars.gp->track[ctr]->notes; ctr2++)
 		{	//For each note in the track
 			eof_sanitize_note_flags(&vars.gp->track[ctr]->note[ctr2]->flags, EOF_TRACK_PRO_GUITAR, EOF_TRACK_PRO_GUITAR);	//Clean up status flags to suit a pro guitar track
+		}
+	}
+
+//Resnap the end positions of notes that end 1ms after a grid snap position due to floating point math rounding error
+	for(ctr = 0; ctr < vars.gp->numtracks; ctr++)
+	{	//For each imported track
+		unsigned long snappos = 0;
+		char firstlogged = 0;
+
+		for(ctr2 = 0; ctr2 < vars.gp->track[ctr]->notes; ctr2++)
+		{	//For each note in the track
+			EOF_PRO_GUITAR_NOTE *np = vars.gp->track[ctr]->note[ctr2];	//Simplify
+			if(!eof_is_any_beat_interval_position(np->pos + np->length, NULL, NULL, NULL, &snappos, eof_prefer_midi_friendly_grid_snapping))
+			{	//If this tech note is not beat interval snapped
+				if((snappos != ULONG_MAX) && (snappos > np->pos))
+				{	//If the nearest snap position was determined and it is at least 1ms after the note's start position
+#ifdef GP_IMPORT_DEBUG
+					if(!firstlogged)
+					{
+						eof_log("\tResnapping note tails", 1);
+						firstlogged = 1;
+					}
+					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tTrack #%lu, note #%lu (length %ld -> %lu)", ctr, ctr2, np->length, snappos - np->pos);
+					eof_log(eof_log_string, 2);
+#endif
+					if((snappos + 1 == np->pos + np->length) || (np->pos + np->length + 1 == snappos))
+					{	//If the nearest grid snap position for this note's end position is within 1ms
+						for(ctr3 = 0; ctr3 < vars.gp->track[ctr]->technotes; ctr3++)
+						{	//For each tech note in the track
+							EOF_PRO_GUITAR_NOTE *tnp = vars.gp->track[ctr]->technote[ctr3];	//Simplify
+							if(tnp->pos == np->pos + np->length)
+							{	//If the tech note is at the note's end position
+#ifdef GP_IMPORT_DEBUG
+								(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tResnapping tech note at note's end position to match");
+								eof_log(eof_log_string, 2);
+								tnp->pos = snappos;
+#endif
+							}
+						}
+						np->length = snappos - np->pos;	//Snap the note's end position to that grid snap
+					}
+				}
+			}
 		}
 	}
 
@@ -5608,7 +5807,6 @@ void eof_apply_gpa_sync_points(struct eof_guitar_pro_struct *gp, struct eof_gpa_
 	eof_song->tags->ogg[0].midi_offset = eof_song->beat[0]->pos;
 	eof_song->tags->accurate_ts = 1;	//Enable the accurate TS option, since comparable logic was used to calculate sync point positions
 	eof_calculate_tempo_map(eof_song);	//Update the tempo changes of the beats to reflect the millisecond just applied, update anchor status of all beats
-	free(sync_points);
 	free(num);
 	free(den);
 	eof_log("Sync points applied", 1);

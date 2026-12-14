@@ -3,6 +3,7 @@
 #include <float.h>
 #include "modules/ocd3d.h"
 #include "main.h"
+#include "midi.h"
 #include "beatable.h"
 #include "bf.h"	//For eof_pro_guitar_note_lookup_string_fingering() to display finger-specific gem colors in the Bandfuse color set
 #include "dr.h"
@@ -262,7 +263,7 @@ int eof_adjust_notes(unsigned long track, int offset)
 			phraseptr->end_pos += offset;
 		}
 		for(j = 0; j < eof_get_num_lyric_sections(eof_song, i); j++)
-		{	//For each lyric phrase in the track
+		{	//For each lyric line
 			phraseptr = eof_get_lyric_section(eof_song, i, j);
 
 			if(phraseptr->start_pos < neg_offset)
@@ -364,6 +365,7 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 	int dcol2 = dcol;
 	int ncol = eof_color_silver;	//Note color defaults to silver unless the note is not star power
 	int lcol = makecol(128, 128, 128);	//The color used to draw the vertical line over the note's position
+	int boxcol = eof_color_black;	//The color used to draw the edges of the fret number box
 	unsigned long ctr;
 	unsigned long mask;	//Used to mask out colors in the for loop
 	int radius,dotsize;
@@ -403,7 +405,7 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 			return 1;	//Invalid note number, signal to stop rendering
 
 		tracknum = eof_song->track[track]->tracknum;
-		if((eof_song->track[track]->track_format != EOF_LEGACY_TRACK_FORMAT) && (!eof_track_is_pro_guitar_track(eof_song, track)))
+		if(!eof_track_is_legacy_track(eof_song, track) && (!eof_track_is_pro_guitar_track(eof_song, track)))
 			return 1;	//Invalid track format, signal to stop rendering
 		notepos = eof_get_note_pos(eof_song, track, notenum);
 		notelength = eof_get_note_length(eof_song, track, notenum);
@@ -438,7 +440,7 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 		notetype = eof_note_type;	//The pen note should reflect the active difficulty, ie. so the pen note can show an expert+ bass drum note's red center dot
 		if(eof_hover_note >= 0)
 		{
-			noteflags = eof_get_note_flags(eof_song, eof_selected_track, eof_hover_note);	//The pen note should reflect the hover note's flags, ie. so the pen note can show an expert+ bass drum note's red center dot
+			noteflags = eof_get_note_flags(eof_song, effective_track, eof_hover_note);	//The pen note should reflect the hover note's flags, ie. so the pen note can show an expert+ bass drum note's red center dot
 		}
 	}
 
@@ -474,14 +476,19 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 	if(noteflags & EOF_NOTE_FLAG_CRAZY)
 	{
 		dcol = eof_color_black;	//"Crazy" notes render with a black dot in the center
+		boxcol = eof_color_white;	//Contrasts better over a black box
 		tcol = eof_color_white;	//In which case, render the fret number (pro guitar) with the opposite color
 		if(eof_fingering_view)
 			tcol = eof_color_red;	//Unless fingering view is in effect, in which case render text in red to contrast better over the blue background color
 	}
+	if((noteflags & EOF_PRO_GUITAR_NOTE_FLAG_TAP) && eof_track_is_pro_guitar_track(eof_song, track))
+	{	//If this is a pro guitar note with tap status
+		noteflags &= ~EOF_NOTE_FLAG_F_HOPO;	//Filter out the legacy HOPO flag to prevent it from drawing small like HOPO notes
+	}
 
 	if(track != 0)
 	{	//If rendering an existing note
-		numlanes = eof_count_track_lanes(eof_song, eof_selected_track);	//Count the number of lanes in the active track
+		numlanes = eof_count_track_lanes(eof_song, effective_track);	//Count the number of lanes in the active track
 		numlanes2 = eof_count_track_lanes(eof_song, effective_track);	//Count the number of lanes in the specified note's track
 		if(numlanes > numlanes2)
 		{	//Special case (ie. viewing an open bass guitar catalog entry when any other legacy track is active)
@@ -490,7 +497,7 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 	}
 	else
 	{	//If rendering the pen note
-		numlanes = eof_count_track_lanes(eof_song, eof_selected_track);	//Count the number of lanes in the active track
+		numlanes = eof_count_track_lanes(eof_song, effective_track);	//Count the number of lanes in the active track
 	}
 	if(noteflags & EOF_NOTE_FLAG_F_HOPO)				//If this note is forced as HOPO on
 	{
@@ -517,6 +524,10 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 	{
 		dcol = eof_color_white;
 	}
+	if(p)
+	{
+		boxcol = eof_color_red;	//For selected pro guitar notes, draw the fret number box with red edges to make it easier to tell that they're selected
+	}
 
 	//Render tab notation
 	if(track != 0)
@@ -541,7 +552,7 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 					if(!(notenote & mask))
 						continue;	//If this lane is not populated, skip it
 
-					textcol = eof_color_red;	//Unless the technote overlaps at least one normal note or is highlighted, it will render in red
+					textcol = boxcol = eof_color_red;	//Unless the technote overlaps at least one normal note or is highlighted, it will render in red
 					bgcol = eof_color_black;	//Unless the technote begins at the same timestamp as a normal note, the background will be black
 					if(p)
 					{	//If the tech note is highlighted
@@ -553,16 +564,16 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 
 						if(retval == 1)
 						{	//If the technote overlaps with and starts at the same timestamp as a regular note on this lane
-							textcol = eof_color_blue;
+							textcol = boxcol = eof_color_blue;
 							bgcol = eof_color_white;	//Blue on white background should be more readable
 						}
 						else if(retval == 2)
 						{	//If the technote overlaps with a regular note on this lane
-							textcol = eof_color_green;
+							textcol = boxcol = eof_color_green;
 						}
 					}
 
-					fretbmp = eof_create_fret_number_bitmap(NULL, notation, 0, 2, textcol, bgcol, eof_symbol_font);	//Build a bordered bitmap for the technique, allow 2 pixels for padding
+					fretbmp = eof_create_fret_number_bitmap(NULL, notation, 0, 2, textcol, bgcol, boxcol, eof_symbol_font);	//Build a bordered bitmap for the technique, allow 2 pixels for padding
 					if(fretbmp != NULL)
 					{	//Render the bitmap in place of the note and then destroy the bitmap
 						y = EOF_EDITOR_RENDER_OFFSET + 15 + ychart[ctr];	//Store this to make the code more readable
@@ -605,12 +616,12 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 
 			if(x - half_notation_length < 0)
 			{	//If the notation would render off-screen, render the notation in left alignment
-				textout_ex(window->screen, eof_symbol_font, notation, x, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 6, eof_color_red, eof_color_black);
+				textout_ex(window->screen, eof_symbol_font, notation, x, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 6, eof_color_tab_notation_fg, eof_color_tab_notation_bg);
 				lastx2 = x + half_notation_length + half_notation_length + 2;	//Store the x coordinate position of the end of this notation rendering, add an extra couple pixels of padding
 			}
 			else
 			{	//Otherwise, center the notation below the note
-				textout_centre_ex(window->screen, eof_symbol_font, notation, x, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 6, eof_color_red, eof_color_black);
+				textout_centre_ex(window->screen, eof_symbol_font, notation, x, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 6, eof_color_tab_notation_fg, eof_color_tab_notation_bg);
 				lastx2 = x + half_notation_length + 2;	//Store the x coordinate position of the end of this notation rendering, add an extra couple pixels of padding
 			}
 		}
@@ -619,6 +630,8 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 	//Render note, tail, slide indicator, etc.
 	for(ctr=0,mask=1;ctr<numlanes;ctr++,mask=mask<<1)
 	{	//Render for each of the available fret lanes
+		BITMAP *gembmp = NULL;	//Used to build and render a box of text over the note gem if applicable
+
 		iscymbal = 0;
 		y = EOF_EDITOR_RENDER_OFFSET + 15 + ychart[ctr];	//Store this to make the code more readable
 
@@ -785,6 +798,39 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 				}
 			}//If rendering an existing pro guitar note that slides up or down or is an unpitched slide
 
+			//Generate text boxes for drum statuses if applicable
+			if(eof_song->track[effective_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
+			{	//If this is a drum track
+				if(eof_get_note_flam(eof_song, track, notenum) & mask)
+				{	//If this is a flam gem
+					if(noteflags & EOF_DRUM_NOTE_FLAG_FLAT_FLAM)
+						snprintf(notation, 2, "FF");	//Flat flam notation
+					else
+						snprintf(notation, 2, "F");		//Flam notation
+					gembmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, boxcol, font);
+				}
+				if(eof_get_note_rimshot(eof_song, track, notenum) & mask)
+				{	//If this is a rimshot gem
+					snprintf(notation, 2, "R");		//Rimshot notation
+					gembmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, boxcol, font);
+				}
+				if(eof_get_note_crossstick(eof_song, track, notenum) & mask)
+				{	//If this is a cross stick gem
+					snprintf(notation, 2, "C");		//Cross stick notation
+					gembmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, boxcol, font);
+				}
+				if(eof_get_note_bellzone(eof_song, track, notenum) & mask)
+				{	//If this is a bell zone hit gem
+					snprintf(notation, 2, "B");			//Bell zone notation
+					gembmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, boxcol, font);
+				}
+				if(eof_get_note_edgezone(eof_song, track, notenum) & mask)
+				{	//If this is a edge zone hit gem
+					snprintf(notation, 2, "E");			//Edge zone notation
+					gembmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, boxcol, font);
+				}
+			}
+
 			//Render note head
 			if(!iscymbal)
 			{	//If this note is not a cymbal, render note as a circle
@@ -810,13 +856,12 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 					}
 				}
 
-				if(!eof_legacy_view && (track > 0) && (notenote & mask) && (eof_track_is_pro_guitar_track(eof_song, effective_track)) && (eof_track_is_pro_guitar_track(eof_song, track)))
+				//Render text box over the note gem if applicable
+				if(!eof_legacy_view && (track > 0) && eof_track_is_pro_guitar_track(eof_song, effective_track) && (eof_track_is_pro_guitar_track(eof_song, track)))
 				{	//If legacy view is disabled, this is a pro guitar note and a pro guitar track is active, perform pro guitar specific rendering
-					BITMAP *fretbmp;
-
 					if(!eof_fingering_view)
-					{	//Render the fret number over the center of the note (but only if the active track is a pro guitar track)
-						fretbmp = eof_create_fret_number_bitmap(eof_song->pro_guitar_track[tracknum]->note[notenum], NULL, ctr, 2, tcol, dcol, font);	//Allow 2 pixels for padding
+					{	//Render the fret number over the center of the note (but only if fingering view is not active)
+						gembmp = eof_create_fret_number_bitmap(eof_song->pro_guitar_track[tracknum]->note[notenum], NULL, ctr, 2, tcol, dcol, boxcol, font);	//Allow 2 pixels for padding
 					}
 					else
 					{	//Render the finger number instead
@@ -854,37 +899,38 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 								snprintf(notation, 2, "%u", fingernum);
 							}
 						}
-						fretbmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, font);
-					}
-					if(fretbmp != NULL)
-					{	//Render the bitmap on top of the 2D note and then destroy the bitmap
-						draw_sprite(window->screen, fretbmp, x - (fretbmp->w/2), y - (text_height(font)/2));	//Fudge (x,y) to make it print centered over the gem
-						destroy_bitmap(fretbmp);
+						gembmp = eof_create_fret_number_bitmap(NULL, notation, ctr, 2, tcol, dcol, boxcol, font);
 					}
 				}
-			}
+			}//If this note is not a cymbal, render note as a circle
 			else
 			{	//Otherwise render it as a triangle
+				int this_radius = radius;	//The triangle's size is variable
+
+				if(gembmp)
+				{	//If a text box will draw on top of this triangle, make the triangle bigger so it's not completely obscured
+					this_radius *= 1.5;
+				}
 				#ifdef ALLEGRO_MACOSX
 				{	//The triangle() function is broken in at least OS X High Sierra, call polygon() instead
 					int points[6];
 
 					points[0] = x;
-					points[1] = y-radius;
-					points[2] = x+radius;
-					points[3] = y+radius;
-					points[4] = x-radius;
-					points[5] = y+radius;
+					points[1] = y-this_radius;
+					points[2] = x+this_radius;
+					points[3] = y+this_radius;
+					points[4] = x-this_radius;
+					points[5] = y+this_radius;
 					polygon(window->screen, 3, points, ncol);
 				}
 				#else
-					triangle(window->screen, x, y-radius, x+radius, y+radius, x-radius, y+radius, ncol);
+					triangle(window->screen, x, y-this_radius, x+this_radius, y+this_radius, x-this_radius, y+this_radius, ncol);
 				#endif
 				if(p)
 				{	//Draw a non filled rectangle along the border of the filled triangle
-					line(window->screen, x, y-radius, x+radius, y+radius, pcol);
-					line(window->screen, x+radius, y+radius, x-radius, y+radius, pcol);
-					line(window->screen, x-radius, y+radius, x, y-radius, pcol);
+					line(window->screen, x, y-this_radius, x+this_radius, y+this_radius, pcol);
+					line(window->screen, x+this_radius, y+this_radius, x-this_radius, y+this_radius, pcol);
+					line(window->screen, x-this_radius, y+this_radius, x, y-this_radius, pcol);
 				}
 				if(track == EOF_TRACK_DRUM_PS)
 				{	//If rendering a note in the PS drum track
@@ -900,13 +946,18 @@ int eof_note_draw(unsigned long track, unsigned long notenum, int p, EOF_WINDOW 
 					circlefill(window->screen, x, y + dotsize / 2, dotsize - 1, eof_color_black);	//Draw a dot in the center of the triangle
 				}
 			}
+			if(gembmp != NULL)
+			{	//If a text box bitmap was generated, render it now then destroy the bitmap
+				draw_sprite(window->screen, gembmp, x - (gembmp->w/2), y - (text_height(font)/2));	//Fudge (x,y) to make it print centered over the gem
+				destroy_bitmap(gembmp);
+			}
 		}//If this lane is populated
 		else if((eof_hover_note >= 0) && (p == 3))
 		{	//If this note is currently being moused over
 			rect(window->screen, x, y - eof_screen_layout.note_tail_size, x + length, y + eof_screen_layout.note_tail_size, eof_color_gray);
 
 			//Determine if the hovered note is marked as a yellow, blue or green cymbal
-			iscymbal = eof_note_is_cymbal(eof_song, eof_selected_track, eof_hover_note);
+			iscymbal = eof_note_is_cymbal(eof_song, effective_track, eof_hover_note);
 			if(!iscymbal)
 			{	//If this note is not a cymbal, draw a non filled circle over the note
 				circle(window->screen, x, y, radius, eof_color_gray);
@@ -981,6 +1032,7 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 {
 	EOF_LYRIC *nextnp=NULL;	//Used to find the would-be X coordinate of the next lyric in the lyric lane
 	unsigned long notenum = 0;
+	long next;
 	char notpen = 0;	//Is set to nonzero if the passed lyric is determined to already be defined
 	long position;	//This is the position for the specified window's piano roll and is based on the passed window pointer
 	long leftcoord;	//This is the position of the left end of the piano roll
@@ -990,9 +1042,10 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 	long stringend;	//Stores the coordinate position of the end of the lyric string, used for clipping logic
 	long nplace;
 	long note_y;
-	long native = 0;
+	long native = 0;	//Tracks whether the lyric is going to display outside of the visible scope of pitches in the piano roll and will render in out_of_scope_color at the top/bottom of the piano roll
+	int out_of_scope_color = eof_color_red;	//The color the lyric note will render if it the native condition is found to be nonzero
 	int pcol = p == 1 ? eof_color_blue : p == 2 ? makecol(224, 255, 224) : 0;
-	int ncol = 0;
+	int ncol = eof_color_green;		//The color the lyric note will render
 	EOF_PHRASE_SECTION *lyricline;	//The line that this lyric is found to be in (if any) so the correct background color can be determined
 	int bgcol = eof_color_black;	//Unless the text is found to be in a lyric phrase, it will render with a black background
 	long endpos;		//This will store the effective end position for the lyric's rendering (taking lyric text, note rectangles and vocal slides into account)
@@ -1039,9 +1092,10 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 				bgcol=makecol(0, 0, 127);	//Make dark blue the text's background color
 		}
 
-		if(notenum < eof_song->vocal_track[0]->lyrics-1)		//If there is another lyric
-		{							//Find its would-be X coordinate (use as X2 for clipping rect)
-			nextnp=eof_song->vocal_track[0]->lyric[notenum+1];
+		next = eof_fixup_next_lyric(eof_song->vocal_track[0], notenum);	//Find the next lyric in this vocal set
+		if(next >= 0)
+		{	//If there was a next lyric, find its would-be X coordinate (use as X2 for clipping rect)
+			nextnp = eof_song->vocal_track[0]->lyric[next];
 			if(pos < leftcoord)
 				X2 = 20 + (nextnp->pos) / eof_zoom;
 			else
@@ -1051,9 +1105,9 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 
 //Determine if the entire note would clip left of the viewable area.  If so, return without attempting to render
 	endpos = np->pos + np->length;	//The normal end of the lyric is based on its rectangle
-	if(notpen && (notenum + 1 < eof_song->vocal_track[0]->lyrics) && (eof_song->vocal_track[0]->lyric[notenum + 1]->text[0] == '+'))
-	{	//If there is another lyric and it is a pitch shift
-		endpos = eof_song->vocal_track[0]->lyric[notenum + 1]->pos;
+	if(notpen && nextnp && (nextnp->text[0] == '+'))
+	{	//If there is another lyric in this vocal set and it is a pitch shift
+		endpos = nextnp->pos;
 	}
 	//Map the timestamp to a screen coordinate
 	if(pos < leftcoord)
@@ -1072,11 +1126,6 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 	}
 	if(endpos < 0)
 		return -1;	//Return status:  Clipping to the left of the viewing window
-
-	if(p == 3)
-	{
-		pcol = eof_color_white;
-	}
 
 	nplace = np->note - eof_vocals_offset;
 	if(nplace < 0)
@@ -1104,15 +1153,41 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 		note_y = EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.vocal_y - (nplace % eof_screen_layout.vocal_view_size + 1) * eof_screen_layout.vocal_tail_size;
 	}
 
+	if(np->type)
+	{	//If rendering a lyric from a harmony vocal set, use per-harmony coloring
+		if(np->type == 1)
+		{	//HARM1
+			ncol = eof_color_blue;		//Rectangle color
+			pcol = eof_color_orange;	//Border color when note is selected/hit
+		}
+		else if(np->type == 2)
+		{	//HARM2
+			ncol = eof_color_red;
+			pcol = eof_color_green;
+		}
+		else
+		{	//HARM3
+			ncol = eof_color_yellow;
+			pcol = eof_color_blue;
+		}
+		out_of_scope_color = eof_color_white;
+	}
+
+	if(p == 3)
+	{
+		pcol = eof_color_white;	//The pen lyric will render with a white background regardless of vocal set to set it apart from other lyrics
+	}
+
 //Rewritten logic to remove duplicated code and render pitchless lyrics at the bottom of the piano roll in gray
 	vline(window->screen, npos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.vocal_y - ((eof_screen_layout.vocal_view_size + 2) * eof_screen_layout.vocal_tail_size) / 2 - eof_screen_layout.note_marker_size, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.vocal_y - ((eof_screen_layout.vocal_view_size + 2) * eof_screen_layout.vocal_tail_size) / 2 + eof_screen_layout.note_marker_size, makecol(128, 128, 128));
 	if((np->note != 0) && !eof_is_freestyle(np->text))
 	{	//If this lyric is not pitchless/freestyle
-		ncol = native ? eof_color_red : eof_color_green;
+		if(native)
+			ncol = out_of_scope_color;	//If the lyric pitch is outside the current active range in the piano roll, render it in this color
+
 		if(np->note != EOF_LYRIC_PERCUSSION)
 		{
 			int sliderect[8] = {0};	//An array of 4 vertices, used to draw a diagonal rectangle
-			EOF_LYRIC *np2=NULL;	//Stores a pointer to the next lyric
 			long nplace2 = 0;
 			long native2 = 0;
 			long note_y2 = 0;	//Used to store the y coordinate of the next lyric
@@ -1120,11 +1195,10 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 
 			rectfill(window->screen, npos, note_y, npos + np->length / eof_zoom, note_y + eof_screen_layout.vocal_tail_size - 1, ncol);
 
-			if(notpen && (notenum + 1 < eof_song->vocal_track[0]->lyrics) && (eof_song->vocal_track[0]->lyric[notenum + 1]->text[0] == '+'))
-			{	//If there's another lyric, and it begins with a plus sign, it's a pitch shift, draw a vocal slide polygon
+			if(notpen && nextnp && (nextnp->text[0] == '+'))
+			{	//If there's another lyric in this vocal set, and it begins with a plus sign, it's a pitch shift, draw a vocal slide polygon
 				long leftcoord2;
 
-				np2=eof_song->vocal_track[0]->lyric[notenum+1];
 				sliderect[0]=npos + np->length / eof_zoom;	//X1 (X coordinate of the end of this lyric's rectangle)
 				sliderect[1]=note_y;						//Y1 (Y coordinate of the bottom of this lyric's rectangle)
 				if(window == eof_window_info)
@@ -1138,15 +1212,15 @@ int eof_lyric_draw(EOF_LYRIC * np, int p, EOF_WINDOW *window)
 
 				if(pos < 300)
 				{
-					npos2 = 20 + (np2->pos) / eof_zoom;
+					npos2 = 20 + (nextnp->pos) / eof_zoom;
 				}
 				else
 				{
-					npos2 = 20 - ((pos - leftcoord2)) + np2->pos / eof_zoom;
+					npos2 = 20 - ((pos - leftcoord2)) + nextnp->pos / eof_zoom;
 				}
 				sliderect[2]=npos2;	//X2 (X coordinate of next lyric's rectangle)
 
-				nplace2 = np2->note - eof_vocals_offset;
+				nplace2 = nextnp->note - eof_vocals_offset;
 				if(nplace2 < 0)
 				{
 					native2 = -1;
@@ -1255,7 +1329,7 @@ int eof_note_draw_3d(unsigned long track, unsigned long notenum, int p)
 	long bmpxpos1, bmpxpos2, bmpxpos, bmpypos, bmpzpos = 0;
 
 	//Validate parameters
-	if((track == 0) || (track >= eof_song->tracks) || ((eof_song->track[track]->track_format != EOF_LEGACY_TRACK_FORMAT) && (!eof_track_is_pro_guitar_track(eof_song, track))) || (notenum >= eof_get_track_size(eof_song, track)))
+	if((track == 0) || (track >= eof_song->tracks) || (!eof_track_is_legacy_track(eof_song, track) && (!eof_track_is_pro_guitar_track(eof_song, track))) || (notenum >= eof_get_track_size(eof_song, track)))
 	{	//If an invalid track or note number was passed
 		return -1;	//Error, signal to stop rendering (3D window renders last note to first)
 	}
@@ -1704,7 +1778,7 @@ int eof_note_draw_3d(unsigned long track, unsigned long notenum, int p)
 
 		if(!eof_legacy_view && (notenote & mask) && (eof_track_is_pro_guitar_track(eof_song, track)))
 		{	//If legacy view is disabled and this is a pro guitar note, render the fret number over the center of the note
-			bmp1 = eof_create_fret_number_bitmap(eof_song->pro_guitar_track[tracknum]->note[notenum], NULL, ctr, 8, eof_color_white, eof_color_black, font);	//Create a bitmap showing the gem's fret value
+			bmp1 = eof_create_fret_number_bitmap(eof_song->pro_guitar_track[tracknum]->note[notenum], NULL, ctr, 8, eof_color_white, eof_color_black, eof_color_white, font);	//Create a bitmap showing the gem's fret value
 			bmpxpos1 = xchart[lanenum] - 8;
 			bmpypos = 200 - (image_height / 2) + offset_y_3d;
 			bmpzpos = npos;
@@ -1842,7 +1916,7 @@ int eof_note_tail_draw_3d(unsigned long track, unsigned long notenum, int p)
 	unsigned long notenote = 0;
 
 //Validate parameters
-	if((track == 0) || (track >= eof_song->tracks) || ((eof_song->track[track]->track_format != EOF_LEGACY_TRACK_FORMAT) && (!eof_track_is_pro_guitar_track(eof_song, track))) || (notenum >= eof_get_track_size(eof_song, track)))
+	if((track == 0) || (track >= eof_song->tracks) || (!eof_track_is_legacy_track(eof_song, track) && (!eof_track_is_pro_guitar_track(eof_song, track))) || (notenum >= eof_get_track_size(eof_song, track)))
 	{	//If an invalid track or note number was passsed
 		return -1;	//Error, signal to stop rendering (3D window renders last note to first)
 	}
@@ -2130,7 +2204,10 @@ EOF_PHRASE_SECTION *eof_find_lyric_line(unsigned long lyricnum)
 	lyricpos=eof_song->vocal_track[0]->lyric[lyricnum]->pos;
 
 	for(linectr=0;linectr<eof_song->vocal_track[0]->lines;linectr++)
-	{
+	{	//For each lyric line
+		if(eof_song->vocal_track[0]->line[linectr].difficulty != eof_song->vocal_track[0]->lyric[lyricnum]->type)
+			continue;	//If this lyric line isn't in the same vocal set as the specified lyric, skip it
+
 		if((eof_song->vocal_track[0]->line[linectr].start_pos <= lyricpos) && (eof_song->vocal_track[0]->line[linectr].end_pos >= lyricpos))
 			return &(eof_song->vocal_track[0]->line[linectr]);	//Line found, return it
 	}
@@ -2155,7 +2232,7 @@ unsigned long eof_find_lyric_number(EOF_LYRIC * np)
 	return 0;
 }
 
-BITMAP *eof_create_fret_number_bitmap(EOF_PRO_GUITAR_NOTE *note, char *text, unsigned char stringnum, unsigned long padding, int textcol, int fillcol, FONT *font)
+BITMAP *eof_create_fret_number_bitmap(EOF_PRO_GUITAR_NOTE *note, char *text, unsigned char stringnum, unsigned long padding, int textcol, int fillcol, int boxcol, FONT *fontptr)
 {
 	BITMAP *fretbmp = NULL;
 	int height, width;
@@ -2163,7 +2240,7 @@ BITMAP *eof_create_fret_number_bitmap(EOF_PRO_GUITAR_NOTE *note, char *text, uns
 
 	if(!note && !text)
 		return NULL;	//Invalid parameters
-	if(!font)
+	if(!fontptr)
 		return NULL;
 
 	if(note != NULL)
@@ -2191,35 +2268,35 @@ BITMAP *eof_create_fret_number_bitmap(EOF_PRO_GUITAR_NOTE *note, char *text, uns
 		text = fretstring;	//This string will be rendered to the bitmap
 	}
 
-	width = text_length(font, text) + padding + 1;	//The font in use doesn't look centered, so pad the left by one pixel
-	height = text_height(font);
+	width = text_length(fontptr, text) + padding + 1;	//The font in use doesn't look centered, so pad the left by one pixel
+	height = text_height(fontptr);
 	fretbmp = create_bitmap(width, height);
 	if(fretbmp != NULL)
 	{	//Render the fret number on top of the 3D note
 		clear_to_color(fretbmp, fillcol);
-		rect(fretbmp, 0, 0, width - 1, height - 1, textcol);	//Draw a border along the edge of this bitmap
-		textprintf_ex(fretbmp, font, (padding / 2.0) + 1, 0, textcol, -1, "%s", text);	//Center the text between the padding (including one extra pixel for left padding), rounding to the right if the padding is an odd value
+		rect(fretbmp, 0, 0, width - 1, height - 1, boxcol);	//Draw a border along the edge of this bitmap
+		textprintf_ex(fretbmp, fontptr, (padding / 2.0) + 1, 0, textcol, -1, "%s", text);	//Center the text between the padding (including one extra pixel for left padding), rounding to the right if the padding is an odd value
 	}
 
 	return fretbmp;
 }
 
-BITMAP *eof_create_text_bitmap(char *text, unsigned long padding, int textcol, int fillcol, FONT *font, double scale)
+BITMAP *eof_create_text_bitmap(char *text, unsigned long padding, int textcol, int fillcol, FONT *fontptr, double scale)
 {
 	BITMAP *bmp = NULL;
 	int height, width;
 
-	if(!text || !font)
+	if(!text || !fontptr)
 		return NULL;	//Invalid parameters
 
-	width = text_length(font, text) + padding + 1;	//The font in use doesn't look centered, so pad the left by one pixel
-	height = text_height(font);
+	width = text_length(fontptr, text) + padding + 1;	//The font in use doesn't look centered, so pad the left by one pixel
+	height = text_height(fontptr);
 	bmp = create_bitmap(width, height);
 	if(bmp != NULL)
 	{	//Render the fret number on top of the 3D note
 		clear_to_color(bmp, fillcol);
 		rect(bmp, 0, 0, width - 1, height - 1, textcol);	//Draw a border along the edge of this bitmap
-		textprintf_ex(bmp, font, (padding / 2.0) + 1, 0, textcol, -1, "%s", text);	//Center the text between the padding (including one extra pixel for left padding), rounding to the right if the padding is an odd value
+		textprintf_ex(bmp, fontptr, (padding / 2.0) + 1, 0, textcol, -1, "%s", text);	//Center the text between the padding (including one extra pixel for left padding), rounding to the right if the padding is an odd value
 
 		if((scale < 1.0 - DBL_EPSILON) || (scale > 1.0 + DBL_EPSILON))
 		{	//If the given scale factor is not close enough to 1.0 to be considered equivalent to 1.0
@@ -2242,7 +2319,7 @@ void eof_get_note_notation(char *buffer, unsigned long track, unsigned long note
 	char buffer2[5] = {0};
 	int ret;
 
-	if(!track || (track >= eof_song->tracks) || (buffer == NULL) || ((!eof_track_is_pro_guitar_track(eof_song, track)) && (eof_song->track[track]->track_format != EOF_LEGACY_TRACK_FORMAT)))
+	if(!track || (track >= eof_song->tracks) || (buffer == NULL) || ((!eof_track_is_pro_guitar_track(eof_song, track)) && !eof_track_is_legacy_track(eof_song, track)))
 	{
 		return;	//If this is an invalid track number, the buffer is NULL or the specified track isn't a pro guitar or legacy track, return
 	}
@@ -2253,10 +2330,6 @@ void eof_get_note_notation(char *buffer, unsigned long track, unsigned long note
 	flags = eof_get_note_flags(eof_song, track, note);
 	eflags = eof_get_note_eflags(eof_song, track, note);
 
-	if(eflags & EOF_NOTE_EFLAG_SP_DEPLOY)
-	{	//If the note has SP deploy status
-		buffer[index++] = 'm';	//In the symbols font, m is the star character
-	}
 	if(eof_track_is_pro_guitar_track(eof_song, track))
 	{	//Check pro guitar statuses
 		unsigned long tracknum = eof_song->track[track]->tracknum, index2;
@@ -2493,6 +2566,11 @@ void eof_get_note_notation(char *buffer, unsigned long track, unsigned long note
 		{	//If any of the lanes on this note are ghosted
 			buffer[index++] = 'G';
 		}
+		if(flags & EOF_DRUM_NOTE_FLAG_IS_KICK_LANE)
+		{	//A drum note inside a kick drum lane
+			buffer[index++] = 'K';
+			buffer[index++] = 'L';
+		}
 	}
 	else if(eof_track_is_legacy_guitar(eof_song, track) && !eof_track_is_beatable_mode(eof_song, track))
 	{	//Check legacy guitar statuses
@@ -2669,7 +2747,7 @@ int eof_note_compare(EOF_SONG *sp, unsigned long track1, unsigned long note1, un
 	unsigned long tracknum, tracknum2;
 	unsigned long note1note, note2note;
 	unsigned long flags, flags2, eflags, eflags2;
-	unsigned char accent1, accent2, ghost1, ghost2;
+	unsigned char accent1, accent2, ghost1, ghost2, flam1, flam2, rimshot1, rimshot2, crossstick1, crossstick2, bellzone1, bellzone2, edgezone1, edgezone2;
 	long length, length2;
 
 	//Validate parameters
@@ -2696,6 +2774,16 @@ int eof_note_compare(EOF_SONG *sp, unsigned long track1, unsigned long note1, un
 		accent2 = eof_get_note_accent(sp, track2, note2);
 		ghost1 = eof_get_note_ghost(sp, track1, note1);
 		ghost2 = eof_get_note_ghost(sp, track2, note2);
+		flam1 = eof_get_note_flam(sp, track1, note1);
+		flam2 = eof_get_note_flam(sp, track2, note2);
+		rimshot1 = eof_get_note_rimshot(sp, track1, note1);
+		rimshot2 = eof_get_note_rimshot(sp, track2, note2);
+		crossstick1 = eof_get_note_crossstick(sp, track1, note1);
+		crossstick2 = eof_get_note_crossstick(sp, track2, note2);
+		bellzone1 = eof_get_note_bellzone(sp, track1, note1);
+		bellzone2 = eof_get_note_bellzone(sp, track2, note2);
+		edgezone1 = eof_get_note_edgezone(sp, track1, note1);
+		edgezone2 = eof_get_note_edgezone(sp, track2, note2);
 		if(flags != flags2)
 		{	//If the flags don't match
 			return 1;	//Return not equal
@@ -2712,10 +2800,30 @@ int eof_note_compare(EOF_SONG *sp, unsigned long track1, unsigned long note1, un
 		{	//If the ghost bitmasks don't match
 			return 1;	//Return not equal
 		}
+		if(flam1 != flam2)
+		{	//If the flam bitmasks don't match
+			return 1;	//Return not equal
+		}
+		if(rimshot1 != rimshot2)
+		{	//If the rimshot bitmasks don't match
+			return 1;	//Return not equal
+		}
+		if(crossstick1 != crossstick2)
+		{	//If the cross stick bitmasks don't match
+			return 1;	//Return not equal
+		}
+		if(bellzone1 != bellzone2)
+		{	//If the bellzone bitmasks don't match
+			return 1;	//Return not equal
+		}
+		if(edgezone1 != edgezone2)
+		{	//If the edgezone bitmasks don't match
+			return 1;	//Return not equal
+		}
 		length = eof_get_note_length(sp, track1, note1);
 		length2 = eof_get_note_length(sp, track2, note2);
 		if(thorough > 3)
-		{	//If the notes must be within 3ms
+		{	//If the notes must be within 3ms in length
 			if(length > length2)
 			{	//If the first note is longer
 				if(length2 + 3 < length)
@@ -3026,6 +3134,9 @@ char eof_build_note_name(EOF_SONG *sp, unsigned long track, unsigned long note, 
 	char *name;
 	int scale = 0, chord = 0, isslash = 0, bassnote = 0;
 	unsigned long tracknum;
+	char **effective_note_names = eof_note_names;	//By default, use whichever sharp/flat preference the user has in effect
+	char **effective_slash_note_names = eof_slash_note_names;
+	char ks;	//Stores the key signature in effect at the note's position
 
 	if((sp == NULL) || !track || (track >= sp->tracks) || (buffer == NULL) || (note >= eof_get_track_size(sp, track)))
 		return 0;	//Invalid parameters
@@ -3043,13 +3154,26 @@ char eof_build_note_name(EOF_SONG *sp, unsigned long track, unsigned long note, 
 	tracknum = sp->track[track]->tracknum;
 	if(eof_lookup_chord(sp->pro_guitar_track[tracknum], track, note, &scale, &chord, &isslash, &bassnote, 0, 0))
 	{	//If the chord lookup found a match
+		if(eof_get_effective_ks(sp, &ks, eof_get_note_pos(sp, track, note)))
+		{	//If there is a key signature in effect at the note's position, use the sharp/flat accidentals corresponding to that scale
+			if(ks < 0)
+			{
+				effective_note_names = eof_note_names_flat;	//A key using flat note names is in use
+				effective_slash_note_names = eof_slash_note_names_flat;
+			}
+			else if(ks > 0)
+			{
+				effective_note_names = eof_note_names_sharp;	//A key using sharp note names is in use
+				effective_slash_note_names = eof_slash_note_names_sharp;
+			}
+		}
 		if(!isslash)
 		{	//If it's a normal chord
-			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s", eof_note_names[scale], eof_chord_names[chord].chordname);
+			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s", effective_note_names[scale], eof_chord_names[chord].chordname);
 		}
 		else
 		{	//If it's a slash chord
-			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s%s", eof_note_names[scale], eof_chord_names[chord].chordname, eof_slash_note_names[bassnote]);
+			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s%s", effective_note_names[scale], eof_chord_names[chord].chordname, effective_slash_note_names[bassnote]);
 		}
 		buffer[EOF_NAME_LENGTH] = '\0';	//Ensure this buffer is truncated
 		return 2;
@@ -3064,6 +3188,9 @@ char eof_build_note_name_ignoring_ghosts(EOF_SONG *sp, unsigned long track, unsi
 	int scale = 0, chord = 0, isslash = 0, bassnote = 0;
 	EOF_PRO_GUITAR_TRACK *tp;
 	unsigned char backup;
+	char **effective_note_names = eof_note_names;	//By default, use whichever sharp/flat preference the user has in effect
+	char **effective_slash_note_names = eof_slash_note_names;
+	char ks;	//Stores the key signature in effect at the note's position
 
 	if((sp == NULL) || !track || (track >= sp->tracks) || (buffer == NULL) || (note >= eof_get_track_size(sp, track)))
 		return 0;	//Invalid parameters
@@ -3083,13 +3210,26 @@ char eof_build_note_name_ignoring_ghosts(EOF_SONG *sp, unsigned long track, unsi
 	tp->note[note]->note &= ~tp->note[note]->ghost;	//Clear all of the ghosted gems from the note bitmask
 	if(eof_lookup_chord(tp, track, note, &scale, &chord, &isslash, &bassnote, 0, 0))
 	{	//If the chord lookup found a match
+		if(eof_get_effective_ks(sp, &ks, eof_get_note_pos(sp, track, note)))
+		{	//If there is a key signature in effect at the note's position, use the sharp/flat accidentals corresponding to that scale
+			if(ks < 0)
+			{
+				effective_note_names = eof_note_names_flat;	//A key using flat note names is in use
+				effective_slash_note_names = eof_slash_note_names_flat;
+			}
+			else if(ks > 0)
+			{
+				effective_note_names = eof_note_names_sharp;	//A key using sharp note names is in use
+				effective_slash_note_names = eof_slash_note_names_sharp;
+			}
+		}
 		if(!isslash)
 		{	//If it's a normal chord
-			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s", eof_note_names[scale], eof_chord_names[chord].chordname);
+			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s", effective_note_names[scale], eof_chord_names[chord].chordname);
 		}
 		else
 		{	//If it's a slash chord
-			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s%s", eof_note_names[scale], eof_chord_names[chord].chordname, eof_slash_note_names[bassnote]);
+			(void) snprintf(buffer, EOF_NAME_LENGTH, "%s%s%s", effective_note_names[scale], eof_chord_names[chord].chordname, effective_slash_note_names[bassnote]);
 		}
 		buffer[EOF_NAME_LENGTH] = '\0';	//Ensure this buffer is truncated
 		tp->note[note]->note = backup;	//Restore the note's original bitmask

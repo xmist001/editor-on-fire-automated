@@ -9,14 +9,14 @@
 #include "notes.h"
 #include "control.h"
 #include "editor.h"
-#include "pathing.h"
 #include "music_pos.h"
 
-#define EOF_VERSION_STRING "EOF v1.8RC15"
+#define EOF_VERSION_STRING "EOF v1.8RC16"
 #define EOF_COPYRIGHT_STRING "(c)2008-2026 T^3 Software."
 
 #define KEY_EITHER_ALT (key[KEY_ALT] || key[KEY_ALTGR])
 #define KEY_EITHER_WIN (key[KEY_LWIN] || key[KEY_RWIN])
+#define EOF_SEEK_POS (eof_music_pos.value - eof_av_delay)
 #ifdef ALLEGRO_MACOSX
 		#define KEY_EITHER_CTRL (key[KEY_COMMAND])
 #else
@@ -199,6 +199,8 @@
 #define EOF_INPUT_NAME_NUM			7
 	//The number of defined input methods
 
+#define EOF_ARR_CONFIG_STR_SIZE 25
+
 typedef struct
 {
 
@@ -290,6 +292,7 @@ extern NCDFS_FILTER_LIST * eof_filter_note_panel_files;
 extern NCDFS_FILTER_LIST * eof_filter_array_txt_files;
 extern NCDFS_FILTER_LIST * eof_filter_beatable_files;
 extern NCDFS_FILTER_LIST * eof_filter_ffmpeg_files;
+extern NCDFS_FILTER_LIST * eof_filter_theme_files;
 
 extern int         eof_global_volume;
 
@@ -334,7 +337,7 @@ extern char        eof_temp_path_s[20];
 extern char        eof_filename[1024];
 extern char        eof_song_path[1024];
 extern char        eof_songs_path[1024];
-extern char        eof_window_title[4096];
+extern char        eof_window_title[1024];
 extern char        eof_last_ogg_path[1024];
 extern char        eof_last_eof_path[1024];
 extern char        eof_last_midi_path[1024];
@@ -349,6 +352,12 @@ extern char        eof_last_rs_path[1024];
 extern char        eof_last_sonic_visualiser_path[1024];
 extern char        eof_last_bf_path[1024];
 extern char        eof_last_browsed_notes_panel_path[1024];
+extern char        eof_last_browsed_theme_path[1024];
+extern char        eof_last_part_real_bass_arr_type[EOF_ARR_CONFIG_STR_SIZE];
+extern char        eof_last_part_real_guitar_arr_type[EOF_ARR_CONFIG_STR_SIZE];
+extern char        eof_last_part_real_bass_22_arr_type[EOF_ARR_CONFIG_STR_SIZE];
+extern char        eof_last_part_real_guitar_22_arr_type[EOF_ARR_CONFIG_STR_SIZE];
+extern char        eof_last_part_real_guitar_bonus_arr_type[EOF_ARR_CONFIG_STR_SIZE];
 extern char        eof_current_notes_panel_path[1024];
 extern char        eof_loaded_song_name[1024];
 extern char        eof_loaded_ogg_name[1024];
@@ -438,6 +447,12 @@ extern int         eof_display_seek_pos_in_seconds;
 extern int         eof_note_tails_clickable;
 extern int         eof_lyric_tails_clickable;
 extern int         eof_ctrl_tab_skip_empty_tracks;
+extern int         eof_dont_check_for_updates;
+extern int         eof_last_new_event_track_specific_status;
+extern int         eof_convert_measure_note_gap;
+extern int         eof_auto_show_waveform;
+extern int         eof_rocksmith_focus;
+extern char      eof_render_2_lyric_preview_lines;
 extern int         eof_auto_complete_fingering;
 extern int         eof_dont_auto_name_double_stops;
 extern int         eof_section_auto_adjust;
@@ -449,6 +464,7 @@ extern int         eof_render_mid_beat_tempos_blue;
 extern int         eof_disable_ini_export;
 extern int         eof_gh_import_sustain_threshold_prompt;
 extern int         eof_rs_import_all_handshapes;
+extern int         eof_gp_import_discard_single_note_fingering;
 extern int         eof_rs2_export_version_8;
 extern int         eof_rs_export_suppress_tempo_warning;
 extern int         eof_midi_export_enhanced_open_marker;
@@ -493,7 +509,6 @@ extern unsigned    eof_note_type2;
 extern unsigned    eof_selected_track2;
 extern int         eof_vocals_selected;
 extern int         eof_vocals_offset;
-extern unsigned    eof_vocals_tab;
 extern int         eof_song_loaded;
 extern char        eof_fof_executable_path[1024];
 extern char        eof_fof_executable_name[1024];
@@ -504,6 +519,7 @@ extern char        eof_ps_songs_path[1024];
 extern char        eof_rs_to_tab_executable_path[1024];
 extern char        eof_ffmpeg_executable_path[1024];
 extern char        eof_temp_filename[1024];
+extern char        eof_temp_filename2[1024];
 extern char        eof_soft_cursor;
 extern char        eof_desktop;
 extern int         eof_input_mode;
@@ -524,9 +540,7 @@ extern int         eof_shift_released;
 extern int         eof_shift_used;
 extern int         eof_tab_released;
 extern int         eof_emergency_stop;
-extern int         ch_sp_path_worker;
-extern int         ch_sp_path_worker_logging;
-extern unsigned long ch_sp_path_worker_number;
+extern unsigned slide_in_from_warned;
 extern char        eof_default_ini_setting[EOF_MAX_INI_SETTINGS][EOF_INI_LENGTH];
 extern unsigned short eof_default_ini_settings;
 
@@ -578,6 +592,7 @@ extern int eof_mini_keyboard_boundary_x1, eof_mini_keyboard_boundary_x2, eof_min
 extern int eof_fretboard_boundary_x1, eof_fretboard_boundary_x2, eof_fretboard_boundary_y1, eof_fretboard_boundary_y2;
 extern int eof_beat_marker_boundary_x1, eof_beat_marker_boundary_x2, eof_beat_marker_boundary_y1, eof_beat_marker_boundary_y2;
 extern int eof_difficulty_tab_boundary_x1, eof_difficulty_tab_boundary_x2, eof_difficulty_tab_boundary_y1, eof_difficulty_tab_boundary_y2;
+extern int eof_scroll_bar_boundary_y1, eof_scroll_bar_boundary_y2;
 extern int eof_mouse_boundary_x1, eof_mouse_boundary_x2, eof_mouse_boundary_y1, eof_mouse_boundary_y2;
 extern char eof_mouse_bound;
 
@@ -586,6 +601,7 @@ extern char eof_last_snap_mode;
 extern int eof_snap_interval;
 extern char eof_custom_snap_measure;
 extern char eof_notes_panel_wants_grid_snap_data;
+extern char eof_grid_snap_data_generated;
 
 extern char          eof_hopo_view;
 
@@ -617,28 +633,45 @@ extern int eof_color_cyan;
 extern int eof_color_dark_cyan;
 extern int eof_info_color;
 
-extern int eof_color_waveform_trough_raw;
-extern int eof_color_waveform_peak_raw;
-extern int eof_color_waveform_rms_raw;
-extern int eof_color_waveform_trough;
-extern int eof_color_waveform_peak;
-extern int eof_color_waveform_rms;
-extern char eof_waveform_renderlocation;
-extern char eof_waveform_renderleftchannel;
-extern char eof_waveform_renderrightchannel;
-extern char eof_waveform_renderscale_enabled;
-extern unsigned eof_waveform_renderscale;
+extern int eof_color_heatmap_hot_raw;
+extern int eof_color_heatmap_cold_raw;
+extern int eof_color_heatmap_hot;
+extern int eof_color_heatmap_cold;
+extern unsigned short *eof_heatmap;
+extern unsigned long eof_heatmap_size;			//The number of elements in the eof_heatmap array, expected to be the program window width
+extern char eof_display_heatmap;
 
-extern int eof_notes_panel_error_bg_color, eof_notes_panel_error_fg_color;
-extern int eof_notes_panel_warning_bg_color, eof_notes_panel_warning_fg_color;
-extern int eof_notes_panel_success_bg_color, eof_notes_panel_success_fg_color;
-extern int eof_notes_panel_alert_bg_color, eof_notes_panel_alert_fg_color;
-extern int eof_notes_panel_info_bg_color, eof_notes_panel_info_fg_color;
+extern int eof_color_notes_panel_error_bg_raw, eof_color_notes_panel_error_fg_raw;
+extern int eof_color_notes_panel_warning_bg_raw, eof_color_notes_panel_warning_fg_raw;
+extern int eof_color_notes_panel_success_bg_raw, eof_color_notes_panel_success_fg_raw;
+extern int eof_color_notes_panel_alert_bg_raw, eof_color_notes_panel_alert_fg_raw;
+extern int eof_color_notes_panel_info_bg_raw, eof_color_notes_panel_info_fg_raw;
+extern int eof_color_notes_panel_error_bg, eof_color_notes_panel_error_fg;
+extern int eof_color_notes_panel_warning_bg, eof_color_notes_panel_warning_fg;
+extern int eof_color_notes_panel_success_bg, eof_color_notes_panel_success_fg;
+extern int eof_color_notes_panel_alert_bg, eof_color_notes_panel_alert_fg;
+extern int eof_color_notes_panel_info_bg, eof_color_notes_panel_info_fg;
 
 extern int eof_color_highlight1_raw;
 extern int eof_color_highlight2_raw;
+extern int eof_color_highlight3_raw;
 extern int eof_color_highlight1;
 extern int eof_color_highlight2;
+extern int eof_color_highlight3;
+
+extern int eof_color_tab_notation_bg, eof_color_tab_notation_bg_raw;
+extern int eof_color_tab_notation_fg, eof_color_tab_notation_fg_raw;
+extern int eof_color_fhp_marker, eof_color_fhp_marker_raw;
+extern int eof_color_fhp_number_fg, eof_color_fhp_number_fg_raw;
+extern int eof_color_fhp_number_bg, eof_color_fhp_number_bg_raw;
+extern int eof_color_fill, eof_color_fill_raw;
+extern int eof_color_fill_accent, eof_color_fill_accent_raw;
+extern int eof_color_piano_roll, eof_color_piano_roll_raw;
+extern int eof_color_beat_1, eof_color_beat_1_raw;
+extern int eof_color_beat_2, eof_color_beat_2_raw;
+extern int eof_color_beat_3, eof_color_beat_3_raw;
+extern int eof_color_seek_line, eof_color_seek_line_raw;
+extern int eof_color_lane_line, eof_color_lane_line_raw;
 
 extern eof_color eof_color_green_struct;
 extern eof_color eof_color_red_struct;
@@ -687,6 +720,7 @@ extern char        eof_track_diff_highlighted_status[256];	//For each of the 255
 extern char        eof_track_diff_highlighted_tech_note_status[256];	//Same as eof_track_diff_highlighted_status[], but for tech notes
 extern char      * eof_snap_name[11];
 extern char      * eof_input_name[EOF_INPUT_NAME_NUM + 1];
+extern char        eof_vocal_set_names[4][13];
 
 extern char        eof_supports_mp3;
 extern char        eof_supports_oggcat;
@@ -700,7 +734,6 @@ extern char        eof_fingering_view;
 extern char        eof_flat_dd_view;
 extern unsigned char eof_2d_render_top_option;
 extern char        eof_render_grid_lines;
-extern char        eof_show_ch_sp_durations;
 
 extern char eof_midi_initialized;			//Specifies whether Allegro was able to set up a MIDI device
 extern EOF_SELECTION_DATA eof_selection;
@@ -739,6 +772,23 @@ extern unsigned char gp_drum_import_lane_5[EOF_GP_DRUM_MAPPING_COUNT];
 extern unsigned char gp_drum_import_lane_5_cymbal[EOF_GP_DRUM_MAPPING_COUNT];
 extern unsigned char gp_drum_import_lane_6[EOF_GP_DRUM_MAPPING_COUNT];
 
+extern unsigned char mm_drum_export_bass;
+extern unsigned char mm_drum_export_snare;
+extern unsigned char mm_drum_export_snare_rim_shot;
+extern unsigned char mm_drum_export_yellow_tom;
+extern unsigned char mm_drum_export_hi_hat;
+extern unsigned char mm_drum_export_hi_hat_pedal;
+extern unsigned char mm_drum_export_hi_hat_open;
+extern unsigned char mm_drum_export_blue_tom;
+extern unsigned char mm_drum_export_blue_cymbal;
+extern unsigned char mm_drum_export_green_tom;
+extern unsigned char mm_drum_export_green_cymbal;
+extern unsigned char mm_drum_export_purple_tom;
+extern unsigned char mm_drum_export_cross_stick;
+extern unsigned char mm_drum_export_ride_cymbal;
+extern unsigned char mm_drum_export_china_cymbal;
+extern unsigned char mm_drum_export_ride_bell;
+
 extern unsigned char drums_rock_remap_lane_1;
 extern unsigned char drums_rock_remap_lane_2;
 extern unsigned char drums_rock_remap_lane_3;
@@ -749,7 +799,7 @@ extern unsigned char drums_rock_remap_lane_5;
 extern unsigned char drums_rock_remap_lane_5_cymbal;
 extern unsigned char drums_rock_remap_lane_6;
 
-extern int eof_color_grid_lines;
+extern int eof_color_grid_lines, eof_color_grid_lines_raw;
 extern unsigned eof_grid_line_opacity;
 extern unsigned eof_grid_line_solid, eof_grid_line_gap;
 
@@ -764,12 +814,14 @@ double eof_get_porpos_sp_abs(EOF_SONG *sp, unsigned long pos);
 	//Returns the number of beats (as a percentage) that the specified timestamp is relative to the project's first beat, as a way to track a timing measured in beats
 	//To be used with eof_put_porpos_sp()
 	//Returns 0.0 on error
+double eof_get_beatpos_abs(EOF_SONG *sp, unsigned long pos);
+	//Returns the number of beats (where 1.0 is one full beat) that the specified timestamp is relative to the project's first beat, as a way to track a timing measured in beats
+	//Fewer floating point math operations may make this more accurate if the measurement as a percentage isn't specifically needed
+	//Returns 0.0 on error
 long eof_put_porpos_sp(EOF_SONG *sp, unsigned long beat, double porpos, double offset);
 	//Returns the timestamp of the specified position (defined as a percentage) within a specified beat, or -1 on error
 	//porpos can be a positive or negative value larger in magnitude than 100.0 to indicate the position is more than one beat length from the specified beat
 long eof_put_porpos(unsigned long beat, double porpos, double offset);	//Calls eof_put_porpos_sp() against eof_song
-void eof_reset_lyric_preview_lines(void);	//Resets the preview line variables to 0
-void eof_find_lyric_preview_lines(void);	//Sets the first and second preview line variables
 void eof_emergency_stop_music(void);	//Stops audio playback
 void eof_fix_catalog_selection(void);	//Ensures that a valid catalog entry is active, if any
 unsigned long eof_count_selected_and_unselected_notes(unsigned long *total);
@@ -801,8 +853,8 @@ int eof_set_display_mode(unsigned long width, unsigned long height);
 	//Returns 0 on error, 1 on success or 2 if a display alteration (enabling x2 zoom or setting a custom window width) fails
 void eof_set_3d_projection(void);	//Sets the 3d projection by calling ocd3d_set_projection() with the screen dimensions and vanishing coordinate
 void eof_determine_phrase_status(EOF_SONG *sp, unsigned long track);
-	//Re-applies the HOPO, SP, trill and tremolo status of each note in the specified track, as well as deleting empty SP, Solo, trill, tremolo and arpeggio phrases
-void eof_cat_track_difficulty_string(char *str);	//Concatenates the current track name and difficulty name/number to the specified string
+	//Re-applies the HOPO, SP, solo, trill, tremolo, slider and kick drum lane status of each note in the specified track, as well as deleting empty SP, Solo, trill, tremolo, arpeggio, slider and kick drum lane phrases
+void eof_cat_track_difficulty_string(char *str, unsigned long buffersize);	//Concatenates the current track name and difficulty name/number to the specified string, which is an array of the specified number of bytes in size
 void eof_fix_window_title(void);
 int eof_load_ogg_quick(char * filename);
 	//Loads the specified OGG file with no error recovery
@@ -907,7 +959,7 @@ void eof_read_global_keys(void);	//Reads and acts on various keyboard combinatio
 void eof_lyric_logic(void);	//Performs various vocal editor logic
 void eof_note_logic(void);	//Performs various note catalog logic
 void eof_logic(void);		//Performs various editor logic
-void eof_render_lyric_preview(BITMAP * bp);	//Renders lyric preview lines (found by eof_find_lyric_preview_lines()) to the specified bitmap
+void eof_render_lyric_preview(BITMAP * bp);	//Renders lyric preview lines
 int eof_initialize(int argc, char * argv[]);	//Initializes various values, checks for crash recovery, parses command line parameters, etc.
 #ifdef ALLEGRO_WINDOWS
 	int eof_initialize_windows(void);	//Performs additional initialization for the Windows platform
@@ -972,5 +1024,13 @@ void eof_draw_dashed_pixel(BITMAP *bmp, int x, int y, int d);
 	//To configure the drawing parameters, call this function with bmp having a value of NULL, x being the number of consecutive pixels to render and y being the consecutive number of pixels to skip
 void eof_draw_dashed_line(BITMAP *bmp, int x1, int y1, int x2, int y2, int color, unsigned drawpixels, unsigned skippixels);
 	//Uses eof_draw_dashed_pixel() and do_line() to render the specified line as a dashed line, where each rendered segment is drawpixels long and each non-rendered segment is skippixels long
+
+void eof_build_heatmap(void);
+	//Allocates memory to store heatmap data if memory has not been allocated to eof_heatmap yet
+	//Builds eof_heatmap[] based on the notes in the active track difficulty
+void eof_render_heatmap(void);
+	//Render the heatmap in place of the seek bar if eof_display_heatmap is nonzero
+void eof_destroy_heatmap(void);
+	//Frees eof_heatmap if it isn't NULL, resets some heatmap variables
 
 #endif

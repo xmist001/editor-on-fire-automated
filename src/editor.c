@@ -16,7 +16,6 @@
 #include "midi.h"
 #include "mix.h"
 #include "note.h"		//For EOF_LYRIC_PERCUSSION definition
-#include "pathing.h"
 #include "player.h"
 #include "rs.h"
 #include "song.h"
@@ -52,7 +51,7 @@ EOF_SNAP_DATA eof_tail_snap;
 
 void eof_select_beat(unsigned long beat)
 {
-	eof_log("eof_select_beat() entered", 1);
+	eof_log("eof_select_beat() entered", 3);
 
 	if(!eof_song || (beat >= eof_song->beats))
 		return;
@@ -532,6 +531,53 @@ void eof_snap_length_logic(EOF_SNAP_DATA * sp)
 	}
 }
 
+unsigned long eof_prev_grid_snap(unsigned long pos)
+{
+	EOF_SNAP_DATA temp = {0, 0.0, 0, 0.0, 0, 0, 0, 0.0, {0.0}, {0.0}, 0, 0, 0, 0};
+	unsigned long beat;
+
+	if(!eof_song || (eof_snap_mode == EOF_SNAP_OFF))
+		return 0;
+
+	if(pos == 0)
+		return 0;	//There's no timestamp earlier than 0ms
+
+	pos--;	//Target 1ms earlier so if the target was at the start of a measure, the grid snap logic can go back into the previous beat/measure
+	beat = eof_get_beat(eof_song, pos);	//Find which beat the specified position is in
+	if(!eof_beat_num_valid(eof_song, beat))	//If the seek position is outside the chart
+		return 0;
+
+	if(pos >= eof_song->beat[eof_song->beats - 1]->pos)	//If the specified position is after the last beat marker
+		return 0;
+
+	eof_snap_logic(&temp, pos);				//Find the previous grid snap position that occurs before the specified position
+
+	return temp.previous_snap;
+}
+
+double eof_effective_grid_snap_length(unsigned long pos)
+{
+	EOF_SNAP_DATA temp = {0, 0.0, 0, 0.0, 0, 0, 0, 0.0, {0.0}, {0.0}, 0, 0, 0, 0};
+	unsigned long beat;
+
+	if(!eof_song || (eof_snap_mode == EOF_SNAP_OFF))
+		return 0;
+
+	if(pos == 0)
+		return 0;	//There's no timestamp earlier than 0ms
+
+	beat = eof_get_beat(eof_song, pos);	//Find which beat the specified position is in
+	if(!eof_beat_num_valid(eof_song, beat))	//If the seek position is outside the chart
+		return 0;
+
+	if(pos >= eof_song->beat[eof_song->beats - 1]->pos)	//If the specified position is after the last beat marker
+		return 0;
+
+	eof_snap_logic(&temp, pos);				//Find the previous grid snap position that occurs before the specified position
+
+	return temp.snap_length;
+}
+
 unsigned long eof_next_grid_snap(unsigned long pos)
 {
 	EOF_SNAP_DATA temp = {0, 0.0, 0, 0.0, 0, 0, 0, 0.0, {0.0}, {0.0}, 0, 0, 0, 0};
@@ -721,6 +767,10 @@ unsigned long eof_get_position_minus_one_grid_snap_length(unsigned long pos, int
 {
 	char eof_snap_mode_bak, eof_custom_snap_measure_bak;
 	int eof_snap_interval_bak;
+	unsigned long prevpos;
+
+	if(pos < 1)
+		return ULONG_MAX;	//Can't determine length of grid snap before 0ms
 
 	//Back up current grid snap settings
 	eof_snap_mode_bak = eof_snap_mode;
@@ -732,19 +782,30 @@ unsigned long eof_get_position_minus_one_grid_snap_length(unsigned long pos, int
 	eof_custom_snap_measure = per_measure;	//Selects either per-beat or per-measure grid snap
 	eof_snap_interval = intervals;	//The number of intervals per beat/measure
 
-	eof_snap_logic(&eof_tail_snap, pos);	//Find note gap size
+	prevpos = eof_prev_grid_snap(pos);	//Find the grid snap position immediately before pos
+	if(!prevpos)
+	{	//If the position one note gap before the specified position is not valid
+		prevpos = ULONG_MAX;	//Position not found
+	}
 
+///Experimental logic
+/*
+	unsigned long snap_length_int;
+	double snap_length;
+
+	snap_length = eof_effective_grid_snap_length(pos - 1);
+	snap_length_int = snap_length + 0.5;	//Round grid snap length to nearest ms
+	if(pos < snap_length_int)
+		prevpos = 0;
+	else
+		prevpos = pos - snap_length_int;
+*/
 	//Restore original grid snap settings
 	eof_snap_mode = eof_snap_mode_bak;
 	eof_custom_snap_measure = eof_custom_snap_measure_bak;
 	eof_snap_interval = eof_snap_interval_bak;
 
-	if(eof_tail_snap.snap_length > pos)
-	{	//If the position one note gap before the specified position is not valid
-		return ULONG_MAX;	//Position not found
-	}
-
-	return ((double)pos - eof_tail_snap.snap_length) + 0.5;	//Round to nearest ms
+	return prevpos;
 }
 
 int eof_is_any_beat_interval_position(unsigned long pos, unsigned long *beat, unsigned char *intervalvalue, unsigned char *intervalnum, unsigned long *closestintervalpos, int midi_friendly)
@@ -908,7 +969,6 @@ if(eof_key_code == KEY_PAUSE)
 
 	if(eof_song_loaded)
 	{
-
 	}
 }
 
@@ -1254,7 +1314,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 
 	/* previous chord name match (CTRL+SHIFT+W)  */
 	/* add catalog entry (SHIFT+W) */
-	/* mark star power (CTRL+W) */
+	/* mark star power (CTRL+W, unless Rocksmith focus preference is in effect due to this menu function being hidden) */
 	/* previous catalog entry (W) */
 	if(eof_key_char == 'w')
 	{
@@ -1272,7 +1332,8 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 		}
 		else if(!KEY_EITHER_SHIFT && KEY_EITHER_CTRL)
 		{	//SHIFT is not held but CTRL is
-			(void) eof_menu_star_power_mark();
+			if(!eof_rocksmith_focus)
+				(void) eof_menu_star_power_mark();	//If Rocksmith focus is not in effect, this menu function is not hidden, so allow the keyboard shortcut to be used
 			eof_use_key();
 		}
 		else if(!KEY_EITHER_SHIFT && !KEY_EITHER_CTRL)
@@ -1464,11 +1525,11 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 		if(eof_tab_released)
 		{	//Only process one Tab shortcut per press and release of the Tab key
 			if(KEY_EITHER_CTRL)
-			{	//Track numbering begins at 1 instead of 0
-				unsigned long original_track = eof_selected_track;
+			{	//CTRL is held
+				unsigned long original_track = eof_selected_track;	//Track numbering begins at 1 instead of 0
 
-				if(KEY_EITHER_SHIFT)	//Shift instrument back 1 number
-				{
+				if(KEY_EITHER_SHIFT)
+				{	//Shift track back 1 number
 					eof_shift_used = 1;	//Track that the SHIFT key was used
 
 					do{
@@ -1477,17 +1538,32 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 						else
 							(void) eof_menu_track_selected_track_number(EOF_TRACKS_MAX - 1, 1);	//Wrap around
 
+						if(eof_rocksmith_focus)
+						{	//If non Rocksmith related tracks are to be hidden
+							if(!eof_track_is_vocal_track(eof_song, eof_selected_track) && !eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+							{	//If the would-be active track is neither the vocal track nor any pro guitar track
+								continue;	//Iterate to the next track
+							}
+						}
 						if(!eof_ctrl_tab_skip_empty_tracks || eof_get_track_size_all(eof_song, eof_selected_track))
 							break;	//If the user preference is for CTRL+SHIFT+TAB to skip changing to empty tracks, and this track is not empty, break from loop
 					}while(original_track != eof_selected_track);	//Repeat up until the same track is reached again
 				}
-				else					//Shift instrument forward 1 number
-				{
+				else
+				{	//Shift track forward 1 number
 					do{
 						if(eof_selected_track < EOF_TRACKS_MAX - 1)
 							(void) eof_menu_track_selected_track_number(eof_selected_track + 1, 1);
 						else
 							(void) eof_menu_track_selected_track_number(EOF_TRACKS_MIN, 1);	//Wrap around
+
+						if(eof_rocksmith_focus)
+						{	//If non Rocksmith related tracks are to be hidden
+							if(!eof_track_is_vocal_track(eof_song, eof_selected_track) && !eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+							{	//If the would-be active track is neither the vocal track nor any pro guitar track
+								continue;	//Iterate to the next track
+							}
+						}
 
 						if(!eof_ctrl_tab_skip_empty_tracks || eof_get_track_size_all(eof_song, eof_selected_track))
 							break;	//If the user preference is for CTRL+TAB to skip changing to empty tracks, and this track is not empty, break from loop
@@ -1495,11 +1571,11 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				}
 			}
 			else
-			{
+			{	//CTRL is not held
 				unsigned char eof_note_type_max = eof_set_active_difficulty(eof_note_type);	//Determine the number of usable difficulties in the active track
 
 				if(KEY_EITHER_SHIFT)
-				{
+				{	//Shift difficulty back 1 number
 					eof_shift_used = 1;	//Track that the SHIFT key was used
 					if(eof_note_type == 0)
 					{	//Wrap around
@@ -1511,7 +1587,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 					}
 				}
 				else
-				{
+				{	//Shift difficulty forward 1 number
 					if(eof_note_type >= eof_note_type_max)
 					{	//Wrap around
 						eof_note_type = 0;
@@ -1521,8 +1597,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 						eof_note_type++;
 					}
 				}
-				eof_fix_window_title();
-				(void) eof_detect_difficulties(eof_song, eof_selected_track);
+				eof_set_active_difficulty(eof_note_type);
 			}
 			eof_mix_find_claps();
 			eof_mix_start_helper();
@@ -1584,7 +1659,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 
 	/* rewind (Left arrow, non Feedback input methods) */
 	/* Decrease grid snap (Left arrow, Feedback input method)*/
-	/* move note start position (ALT+Right arrow) */
+	/* move note start position (ALT+Left arrow) */
 	if(key[KEY_LEFT])
 	{
 		if(KEY_EITHER_ALT)
@@ -1917,94 +1992,103 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 	/* seek backward one grid snap (Down, Feedback input method, normal seek controls) */
 	/* seek backward (Down, Feedback style seek direction controls) */
 	/* pitched transpose down (SHIFT+Down in a pro guitar track, non Feedback input modes) */
+	/* move note position (ALT+Down arrow) */
 	if(key[KEY_DOWN])
 	{
-		if(KEY_EITHER_SHIFT)
-		{	//SHIFT is held
-			if(eof_vocals_selected)
-			{	//The vocal track is active
-				if(KEY_EITHER_CTRL)
-				{	//Both CTRL and SHIFT are held
-					eof_shift_used = 1;	//Track that the SHIFT key was used
-					eof_vocals_offset -= 12;
-				}
-				else if(eof_input_mode != EOF_INPUT_FEEDBACK)
-				{	//Only SHIFT is held, a non feedback input mode is in use
-					eof_shift_used = 1;	//Track that the SHIFT key was used
-					eof_vocals_offset--;
-				}
-				else if(eof_music_paused && !eof_music_catalog_playback)
-				{	//Only SHIFT is held, the chart is paused and feedback input mode is in use
-					(void) eof_menu_song_seek_previous_grid_snap();
-				}
-				if(eof_vocals_offset < EOF_LYRIC_PITCH_MIN)
-				{
-					eof_vocals_offset = EOF_LYRIC_PITCH_MIN;
-				}
-			}
-			else
-			{	//A non vocal track is active
-				if(KEY_EITHER_CTRL)
-				{	//Both CTRL and SHIFT are held
-					char format = eof_song->track[eof_selected_track]->track_format;	//Remember what format this track is
-					eof_shift_used = 1;	//Track that the SHIFT key was used
-					do{	//Cycle track backward until one of the same format is reached
-						if(eof_selected_track > EOF_TRACKS_MIN)
-						{	//If this isn't the first usable track in the project
-							eof_selected_track--;
-						}
-						else
-						{
-							eof_selected_track = EOF_TRACKS_MAX - 1;	//Otherwise wrap around to the last usable track
-						}
-					}while(eof_song->track[eof_selected_track]->track_format != format);
-					(void) eof_menu_track_selected_track_number(eof_selected_track, 1);	//Set the track
-					eof_mix_find_claps();		//Update sound cues
-				}
-				else if(eof_input_mode != EOF_INPUT_FEEDBACK)
-				{	//Only SHIFT is held, a non feedback input mode is in use
-					if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
-					{
+		if(KEY_EITHER_ALT)
+		{
+			(void) eof_menu_note_move_note_pos();
+			eof_use_key();
+		}
+		else
+		{
+			if(KEY_EITHER_SHIFT)
+			{	//SHIFT is held
+				if(eof_vocals_selected)
+				{	//The vocal track is active
+					if(KEY_EITHER_CTRL)
+					{	//Both CTRL and SHIFT are held
 						eof_shift_used = 1;	//Track that the SHIFT key was used
-						(void) eof_menu_note_pitched_transpose_down();
+						eof_vocals_offset -= 12;
+					}
+					else if(eof_input_mode != EOF_INPUT_FEEDBACK)
+					{	//Only SHIFT is held, a non feedback input mode is in use
+						eof_shift_used = 1;	//Track that the SHIFT key was used
+						eof_vocals_offset--;
+					}
+					else if(eof_music_paused && !eof_music_catalog_playback)
+					{	//Only SHIFT is held, the chart is paused and feedback input mode is in use
+						(void) eof_menu_song_seek_previous_grid_snap();
+					}
+					if(eof_vocals_offset < EOF_LYRIC_PITCH_MIN)
+					{
+						eof_vocals_offset = EOF_LYRIC_PITCH_MIN;
 					}
 				}
-				else if(eof_music_paused && !eof_music_catalog_playback)
-				{	//Only SHIFT is held, the chart is paused and feedback input mode is in use
-					eof_shift_used = 1;	//Track that the SHIFT key was used
-					(void) eof_menu_song_seek_previous_grid_snap();
+				else
+				{	//A non vocal track is active
+					if(KEY_EITHER_CTRL)
+					{	//Both CTRL and SHIFT are held
+						char format = eof_song->track[eof_selected_track]->track_format;	//Remember what format this track is
+						eof_shift_used = 1;	//Track that the SHIFT key was used
+						do{	//Cycle track backward until one of the same format is reached
+							if(eof_selected_track > EOF_TRACKS_MIN)
+							{	//If this isn't the first usable track in the project
+								eof_selected_track--;
+							}
+							else
+							{
+								eof_selected_track = EOF_TRACKS_MAX - 1;	//Otherwise wrap around to the last usable track
+							}
+						}while(eof_song->track[eof_selected_track]->track_format != format);
+						(void) eof_menu_track_selected_track_number(eof_selected_track, 1);	//Set the track
+						eof_mix_find_claps();		//Update sound cues
+					}
+					else if(eof_input_mode != EOF_INPUT_FEEDBACK)
+					{	//Only SHIFT is held, a non feedback input mode is in use
+						if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+						{
+							eof_shift_used = 1;	//Track that the SHIFT key was used
+							(void) eof_menu_note_pitched_transpose_down();
+						}
+					}
+					else if(eof_music_paused && !eof_music_catalog_playback)
+					{	//Only SHIFT is held, the chart is paused and feedback input mode is in use
+						eof_shift_used = 1;	//Track that the SHIFT key was used
+						(void) eof_menu_song_seek_previous_grid_snap();
+					}
 				}
 			}
-		}
-		else if(eof_music_paused && !eof_music_catalog_playback)
-		{	//Shift is not held and chart is paused
-			if(KEY_EITHER_CTRL)
-			{
-				if(eof_vocals_selected)
-				{	/* transpose down octave */
-					(void) eof_menu_note_transpose_down_octave();	//Move down 12 pitches at once, performing a single undo beforehand
-				}
-				else if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
-				{	/* toggle slide down */
-					(void) eof_menu_note_toggle_slide_down();
-				}
-			}
-			else
-			{	//Neither SHIFT nor CTRL are held
-				if(eof_input_mode == EOF_INPUT_FEEDBACK)
+			else if(eof_music_paused && !eof_music_catalog_playback)
+			{	//Shift is not held and chart is paused
+				if(KEY_EITHER_CTRL)
 				{
-					(void) eof_menu_song_seek_previous_grid_snap();
+					if(eof_vocals_selected)
+					{	/* transpose down octave */
+						(void) eof_menu_note_transpose_down_octave();	//Move down 12 pitches at once, performing a single undo beforehand
+					}
+					else if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+					{	/* toggle slide down */
+						(void) eof_menu_note_toggle_slide_down();
+					}
 				}
 				else
-				{
-					(void) eof_menu_note_transpose_down();
+				{	//Neither SHIFT nor CTRL are held
+					if(eof_input_mode == EOF_INPUT_FEEDBACK)
+					{
+						(void) eof_menu_song_seek_previous_grid_snap();
+					}
+					else
+					{
+						(void) eof_menu_note_transpose_down();
+					}
 				}
-			}
-			if(eof_vocals_selected && eof_mix_vocal_tones_enabled && (eof_selection.current < eof_song->vocal_track[tracknum]->lyrics) && (eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->note != EOF_LYRIC_PERCUSSION))
-			{	//The down arrow key transposes the selected lyric, and should trigger the vocal tones cue
-				if(eof_input_mode != EOF_INPUT_FEEDBACK)
-				{	//Except for Feedback input mode, which performs a seeks instead of a transpose
-					eof_mix_play_note(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->note);
+				if(eof_vocals_selected && eof_mix_vocal_tones_enabled && (eof_selection.current < eof_song->vocal_track[tracknum]->lyrics) && (eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->note != EOF_LYRIC_PERCUSSION))
+				{	//The down arrow key transposes the selected lyric, and should trigger the vocal tones cue
+					if(eof_input_mode != EOF_INPUT_FEEDBACK)
+					{	//Except for Feedback input mode, which performs a seeks instead of a transpose
+						eof_mix_play_note(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->note);
+					}
 				}
 			}
 		}
@@ -2225,10 +2309,10 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 		}
 	}
 
-	/* Edit note fingering (CTRL+F)*/
+	/* Selectively edit note fingering (CTRL+F)*/
 	if((eof_key_char == 'f') && KEY_EITHER_CTRL && !KEY_EITHER_SHIFT)
 	{
-		(void) eof_menu_note_edit_pro_guitar_note_fingers();
+		(void) eof_menu_note_selectively_edit_pro_guitar_note_fingers();
 		eof_use_key();
 	}
 
@@ -2398,7 +2482,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 
 	if((eof_input_mode == EOF_INPUT_CLASSIC) || (eof_input_mode == EOF_INPUT_HOLD))
 	{	//If the input method is classic or hold
-		if((eof_key_code == KEY_ENTER) && (eof_music_pos.value - eof_av_delay >= eof_song->beat[0]->pos) && !KEY_EITHER_SHIFT && !KEY_EITHER_CTRL)
+		if((eof_key_code == KEY_ENTER) && (EOF_SEEK_POS >= eof_song->beat[0]->pos) && !KEY_EITHER_SHIFT && !KEY_EITHER_CTRL)
 		{	//If the user pressed enter and the current seek position is not left of the first beat marker, and neither SHIFT nor CTRL are held
 			/* place note with default length if song is paused */
 			if(eof_music_paused)
@@ -2409,7 +2493,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 					notelen = 1;
 				}
 				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-				new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_pen_note.note, eof_music_pos.value - eof_av_delay, notelen, eof_note_type, NULL);
+				new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_pen_note.note, EOF_SEEK_POS, notelen, eof_note_type, NULL);
 				eof_use_key();
 			}
 
@@ -2418,7 +2502,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 			{
 				if(!eof_entering_note_note)
 				{
-					new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_pen_note.note, eof_music_pos.value - eof_av_delay, eof_snap.length, eof_note_type, NULL);
+					new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_pen_note.note, EOF_SEEK_POS, eof_snap.length, eof_note_type, NULL);
 					if(new_note)
 					{
 						eof_entering_note_note = new_note;
@@ -2427,7 +2511,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				}
 				else
 				{
-					eof_entering_note_note->length = (eof_music_pos.value - eof_av_delay) - eof_entering_note_note->pos - 10;
+					eof_entering_note_note->length = (EOF_SEEK_POS) - eof_entering_note_note->pos - 10;
 				}
 			}
 			if(new_note)
@@ -2509,7 +2593,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				eof_phase_cancellation ^= 1;
 			}
 			eof_use_key();
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 		}
 	}
 
@@ -2528,7 +2612,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				eof_center_isolation ^= 1;
 			}
 			eof_use_key();
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 		}
 	}
 
@@ -2620,11 +2704,11 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				eof_prepare_undo(EOF_UNDO_TYPE_RECORD);
 				if(eof_vocals_selected)
 				{
-					new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_vocals_offset, eof_music_pos.value - eof_av_delay - eof_guitar.delay, 1, 0, "");
+					new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_vocals_offset, EOF_SEEK_POS - eof_guitar.delay, 1, 0, "");
 				}
 				else
 				{
-					new_note = eof_track_add_create_note(eof_song, eof_selected_track, bitmask, eof_music_pos.value - eof_av_delay - eof_guitar.delay, 1, eof_note_type, NULL);
+					new_note = eof_track_add_create_note(eof_song, eof_selected_track, bitmask, EOF_SEEK_POS - eof_guitar.delay, 1, eof_note_type, NULL);
 					if(new_note)
 					{	///Don't bother processing auto drum statuses such as eof_mark_drums_as_cymbal, since this logic is explicitly not for drum tracks
 						eof_entering_note_note = new_note;
@@ -2653,10 +2737,10 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				{	//Strum button is pressed while a fret is held
 					if(eof_entering_note && eof_entering_note_lyric)
 					{
-						eof_entering_note_lyric->length = (eof_music_pos.value - eof_av_delay - eof_guitar.delay) - eof_entering_note_lyric->pos - 10;
+						eof_entering_note_lyric->length = (EOF_SEEK_POS - eof_guitar.delay) - eof_entering_note_lyric->pos - 10;
 					}
 					eof_prepare_undo(EOF_UNDO_TYPE_RECORD);
-					new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, eof_vocals_offset, eof_music_pos.value - eof_av_delay - eof_guitar.delay, 1, 0, "");
+					new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, eof_vocals_offset, EOF_SEEK_POS - eof_guitar.delay, 1, 0, "");
 					if(new_lyric)
 					{
 						eof_entering_note_lyric = new_lyric;
@@ -2670,11 +2754,11 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 					if(eof_snote != eof_last_snote)
 					{
 						eof_entering_note = 0;
-						eof_entering_note_lyric->length = (eof_music_pos.value - eof_av_delay - eof_guitar.delay) - eof_entering_note_lyric->pos - 10;
+						eof_entering_note_lyric->length = (EOF_SEEK_POS - eof_guitar.delay) - eof_entering_note_lyric->pos - 10;
 					}
 					else
 					{
-						eof_entering_note_lyric->length = (eof_music_pos.value - eof_av_delay - eof_guitar.delay) - eof_entering_note_lyric->pos - 10;
+						eof_entering_note_lyric->length = (EOF_SEEK_POS - eof_guitar.delay) - eof_entering_note_lyric->pos - 10;
 					}
 					eof_track_fixup_notes(eof_song, eof_selected_track, 1);
 				}
@@ -2727,10 +2811,10 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 					{	//If a note is being added from this strum
 						if(eof_entering_note && eof_entering_note_note)
 						{
-							eof_entering_note_note->length = (eof_music_pos.value - eof_av_delay - eof_guitar.delay) - eof_entering_note_note->pos - 10;
+							eof_entering_note_note->length = (EOF_SEEK_POS - eof_guitar.delay) - eof_entering_note_note->pos - 10;
 						}
 						eof_prepare_undo(EOF_UNDO_TYPE_RECORD);
-						new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_snote, eof_music_pos.value - eof_av_delay - eof_guitar.delay, 1, eof_note_type, NULL);
+						new_note = eof_track_add_create_note(eof_song, eof_selected_track, eof_snote, EOF_SEEK_POS - eof_guitar.delay, 1, eof_note_type, NULL);
 						if(new_note)
 						{	///Don't bother processing auto drum statuses such as eof_mark_drums_as_cymbal, since this logic is explicitly not for drum tracks
 							unsigned long notenum = eof_get_track_size(eof_song, eof_selected_track) - 1;	//The index of the new note
@@ -2748,7 +2832,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				}//If the user strummed
 				if(eof_entering_note && eof_entering_note_note)
 				{
-					eof_entering_note_note->length = (eof_music_pos.value - eof_av_delay - eof_guitar.delay) - eof_entering_note_note->pos - 10;
+					eof_entering_note_note->length = (EOF_SEEK_POS - eof_guitar.delay) - eof_entering_note_note->pos - 10;
 					if(eof_snote != eof_last_snote)
 					{
 						eof_entering_note = 0;
@@ -2817,8 +2901,10 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 			if(!KEY_EITHER_CTRL || (KEY_EITHER_CTRL && KEY_EITHER_SHIFT))
 			{	//If CTRL is not held or if both CTRL and SHIFT are held
 				unsigned long reductionvalue = 100;	//Default decrease length when grid snap is disabled
+				int halve = 0;	//By default, shorten by a full grid snap
+
 				if(eof_snap_mode == EOF_SNAP_OFF)
-				{
+				{	//Adjust based on milliseconds
 					if(KEY_EITHER_SHIFT)
 					{
 						eof_shift_used = 1;	//Track that the SHIFT key was used
@@ -2833,10 +2919,14 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 					}
 				}
 				else
-				{
+				{	//Adjust based on grid snap
 					reductionvalue = 0;	//Will indicate to eof_adjust_note_length() to use the grid snap value
+					if(KEY_EITHER_SHIFT)
+					{
+						halve = 1;	//Lengthen by half a grid snap
+					}
 				}
-				eof_adjust_note_length(eof_song, eof_selected_track, reductionvalue, -1);	//Decrease selected notes by the appropriate length
+				eof_adjust_note_length(eof_song, eof_selected_track, reductionvalue, -1, halve);	//Decrease selected notes by the appropriate length
 				eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, ULONG_MAX);	//Enforce the variable note gap for all selected lyrics if appropriate
 			}
 			else
@@ -2858,14 +2948,6 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				{	//Otherwise move by one grid snap
 					(void) eof_menu_note_move_by_grid_snap(-1, &undo_made);
 				}
-				if(eof_song->tags->highlight_unsnapped_notes || eof_notes_panel_wants_grid_snap_data)
-				{	//If the user has enabled the dynamic highlighting of non grid snapped notes or the notes panel wants this information
-					eof_track_remove_highlighting(eof_song, eof_selected_track, 1);	//Remove existing temporary highlighting from the track
-					eof_song_highlight_non_grid_snapped_notes(eof_song, eof_selected_track);	//Re-create the temporary highlighting as appropriate
-					if(eof_song->tags->highlight_arpeggios)
-						eof_song_highlight_arpeggios(eof_song, eof_selected_track);	//Re-create the arpeggio highlighting as appropriate
-					(void) eof_detect_difficulties(eof_song, eof_selected_track);	//Update arrays for note set population and highlighting to reflect the active track
-				}
 			}
 			eof_use_key();
 		}
@@ -2877,6 +2959,8 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 			if(!KEY_EITHER_CTRL || (KEY_EITHER_CTRL && KEY_EITHER_SHIFT))
 			{	//If CTRL is not held or if both CTRL and SHIFT are held
 				unsigned long increasevalue = 100;	//Default increase length when grid snap is disabled
+				int halve = 0;	//By default, lengthen by a full grid snap
+
 				if(eof_snap_mode == EOF_SNAP_OFF)
 				{
 					if(KEY_EITHER_SHIFT)
@@ -2895,8 +2979,12 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				else
 				{
 					increasevalue = 0;	//Will indicate to eof_adjust_note_length() to use the grid snap value
+					if(KEY_EITHER_SHIFT)
+					{
+						halve = 1;	//Lengthen by half a grid snap
+					}
 				}
-				eof_adjust_note_length(eof_song, eof_selected_track, increasevalue, 1);		//Increase selected notes by the appropriate length
+				eof_adjust_note_length(eof_song, eof_selected_track, increasevalue, 1, halve);		//Increase selected notes by the appropriate length
 				eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, ULONG_MAX);	//Enforce the variable note gap for all selected lyrics if appropriate
 			}
 			else
@@ -2917,14 +3005,6 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				else
 				{	//Otherwise move by one grid snap
 					(void) eof_menu_note_move_by_grid_snap(1, &undo_made);
-				}
-				if(eof_song->tags->highlight_unsnapped_notes || eof_notes_panel_wants_grid_snap_data)
-				{	//If the user has enabled the dynamic highlighting of non grid snapped notes or the notes panel wants this information
-					eof_track_remove_highlighting(eof_song, eof_selected_track, 1);	//Remove existing temporary highlighting from the track
-					eof_song_highlight_non_grid_snapped_notes(eof_song, eof_selected_track);	//Re-create the highlighting as appropriate
-					if(eof_song->tags->highlight_arpeggios)
-						eof_song_highlight_arpeggios(eof_song, eof_selected_track);	//Re-create the arpeggio highlighting as appropriate
-					(void) eof_detect_difficulties(eof_song, eof_selected_track);	//Update arrays for note set population and highlighting to reflect the active track
 				}
 			}
 			eof_use_key();
@@ -3022,7 +3102,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				if(eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
 				{	//If a drum track is active
 					eof_shift_used = 1;	//Track that the SHIFT key was used
-					(void) eof_menu_note_toggle_flam();
+					(void) eof_menu_note_toggle_generic_flam();
 					eof_use_key();
 				}
 			}
@@ -3079,6 +3159,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 	/* toggle harmonic (CTRL+H in a pro guitar track) */
 	/* toggle pinch harmonic (SHIFT+H in a pro guitar track) */
 	/* mark handshape phrase (CTRL+SHIFT+H in a pro guitar track) */
+	/* toggle high density (CTRL+ALT+H in a pro guitar track) */
 		if((eof_key_char == 'h') && !KEY_EITHER_ALT)
 		{
 			if(KEY_EITHER_CTRL)
@@ -3105,7 +3186,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				}
 				else
 				{	//SHIFT is not held
-					if(eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+					if(eof_track_is_legacy_track(eof_song, eof_selected_track))
 					{	//Cycle HO/PO
 						(void) eof_menu_hopo_cycle();
 					}
@@ -3116,6 +3197,14 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				}
 			}
 			eof_use_key();
+		}
+		else
+		{
+			if(KEY_EITHER_CTRL && KEY_EITHER_ALT)
+			{	//CTRL and ALT are held
+				(void) eof_menu_note_toggle_rs_high_density();
+				eof_use_key();
+			}
 		}
 
 	/* toggle unpitched slide (CTRL+U in a pro guitar track) */
@@ -3211,8 +3300,8 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 	/* split lyric (SHIFT+S in PART VOCALS) */
 		if((eof_key_char == 's') && !KEY_EITHER_CTRL && KEY_EITHER_SHIFT)
 		{	//S and SHIFT are held, but CTRL is not
-			if((eof_song->track[eof_selected_track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) && (eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT))
-			{	//If this is a 5 lane guitar/bass track
+			if(eof_track_is_legacy_guitar(eof_song, eof_selected_track))
+			{	//If this is a legacy guitar/bass track
 				eof_shift_used = 1;	//Track that the SHIFT key was used
 				(void) eof_menu_slider_mark();
 				eof_use_key();
@@ -3516,6 +3605,16 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 				}
 			}//If SHIFT is held, but CTRL is not
 		}//If the active track is a pro guitar track
+
+	/* edit lyric (N in PART VOCALS) */
+		if((eof_key_char == 'n') && eof_vocals_selected && (eof_selection.track == EOF_TRACK_VOCALS) && (eof_selection.current < eof_song->vocal_track[tracknum]->lyrics))
+		{	//If N is pressed, PART VOCALS is active, and one of its lyrics is the current selected lyric
+			if(!KEY_EITHER_SHIFT && !KEY_EITHER_CTRL && !KEY_EITHER_WIN)
+			{	//Neither SHIFT nor CTRL nor Windows key are held
+				(void) eof_edit_lyric_dialog();
+				eof_use_key();
+			}
+		}
 
 	/* set BEATABLE slide to lane (CTRL+~, CTRL+# in a BEATABLE track) */
 		if(KEY_EITHER_CTRL && !KEY_EITHER_SHIFT)
@@ -4048,7 +4147,7 @@ if(KEY_EITHER_ALT && (eof_key_code == KEY_V))
 							}
 							if(eof_input_mode == EOF_INPUT_FEEDBACK)
 							{	//If Feedback input mode is in use, insert a single gem at the seek position
-								targetpos = eof_music_pos.value - eof_av_delay;
+								targetpos = EOF_SEEK_POS;
 								eof_pen_note.note = bitmask;
 							}
 							else
@@ -4365,7 +4464,7 @@ void eof_editor_drum_logic(void)
 	int bitmask;	//Used for simplifying note placement logic
 	EOF_NOTE * new_note = NULL;
 
-	eof_log("eof_editor_drum_logic() entered", 2);
+//	eof_log("eof_editor_drum_logic() entered", 2);
 
 	if(eof_drums.button[0].held)
 	{
@@ -4407,7 +4506,7 @@ void eof_editor_drum_logic(void)
 	{
 		eof_held_5 = 0;
 	}
-	if(eof_entering_note_note && (eof_music_pos.value - eof_av_delay - eof_drums.delay >= eof_entering_note_note->pos + 50))
+	if(eof_entering_note_note && (EOF_SEEK_POS - eof_drums.delay >= eof_entering_note_note->pos + 50))
 	{
 		eof_entering_note_note = NULL;
 	}
@@ -4436,13 +4535,13 @@ void eof_editor_drum_logic(void)
 	if(bitmask)
 	{
 		eof_prepare_undo(EOF_UNDO_TYPE_RECORD);
-		if(eof_entering_note_note && (eof_music_pos.value - eof_av_delay - eof_drums.delay < eof_entering_note_note->pos + 50))
+		if(eof_entering_note_note && (EOF_SEEK_POS - eof_drums.delay < eof_entering_note_note->pos + 50))
 		{	//If altering an existing note
 			eof_entering_note_note->note |= bitmask;
 		}
 		else
 		{	//If creating a new note
-			new_note = eof_track_add_create_note(eof_song, eof_selected_track, bitmask, eof_music_pos.value - eof_av_delay - eof_drums.delay, 1, eof_note_type, NULL);
+			new_note = eof_track_add_create_note(eof_song, eof_selected_track, bitmask, EOF_SEEK_POS - eof_drums.delay, 1, eof_note_type, NULL);
 			if(new_note)
 			{
 				if(eof_mark_drums_as_cymbal)
@@ -4472,7 +4571,7 @@ void eof_editor_logic(void)
 {
 //	eof_log("eof_editor_logic() entered");
 
-	unsigned long i, note, notepos, numtabs;
+	unsigned long i, note, notepos;
 	unsigned long tracknum;
 	unsigned long bitmask = 0;	//Used to reduce duplicated logic
 	EOF_NOTE * new_note = NULL;
@@ -4545,7 +4644,7 @@ void eof_editor_logic(void)
 			if(eof_input_mode == EOF_INPUT_FEEDBACK)
 			{	//If Feedback input method is in effect
 				x_tolerance = 2;	//The hover note tracking is much tighter since keyboard seek commands are more precise than mouse controls
-				eof_seek_hover_note = eof_find_hover_note(eof_music_pos.value - eof_av_delay, x_tolerance, 0);	//Find the seek hover note
+				eof_seek_hover_note = eof_find_hover_note(EOF_SEEK_POS, x_tolerance, 0);	//Find the seek hover note
 			}
 
 			if((eof_input_mode == EOF_INPUT_PIANO_ROLL) || (eof_input_mode == EOF_INPUT_REX) || (eof_input_mode == EOF_INPUT_FEEDBACK))
@@ -5220,6 +5319,7 @@ void eof_editor_logic(void)
 				else
 				{	//increase/decrease note length
 					unsigned long adjust = abs(eof_mickey_z) * 100;	//Default adjustment length when grid snap is disabled
+					int halve = 0;	//By default, lengthen by a full grid snap
 
 					if(eof_snap_mode == EOF_SNAP_OFF)
 					{
@@ -5239,16 +5339,18 @@ void eof_editor_logic(void)
 					else
 					{
 						adjust = 0;	//Will indicate to eof_adjust_note_length() to use the grid snap value
+						if(KEY_EITHER_SHIFT)
+						{
+							halve = 1;	//Lengthen by half a grid snap
+						}
 					}
 					if(eof_mickey_z > 0)
 					{	//Decrease note length
-						eof_adjust_note_length(eof_song, eof_selected_track, adjust, -1);	//Decrease selected notes by the appropriate length
-						eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, ULONG_MAX);	//Enforce the variable note gap for all selected lyrics if appropriate
+						eof_adjust_note_length(eof_song, eof_selected_track, adjust, -1, halve);	//Decrease selected notes by the appropriate length
 					}
 					else if(eof_mickey_z < 0)
 					{	//Increase note length
-						eof_adjust_note_length(eof_song, eof_selected_track, adjust, 1);	//Increase selected notes by the appropriate length
-						eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, ULONG_MAX);	//Enforce the variable note gap for all selected lyrics if appropriate
+						eof_adjust_note_length(eof_song, eof_selected_track, adjust, 1, halve);	//Increase selected notes by the appropriate length
 					}
 				}
 			}//If there was scroll wheel activity
@@ -5274,66 +5376,6 @@ void eof_editor_logic(void)
 		}
 	}//If the chart is not paused
 
-	/* select difficulty */
-	numtabs = eof_get_number_displayed_tabs();
-	eof_difficulty_tab_boundary_x1 = 13;
-	eof_difficulty_tab_boundary_x2 = 12 + numtabs * 80 + 12 - 1 - 1;
-	eof_difficulty_tab_boundary_y1 = eof_window_editor->y + 7;
-	eof_difficulty_tab_boundary_y2 = eof_window_editor->y + 20 + 8 - 1;
-	if((eof_scaled_mouse_x >= eof_difficulty_tab_boundary_x1) && (eof_scaled_mouse_x <= eof_difficulty_tab_boundary_x2) && (eof_scaled_mouse_y >= eof_difficulty_tab_boundary_y1) && (eof_scaled_mouse_y <= eof_difficulty_tab_boundary_y2))
-	{	//If the left mouse button is held down and the mouse is over one of the difficulty tabs, and full screen 3d mode isn't in effect
-		eof_mouse_area = 1;
-		if((mouse_b & 1) && !eof_full_screen_3d)
-		{	//If the left mouse button is held down, and full screen 3d mode isn't in effect
-			eof_hover_type = (eof_scaled_mouse_x - 12) / 80;	//Determine which tab number was clicked
-			if(eof_hover_type < 0)
-			{	//Bounds check
-				eof_hover_type = 0;
-			}
-			else if(eof_hover_type >= numtabs)
-			{
-				eof_hover_type = numtabs - 1;
-			}
-			if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
-			{	//If this track is not limited to 5 difficulties
-				if(eof_hover_type == numtabs - 1)
-				{	//If the last tab was clicked
-					eof_hover_type = eof_song->track[eof_selected_track]->numdiffs - 1;	//Change to the highest difficulty in the track
-				}
-				else if(eof_hover_type > 0)
-				{	//If the first tab (which will already change to the track's lowest difficulty) wasn't clicked
-					if(eof_note_type < numtabs / 2)
-					{	//If the tabs represent the lowest difficulties
-						eof_hover_type = eof_hover_type - 1;
-					}
-					else if(eof_note_type >= eof_song->track[eof_selected_track]->numdiffs - (numtabs / 2))
-					{	//If the tabs represent the highest difficulties
-						eof_hover_type = eof_song->track[eof_selected_track]->numdiffs - numtabs + 1 + eof_hover_type;
-					}
-					else
-					{	//If the center tab represents the active difficulty
-						eof_hover_type = eof_hover_type + eof_note_type - (numtabs / 2);
-					}
-				}
-				mouse_b &= ~1;	//Clear the left mouse button status or else the tab logic will run during next loop and cause the highest difficulty to be accepted
-			}
-			if(eof_note_type != eof_hover_type)
-			{
-				eof_note_type = eof_hover_type;
-				eof_mix_find_claps();
-				eof_mix_start_helper();
-				eof_fix_window_title();
-				(void) eof_detect_difficulties(eof_song, eof_selected_track);
-				eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the SP solution structure so it's rebuilt
-				eof_ch_sp_solution = NULL;
-			}
-		}
-	}
-	else
-	{
-		eof_hover_type = -1;
-	}
-
 	if(((mouse_b & 2) || (eof_key_code == KEY_INSERT)) && ((eof_input_mode == EOF_INPUT_REX) || (eof_input_mode == EOF_INPUT_FEEDBACK)))
 	{	//If the right mouse button or Insert key is pressed, a song is loaded and Rex Mundi or Feedback input mode is in use
 		eof_emergency_stop_music();
@@ -5354,6 +5396,12 @@ void eof_editor_logic(void)
 					eof_prepare_menus();
 					(void) do_menu(eof_effective_beat_menu, lpos, mouse_y);
 					eof_clear_input();
+				}
+				else if((eof_scaled_mouse_y >= eof_scroll_bar_boundary_y1) && (eof_scaled_mouse_y <= eof_scroll_bar_boundary_y2))
+				{	//mouse is in the scroll bar area
+					eof_mouse_area = 5;
+					while(mouse_b & 2);	//Wait until the right mouse button is released before proceeding (this depends on automatic mouse polling, so EOF cannot call poll_mouse() manually or this becomes an infinite loop)
+					(void) eof_menu_song_heatmap();	//Toggle the heat map on/off
 				}
 				else if((eof_scaled_mouse_x >= eof_fretboard_boundary_x1) && (eof_scaled_mouse_x <= eof_fretboard_boundary_x2) && (eof_scaled_mouse_y >= eof_fretboard_boundary_y1) && (eof_scaled_mouse_y <= eof_fretboard_boundary_y2))
 				{	//mouse is in the fretboard area
@@ -5514,7 +5562,7 @@ void eof_vocal_editor_logic(void)
 			if(eof_input_mode == EOF_INPUT_FEEDBACK)
 			{	//If Feedback input method is in effect
 				x_tolerance = 2;	//The hover note tracking is much tighter since keyboard seek commands are more precise than mouse controls
-				eof_seek_hover_note = eof_find_hover_note(eof_music_pos.value - eof_av_delay, x_tolerance, 0);	//Find the seek hover note
+				eof_seek_hover_note = eof_find_hover_note(EOF_SEEK_POS, x_tolerance, 0);	//Find the seek hover note
 			}
 
 			if((eof_hover_note >= 0) && !(mouse_b & 1))
@@ -5629,15 +5677,18 @@ void eof_vocal_editor_logic(void)
 							if(eof_selection.range_pos_1 < eof_selection.range_pos_2)
 							{
 								for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-								{
+								{	//For each lyric
+									if(eof_song->vocal_track[tracknum]->lyric[i]->type != eof_note_type_v)
+										continue;	//If the lyric is not in the active vocal set, skip it
+
 									if((eof_song->vocal_track[tracknum]->lyric[i]->pos >= eof_selection.range_pos_1) && (eof_song->vocal_track[tracknum]->lyric[i]->pos <= eof_selection.range_pos_2))
-									{
+									{	//If the lyric is in the range of the selection
 										if(eof_selection.track != EOF_TRACK_VOCALS)
 										{
 											eof_selection.track = EOF_TRACK_VOCALS;
 											memset(eof_selection.multi, 0, sizeof(eof_selection.multi));	//Clear the selected notes array
 										}
-										eof_selection.multi[i] = 1;
+										eof_selection.multi[i] = 1;	//Add the lyric to the selection
 										eof_undo_last_type = EOF_UNDO_TYPE_NONE;
 									}
 								}
@@ -5645,15 +5696,18 @@ void eof_vocal_editor_logic(void)
 							else
 							{
 								for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-								{
+								{	//For each lyric
+									if(eof_song->vocal_track[tracknum]->lyric[i]->type != eof_note_type_v)
+										continue;	//If the lyric is not in the active vocal set, skip it
+
 									if((eof_song->vocal_track[tracknum]->lyric[i]->pos >= eof_selection.range_pos_2) && (eof_song->vocal_track[tracknum]->lyric[i]->pos <= eof_selection.range_pos_1))
-									{
+									{	//If the lyric is in the range of the selection
 										if(eof_selection.track != EOF_TRACK_VOCALS)
 										{
 											eof_selection.track = EOF_TRACK_VOCALS;
 											memset(eof_selection.multi, 0, sizeof(eof_selection.multi));	//Clear the selected notes array
 										}
-										eof_selection.multi[i] = 1;
+										eof_selection.multi[i] = 1;	//Add the lyric to the selection
 										eof_undo_last_type = EOF_UNDO_TYPE_NONE;
 									}
 								}
@@ -5840,7 +5894,7 @@ void eof_vocal_editor_logic(void)
 						{	//If notes are to be moved
 							eof_auto_adjust_sections(eof_song, EOF_TRACK_VOCALS, move_offset, move_direction, 0, &undo_made);	//Move lyric sections accordingly
 							for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-							{	//For each lyric in the track
+							{	//For each lyric
 								notepos = eof_get_note_pos(eof_song, eof_selected_track, i);
 								if((eof_selection.track != eof_selected_track) || !eof_selection.multi[i])
 									continue;	//If this lyric is not selected, skip it
@@ -5884,9 +5938,9 @@ void eof_vocal_editor_logic(void)
 							if(revert)
 							{
 								for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-								{
+								{	//For each lyric
 									if((eof_selection.track == eof_selected_track) && eof_selection.multi[i])
-									{
+									{	//If the lyric is selected
 										eof_song->vocal_track[tracknum]->lyric[i]->pos -= revert_amount;
 									}
 								}
@@ -5993,86 +6047,43 @@ void eof_vocal_editor_logic(void)
 				}
 			}
 			if((eof_mickey_z != 0) && eof_count_selected_and_unselected_notes(NULL))
-			{
-				eof_prepare_undo(EOF_UNDO_TYPE_NOTE_LENGTH);
-			}
-			if(eof_snap_mode == EOF_SNAP_OFF)
-			{
-				unsigned long amount = 100;	//The default amount lyric lengths will change
+			{	//If there was scroll wheel activity and at least one lyric is selected, increase/decrease lyric length
+				unsigned long adjust = abs(eof_mickey_z) * 100;	//Default adjustment length when grid snap is disabled
+				int halve = 0;	//By default, lengthen by a full grid snap
 
-				if(KEY_EITHER_CTRL)
-				{	//IF CTRL is held
-					if(KEY_EITHER_SHIFT)
-					{	//If SHIFT is also held
-						amount = 1;
-					}
-					else
-					{
-						amount = 10;
-					}
-				}
-				for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
+				if(eof_snap_mode == EOF_SNAP_OFF)
 				{
-					if((eof_selection.track == EOF_TRACK_VOCALS) && eof_selection.multi[i])
+					if(KEY_EITHER_SHIFT)
 					{
-						eof_song->vocal_track[tracknum]->lyric[i]->length -= eof_mickey_z * amount;
-					}
-				}
-			}
-			else
-			{
-				unsigned long b;
-				if(eof_mickey_z > 0)
-				{	//If there was scroll wheel activity
-					for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-					{
-						if((eof_selection.track != EOF_TRACK_VOCALS) || !eof_selection.multi[i])
-							continue;	//If the vocal track isn't selected or this lyric isn't selected, skip this lyric
-
-						b = eof_get_beat(eof_song, eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length - 1);
-						if(eof_beat_num_valid(eof_song, b))
-						{
-							eof_snap_logic(&eof_tail_snap, eof_song->beat[b]->pos);
+						eof_shift_used = 1;	//Track that the SHIFT key was used
+						if(KEY_EITHER_CTRL)
+						{	//CTRL+SHIFT+scroll wheel
+							adjust = abs(eof_mickey_z);	//1 ms length change
 						}
 						else
-						{
-							eof_snap_logic(&eof_tail_snap, eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length - 1);
-						}
-						eof_snap_length_logic(&eof_tail_snap);
-//							allegro_message("%d, %d\n%lu, %lu", eof_tail_snap.length, eof_tail_snap.beat, eof_get_note_pos(eof_selected_track, i) + eof_get_note_length(eof_selected_track, i), eof_song->beat[eof_tail_snap.beat]->pos);	//Debugging
-						eof_song->vocal_track[tracknum]->lyric[i]->length -= eof_tail_snap.length;
-						if(eof_song->vocal_track[tracknum]->lyric[i]->length > 1)
-						{
-							eof_snap_logic(&eof_tail_snap, eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length);
-							eof_note_set_tail_pos(eof_song, eof_selected_track, i, eof_tail_snap.pos);
+						{	//SHIFT+scroll wheel
+							adjust = abs(eof_mickey_z) * 10;	//10ms length change
 						}
 					}
+				}
+				else
+				{
+					adjust = 0;	//Will indicate to eof_adjust_note_length() to use the grid snap value
+					if(KEY_EITHER_SHIFT)
+					{
+						halve = 1;	//Lengthen by half a grid snap
+					}
+				}
+				if(eof_mickey_z > 0)
+				{	//Decrease note length
+					eof_adjust_note_length(eof_song, eof_selected_track, adjust, -1, halve);	//Decrease selected notes by the appropriate length
+					eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, ULONG_MAX);	//Enforce the variable note gap for all selected lyrics if appropriate
 				}
 				else if(eof_mickey_z < 0)
-				{	//If there was scroll wheel activity
-					for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-					{
-						if((eof_selection.track != EOF_TRACK_VOCALS) || !eof_selection.multi[i])
-							continue;	//If the vocal track isn't selected or this lyric isn't selected, skip this lyric
-
-						eof_snap_logic(&eof_tail_snap, eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length + 1);
-						if(eof_tail_snap.pos > eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length + 1)
-						{
-							eof_note_set_tail_pos(eof_song, eof_selected_track, i, eof_tail_snap.pos);
-						}
-						else
-						{
-							eof_snap_length_logic(&eof_tail_snap);
-							eof_song->vocal_track[tracknum]->lyric[i]->length += eof_tail_snap.length;
-							eof_snap_logic(&eof_tail_snap, eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length);
-							eof_note_set_tail_pos(eof_song, eof_selected_track, i, eof_tail_snap.pos);
-						}
-					}
+				{	//Increase note length
+					eof_adjust_note_length(eof_song, eof_selected_track, adjust, 1, halve);	//Increase selected notes by the appropriate length
+					eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, ULONG_MAX);	//Enforce the variable note gap for all selected lyrics if appropriate
 				}
-			}
-			if(eof_mickey_z != 0)
-			{
-				eof_track_fixup_notes(eof_song, eof_selected_track, 1);
 			}
 			if((eof_key_char == 'p') && !KEY_EITHER_CTRL && !KEY_EITHER_SHIFT && !KEY_EITHER_WIN)
 			{	//P is held, but neither CTRL nor SHIFT nor Windows key are
@@ -6128,6 +6139,12 @@ void eof_vocal_editor_logic(void)
 				eof_prepare_menus();
 				(void) do_menu(eof_effective_beat_menu, lpos, mouse_y);
 				eof_clear_input();
+			}
+			else if((eof_scaled_mouse_y >= eof_scroll_bar_boundary_y1) && (eof_scaled_mouse_y <= eof_scroll_bar_boundary_y2))
+			{	//mouse is in the scroll bar area
+				eof_mouse_area = 5;
+				while(mouse_b & 2);	//Wait until the right mouse button is released before proceeding (this depends on automatic mouse polling, so EOF cannot call poll_mouse() manually or this becomes an infinite loop)
+				(void) eof_menu_song_heatmap();	//Toggle the heat map on/off
 			}
 			else if((eof_scaled_mouse_x >= eof_fretboard_boundary_x1) && (eof_scaled_mouse_x <= eof_fretboard_boundary_x2) && (eof_scaled_mouse_y >= eof_fretboard_boundary_y1) && (eof_scaled_mouse_y <= eof_fretboard_boundary_y2))
 			{	//mouse is in the fretboard area
@@ -6192,27 +6209,27 @@ int eof_get_ts_text(unsigned long beat, char * buffer)
 	}
 	if(eof_song->beat[beat]->flags & EOF_BEAT_FLAG_START_4_4)
 	{
-		(void) ustrcpy(buffer, "4/4");
+		(void) ustrzcpy(buffer, 16, "4/4");
 		ret = 1;
 	}
 	else if(eof_song->beat[beat]->flags & EOF_BEAT_FLAG_START_2_4)
 	{
-		(void) ustrcpy(buffer, "2/4");
+		(void) ustrzcpy(buffer, 16, "2/4");
 		ret = 1;
 	}
 	else if(eof_song->beat[beat]->flags & EOF_BEAT_FLAG_START_3_4)
 	{
-		(void) ustrcpy(buffer, "3/4");
+		(void) ustrzcpy(buffer, 16, "3/4");
 		ret = 1;
 	}
 	else if(eof_song->beat[beat]->flags & EOF_BEAT_FLAG_START_5_4)
 	{
-		(void) ustrcpy(buffer, "5/4");
+		(void) ustrzcpy(buffer, 16, "5/4");
 		ret = 1;
 	}
 	else if(eof_song->beat[beat]->flags & EOF_BEAT_FLAG_START_6_4)
 	{
-		(void) ustrcpy(buffer, "6/4");
+		(void) ustrzcpy(buffer, 16, "6/4");
 		ret = 1;
 	}
 	else if(eof_song->beat[beat]->flags & EOF_BEAT_FLAG_CUSTOM_TS)
@@ -6222,7 +6239,7 @@ int eof_get_ts_text(unsigned long beat, char * buffer)
 	}
 	else
 	{
-		(void) ustrcpy(buffer, "");
+		(void) ustrzcpy(buffer, 16, "");
 	}
 	return ret;
 }
@@ -6333,7 +6350,7 @@ void eof_render_editor_window(EOF_WINDOW *window)
 		return;											//Return immediately
 
 //	eof_log("\tRendering piano roll.", 3);
-	if(eof_song->track[eof_selected_track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(eof_song, eof_selected_track))
 	{	//If this is a vocal track
 		eof_render_vocal_editor_window(window);
 		return;
@@ -6377,8 +6394,9 @@ void eof_render_vocal_editor_window(EOF_WINDOW *window)
 	int n;
 	int ny;
 	int red = 0;
+	EOF_PHRASE_SECTION *ptr;
 
-	if(!eof_song_loaded || (eof_song->track[eof_selected_track]->track_format != EOF_VOCAL_TRACK_FORMAT) || !window)
+	if(!eof_song_loaded || !eof_track_is_vocal_track(eof_song, eof_selected_track) || !window)
 		return;
 	if(eof_disable_2d_rendering || eof_full_screen_3d)	//If the disabled the 2D window's rendering (or enabled full screen 3D view)
 		return;											//Return immediately
@@ -6396,18 +6414,25 @@ void eof_render_vocal_editor_window(EOF_WINDOW *window)
 	}
 
 	/* clear lyric text area */
-	rectfill(window->screen, 0, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1, window->w - 1, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, eof_color_black);
-	hline(window->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, lpos + (eof_chart_length) / eof_zoom, eof_color_white);
+	rectfill(window->screen, 0, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1, window->w - 1, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, eof_color_piano_roll);
+	hline(window->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, lpos + (eof_chart_length) / eof_zoom, eof_color_lane_line);
 
 	/* draw lyric lines */
 	for(i = 0; i < eof_song->vocal_track[tracknum]->lines; i++)
 	{ 	//The -5 is a vertical offset to allow the phrase marker rectangle render as high as the lyric text itself.  The +4 is an offset to allow the rectangle to render as low as the lyric text
-		rectfill(window->screen, lpos + eof_song->vocal_track[tracknum]->line[i].start_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + (15-5) + eof_screen_layout.note_y[0] - 2 + 8, lpos + eof_song->vocal_track[tracknum]->line[i].end_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[0] + 2 + 8 +4, (eof_song->vocal_track[tracknum]->line[i].flags & EOF_LYRIC_LINE_FLAG_OVERDRIVE) ? makecol(64, 128, 64) : makecol(0, 0, 127));
+		ptr = &eof_song->vocal_track[tracknum]->line[i];	//Simplify
+		if(ptr->difficulty != eof_note_type)
+			continue;	//If this lyric line isn't specific to the active vocal set, skip it
+
+		rectfill(window->screen, lpos + ptr->start_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + (15-5) + eof_screen_layout.note_y[0] - 2 + 8, lpos + ptr->end_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[0] + 2 + 8 +4, (ptr->flags & EOF_LYRIC_LINE_FLAG_OVERDRIVE) ? makecol(64, 128, 64) : makecol(0, 0, 127));
 	}
 
 	start = eof_determine_piano_roll_left_edge();
 	for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
 	{	//For each lyric
+		if(eof_note_type != eof_get_note_type(eof_song, eof_selected_track, i))
+			continue;	//If the lyric doesn't apply to the active vocal set, skip rendering it
+
 		if(eof_song->vocal_track[tracknum]->lyric[i]->pos + eof_song->vocal_track[tracknum]->lyric[i]->length >= start)
 		{	//If the lyric would render at or after the left edge of the piano roll
 			if(((eof_input_mode == EOF_INPUT_PIANO_ROLL) || (eof_input_mode == EOF_INPUT_REX)) && eof_music_paused && (eof_hover_note == i))
@@ -6571,7 +6596,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 	int pmin = 0;
 	int psec = 0;
 	int xcoord;							//Used to cache x coordinate to reduce recalculations
-	int col,col2;							//Temporary color variables
+	int col;								//Temporary color variables
 	unsigned long start;					//Will store the timestamp of the left visible edge of the piano roll
 	unsigned long stop;					//Will store the timestamp of the right visible edge of the piano roll
 	unsigned long numlanes;				//The number of fretboard lanes that will be rendered
@@ -6588,6 +6613,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 	int ismeasuremarker;	//Tracks whether the beat marker being rendered is the first beat in a measure and is to be rendered thicker due to the "2D render RS piano roll" preference
 	int bottomlane_y;		//Used to store the y coordinate of the bottom-most fret lane
 	unsigned label_one_of_every;	//Used to determine which second marker timestamps to draw, for the sake of custom zoom levels
+	int x1, y1, x2, y2;
 
 	if(!eof_song_loaded || !window)
 		return;
@@ -6617,7 +6643,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 	/* fill in window background color */
 	if(!eof_background)
 	{	//If a background image was NOT loaded
-		rectfill(window->screen, 0, 25 + 8, window->w - 1, window->h - 1, eof_color_gray);	//Draw over the piano roll portion of the screen
+		rectfill(window->screen, 0, 25 + 8, window->w - 1, window->h - 1, eof_color_fill);	//Draw over the piano roll portion of the screen
 	}
 
 	/* draw the playback controls */
@@ -6634,13 +6660,13 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 			{
 				draw_sprite(eof_screen, eof_image[EOF_IMAGE_CONTROLS_0 + eof_selected_control], eof_screen_layout.controls_x, 22 + 8);
 			}
-			eof_build_mmssms_string(eof_music_pos.value - eof_av_delay, &min, &sec, NULL, NULL);
+			eof_build_mmssms_string(EOF_SEEK_POS, &min, &sec, NULL, NULL);
 			textprintf_ex(eof_screen, eof_mono_font, eof_screen_layout.controls_x + 153, 23 + 8, eof_color_white, -1, "%02u:%02u", min, sec);
 		}
 	}
 
 	/* draw fretboard area */
-	rectfill(window->screen, 0, EOF_EDITOR_RENDER_OFFSET + 25, window->w - 1, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_black);
+	rectfill(window->screen, 0, EOF_EDITOR_RENDER_OFFSET + 25, window->w - 1, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_piano_roll);
 
 	/* draw start/end point marking */
 	if((eof_song->tags->start_point != ULONG_MAX) && (eof_song->tags->end_point != ULONG_MAX) && (eof_song->tags->start_point != eof_song->tags->end_point))
@@ -6659,7 +6685,14 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 			if(sectionptr != NULL)
 			{
 				if((sectionptr->end_pos >= start) && (sectionptr->start_pos <= stop))	//If the solo section would render between the left and right edges of the piano roll
-					rectfill(window->screen, lpos + sectionptr->start_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 25, lpos + sectionptr->end_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_dark_blue);
+				{
+					x1 = lpos + sectionptr->start_pos / eof_zoom;
+					y1 = EOF_EDITOR_RENDER_OFFSET + 25;
+					x2 = lpos + sectionptr->end_pos / eof_zoom;
+					y2 = EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1;
+					rectfill(window->screen, x1, y1, x2, y2, eof_color_dark_blue);
+					rectfill(window->screen, x1, y1, x1+2, y2, eof_color_light_blue);	//Draw a light blue three pixel wide rectangle to mark the beginning of the solo section to make it easier to tell when solo sections are immediately adjacent to each other
+				}
 			}
 		}
 
@@ -6671,7 +6704,14 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 			if(sectionptr != NULL)
 			{
 				if((sectionptr->end_pos >= start) && (sectionptr->start_pos <= stop))	//If the star power section would render between the left and right edges of the piano roll, render a silver rectangle from the top most lane to the top of the fretboard area
-					rectfill(window->screen, lpos + sectionptr->start_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 25, lpos + sectionptr->end_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[0], eof_color_silver);
+				{
+					x1 = lpos + sectionptr->start_pos / eof_zoom;
+					y1 = EOF_EDITOR_RENDER_OFFSET + 25;
+					x2 = lpos + sectionptr->end_pos / eof_zoom;
+					y2 = EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[0];
+					rectfill(window->screen, x1, y1, x2, y2, eof_color_silver);
+					rectfill(window->screen, x1, y1, x1+2, y2, eof_color_gray);	//Draw a dark gray three pixel wide rectangle to mark the beginning of the SP section to make it easier to tell when SP sections are immediately adjacent to each other
+				}
 			}
 		}
 
@@ -6708,7 +6748,12 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 					{	//If this arpeggio is configured to export as a normal handshape
 						arpeggiocolor = eof_color_lighter_blue;
 					}
-					rectfill(window->screen, lpos + sectionptr->start_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[numlanes - 2], lpos + sectionptr->end_pos / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[numlanes - 1], arpeggiocolor);
+					x1 = lpos + sectionptr->start_pos / eof_zoom;
+					y1 = EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[numlanes - 2];
+					x2 = lpos + sectionptr->end_pos / eof_zoom;
+					y2 = EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[numlanes - 1];
+					rectfill(window->screen, x1, y1, x2, y2, arpeggiocolor);
+					rectfill(window->screen, x1, y1, x1+2, y2, eof_color_blue);	//Draw a dark blue three pixel wide rectangle to mark the beginning of the handshape/arpeggio to make it easier to tell when handshapes are immediately adjacent to each other
 				}
 			}
 
@@ -6848,12 +6893,13 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 		if(markerpos <= window->screen->w)
 		{	//If the marker starts at or left of the right edge of the screen (is visible)
 			if(!color)
-			{	//If the note is outside of the active track difficulty, red highlight will take priority over static or dynamic highlighting
-				color = eof_color_highlight1;
-				if(!(eof_get_note_flags(eof_song, eof_selected_track, i) & EOF_NOTE_FLAG_HIGHLIGHT))
-				{	//If this note does not have static highlighting
-					color = eof_color_highlight2;	//Used the defined dynamic highlighting color (cyan by default)
-				}
+			{	//If the note highlighting wasn't determined to be red (flat DD view of a note in another track difficulty)
+				if(eof_get_note_flags(eof_song, eof_selected_track, i) & EOF_NOTE_FLAG_HIGHLIGHT)
+					color = eof_color_highlight1;	//Manually highlighted notes use this highlighting color even if they are also dynamically highlighted
+				else if(eof_get_note_tflags(eof_song, eof_selected_track, i) & EOF_NOTE_TFLAG_HIGHLIGHT)
+					color = eof_color_highlight2;	//Non grid-snapped notes use this highlighting color
+				else
+					color = eof_color_highlight3;	//Notes in arpeggios use this highlighting color
 			}
 			rectfill(window->screen, markerpos, EOF_EDITOR_RENDER_OFFSET + 25, markerpos + markerlength, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, color);
 		}
@@ -6922,10 +6968,10 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 				{	//For each of the track's usable lanes
 					if(usedlanes & bitmask)
 					{	//If this lane is used in the phrase
-						int x1 = lpos + sectionptr->start_pos / eof_zoom;
-						int y1 = EOF_EDITOR_RENDER_OFFSET + 15 + ychart[ctr] - half_string_space;
-						int x2 = lpos + sectionptr->end_pos / eof_zoom;
-						int y2 = EOF_EDITOR_RENDER_OFFSET + 15 + ychart[ctr] + half_string_space;
+						x1 = lpos + sectionptr->start_pos / eof_zoom;
+						y1 = EOF_EDITOR_RENDER_OFFSET + 15 + ychart[ctr] - half_string_space;
+						x2 = lpos + sectionptr->end_pos / eof_zoom;
+						y2 = EOF_EDITOR_RENDER_OFFSET + 15 + ychart[ctr] + half_string_space;
 
 						if(y1 < EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[0])
 							y1 = EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[0];	//Ensure that the phrase cannot render above the top most lane
@@ -6938,30 +6984,21 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 		}//For each of the two phrase types (trills and tremolos)
 	}//If this track has any trill or tremolo sections
 
-	/* draw star power durations */
-	if(eof_show_ch_sp_durations && eof_ch_sp_solution)
-	{	//If the user selected to show star power durations and the solution structure was built
-		for(ctr = 0; ctr < eof_ch_sp_solution->num_deployments; ctr++)
-		{	//For each deployment in the solution
-			unsigned long notenum = eof_translate_track_diff_note_index(eof_song, eof_selected_track, eof_note_type, eof_ch_sp_solution->deployments[ctr]);	//Find the real note number for this index
-
-			if(notenum < tracksize)
-			{	//If the note was identified
-				int x1 = eof_get_note_pos(eof_song, eof_selected_track, notenum);	//The start position of the deployment
-				int x2 = eof_get_realtime_position(eof_ch_sp_solution->deployment_endings[ctr]);	//The end position of the deployment
-
-				col = makecol(0xC5, 0xD1, 0xF6);	//This is the color used to mark star power deployment on Slow Hero
-				if(!eof_ch_sp_solution->score)
-				{	//If the Clone Hero SP solution was evaluated as invalid
-					col = eof_color_yellow;	//Draw a short yellow marker instead
-					x2 = x1 + 100;
-				}
-
-				rectfill(window->screen, lpos + x1 / eof_zoom, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 9, lpos + x2 / eof_zoom, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h + 9, col);
-			}
+	/* draw kick drum lane sections */
+	numsections = eof_get_num_kick_drum_lanes(eof_song, eof_selected_track);
+	for(i = 0; i < numsections; i++)
+	{	//For each kick drum lane section in the track
+		sectionptr = eof_get_kick_drum_lane(eof_song, eof_selected_track, i);	//Obtain the information for this section
+		if(sectionptr != NULL)
+		{
+			y1 = EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[numlanes - 1];
+			y2 = EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1;
+			if((sectionptr->end_pos >= start) && (sectionptr->start_pos <= stop))	//If the kick drum lane section would render between the left and right edges of the piano roll
+				rectfill(window->screen, lpos + sectionptr->start_pos / eof_zoom, y1, lpos + sectionptr->end_pos / eof_zoom, y2, eof_colors[0].lightcolor);
 		}
 	}
 
+	/* draw spectrogram or waveform graph */
 	if(window != eof_window_editor2)
 	{	//Only draw the graphs for the main piano roll
 		if(eof_display_spectrogram)
@@ -6974,7 +7011,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 	/* draw fretboard strings */
 	for(i = 0; i < numlanes; i++)
 	{
-		int string_color = eof_color_white;
+		int string_color = eof_color_lane_line;
 
 		if(eof_render_2d_rs_piano_roll && !eof_vocals_selected)
 		{	//If the RS piano roll preference is enabled, draw the string color to match the gem color of that lane, but only if the vocal track isn't active
@@ -6982,14 +7019,14 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 		}
 		if(!i || (i + 1 >= numlanes))
 		{	//Ensure the top and bottom lines extend to the left of the piano roll, but are drawn in white
-			hline(window->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, eof_color_white);
+			hline(window->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, string_color);
 		}
 		if(eof_selected_track != EOF_TRACK_VOCALS)
 		{	//If not drawing the vocal editor, draw the other fret lines from the first beat marker to the end of the chart
 			hline(window->screen, lpos + eof_song->tags->ogg[0].midi_offset / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, string_color);
 		}
 	}
-	vline(window->screen, lpos + (eof_chart_length) / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 35, bottomlane_y, eof_color_white);	//Render a line at the end of the chart
+	vline(window->screen, lpos + (eof_chart_length) / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 35, bottomlane_y, eof_color_lane_line);	//Render a line at the end of the chart
 
 	/* draw second markers */
 	roundedstart = start / 1000;
@@ -7015,18 +7052,18 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 			if(xcoord < 0)
 				continue;	//If this second marker would not be visible, skip it
 
-			vline(window->screen, xcoord, bottomlane_y + 2, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_gray);
+			vline(window->screen, xcoord, bottomlane_y + 2, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_beat_3);
 			if(j == 0)
 			{	//Each second marker is drawn taller
 				if(!capo)
 				{	//If this second marker isn't being skipped to avoid rendering on top of the capo indicator
-					vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h + 5, eof_color_white);
+					vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h + 5, eof_color_beat_1);
 				}
 				capo = 0;	//All second markers after the first will render regardless of whether the capo indicator is shown
 			}
 			else
 			{	//Each 1/10 second marker is drawn shorter
-				vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h + 1, eof_color_white);
+				vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h + 1, eof_color_beat_1);
 			}
 		}
 		if((msec / 1000) % label_one_of_every == 0)
@@ -7052,8 +7089,6 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 	bcol = makecol(128, 128, 128);
 	bscol = eof_color_white;
 	bhcol = eof_color_green;
-	col = makecol(112, 112, 112);	//Cache this color
-	col2 = eof_color_dark_silver;	//Cache this color
 
 	for(i = 0; i < eof_song->beats; i++)
 	{	//For each beat
@@ -7100,8 +7135,8 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 				beatlinecol = eof_color_red;	//Render the beat line in red
 			}
 			else
-			{	//Otherwise render it in gray (if it's not the start of a measure) or in white
-				beatlinecol = (eof_song->beat[i]->has_ts && (eof_song->beat[i]->beat_within_measure == 0)) ? eof_color_white : col;
+			{	//Otherwise render it in gray (if it's not the start of a measure) or in white (default colors)
+				beatlinecol = (eof_song->beat[i]->has_ts && (eof_song->beat[i]->beat_within_measure == 0)) ? eof_color_beat_1 : eof_color_beat_2;
 				if(ismeasuremarker)
 				{	//This is the first beat in a measure, and if the RS piano roll preference is enabled
 					beatlinecol = makecol(218, 165, 32);	//Draw the beat line in Goldenrod instead
@@ -7115,7 +7150,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 			}
 
 			vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 35 + 1, bottomlane_y, beatlinecol);
-			vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 25, EOF_EDITOR_RENDER_OFFSET + 34, eof_color_gray);
+			vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 25, EOF_EDITOR_RENDER_OFFSET + 34, eof_color_beat_3);
 		}//The beat would render visibly
 
 		//Render section names and event markers
@@ -7247,7 +7282,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 		}
 		else if(xcoord >= 0)
 		{	//Draw normal beat line if the beat line would render visibly
-			vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + (i % 2 == 0 ? 19 : 9), EOF_EDITOR_RENDER_OFFSET + 24, (eof_song->beat[i]->has_ts && (eof_song->beat[i]->beat_within_measure == 0)) ? eof_color_white : col2);
+			vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + (i % 2 == 0 ? 19 : 9), EOF_EDITOR_RENDER_OFFSET + 24, (eof_song->beat[i]->has_ts && (eof_song->beat[i]->beat_within_measure == 0)) ? eof_color_beat_1 : eof_color_beat_2);
 		}
 		ksname = eof_get_key_signature(eof_song, i, 0, 0);
 		if(ksname)
@@ -7316,7 +7351,7 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 				vline(window->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 35 + 1, bottomlane_y, eof_color_grid_lines);
 			}
 			gridpos = eof_next_grid_snap(gridpos);	//Find the next grid snap
-			if(gridpos == lastgridpos)
+			if(gridpos <= lastgridpos)
 			{	//If the grid snap logic couldn't find another grid snap position
 				break;
 			}
@@ -7367,8 +7402,8 @@ void eof_render_editor_window_common(EOF_WINDOW *window)
 				}
 				if(xcoord >= -25)
 				{	//If the hand position renders close enough to or after the left edge of the screen, consider it visible
-					vline(window->screen, xcoord, 25 + 5 + 14, bottomlane_y, eof_color_red);
-					textprintf_centre_ex(window->screen, eof_font, xcoord , 25 + 5, eof_color_red, eof_color_black, "%lu", tp->handposition[i].end_pos);	//Display it
+					vline(window->screen, xcoord, 25 + 5 + 14, bottomlane_y, eof_color_fhp_marker);
+					textprintf_centre_ex(window->screen, eof_font, xcoord , 25 + 5, eof_color_fhp_number_fg, eof_color_fhp_number_bg, "%lu", tp->handposition[i].end_pos);	//Display it
 				}
 			}
 		}
@@ -7432,7 +7467,7 @@ void eof_render_editor_window_common2(EOF_WINDOW *window)
 	/* draw the current position */
 	if(pos >= zoom)
 	{
-		vline(window->screen, lpos + (eof_music_pos.value - eof_av_delay) / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 25, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_green);
+		vline(window->screen, lpos + (EOF_SEEK_POS) / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 25, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_seek_line);
 	}
 
 	/* draw the difficulty tabs (after the section names, which otherwise render a couple pixels over the tabs) */
@@ -7598,8 +7633,8 @@ void eof_render_editor_window_common2(EOF_WINDOW *window)
 				}
 				textout_ex(window->screen, font, "(*)", xcoord + text_length(font, tab_text) / 2 - text_length(font, "(*)"), ycoord, fgcol, bgcol);
 			}
-			if((eof_selected_track == EOF_TRACK_VOCALS) && (i == eof_vocals_tab))
-			{	//Break after  rendering the one difficulty tab name for the vocal track
+			if((eof_selected_track == EOF_TRACK_VOCALS) && (i == EOF_NOTE_HARM3))
+			{	//Break after rendering four difficulty tabs in the vocal track
 				break;
 			}
 		}//For each difficulty tab rendered
@@ -7608,7 +7643,7 @@ void eof_render_editor_window_common2(EOF_WINDOW *window)
 	{	//Otherwise display the secondary piano roll's track difficulty
 		char temp[101] = {0};
 		temp[0] = '\0';	//Empty the string
-		eof_cat_track_difficulty_string(temp);	//Fill the string with the name and number of the track difficulty being rendered
+		eof_cat_track_difficulty_string(temp, sizeof(temp));	//Fill the string with the name and number of the track difficulty being rendered
 		if(eof_menu_track_get_tech_view_state(eof_song, eof_selected_track))
 		{	//If tech view is active in the secondary piano roll
 			eof_strncat(temp, "(Tech view)", sizeof(temp));
@@ -7631,8 +7666,15 @@ void eof_render_editor_window_common2(EOF_WINDOW *window)
 	/* render the scroll bar */
 	if(window != eof_window_editor2)
 	{	//Only draw the scroll bar for the main piano roll
+		if(eof_display_heatmap)
+		{	//If the heatmap is enabled
+			eof_render_heatmap();
+		}
+		else
+		{	//Otherwise render a solid rectangle for the scroll bar
+			rectfill(window->screen, 0, eof_screen_layout.scrollbar_y, window->w - 1, window->h - 2, eof_color_fill_accent);
+		}
 		scroll_pos = ((double)(window->w - 8.0) / (double)eof_chart_length) * (double)eof_music_pos.value;
-		rectfill(window->screen, 0, eof_screen_layout.scrollbar_y, window->w - 1, window->h - 2, eof_color_light_gray);
 		draw_sprite(window->screen, eof_image[EOF_IMAGE_SCROLL_HANDLE], scroll_pos + 2, eof_screen_layout.scrollbar_y);
 
 		vline(window->screen, 0, 24 + 8, window->h + 4, eof_color_dark_silver);
@@ -7799,7 +7841,7 @@ void eof_editor_logic_common(void)
 
 	int pos = eof_music_pos.value / eof_zoom;
 	int npos;
-	unsigned long i;
+	unsigned long i, numtabs;
 	int eof_scaled_mouse_x, eof_scaled_mouse_y;	//Rescaled mouse coordinates that account for the x2 zoom display feature
 
 	if(!eof_song_loaded)
@@ -7821,6 +7863,9 @@ void eof_editor_logic_common(void)
 		eof_scaled_mouse_x = mouse_x / 2;
 		eof_scaled_mouse_y = mouse_y / 2;
 	}
+
+	eof_scroll_bar_boundary_y1 = eof_window_editor->y + eof_window_editor->h - 17;	//Get inclusive coordinates for the scroll bar area
+	eof_scroll_bar_boundary_y2 = eof_window_editor->y + eof_window_editor->h - 1;
 
 	if(eof_music_paused)
 	{	//If the chart is paused
@@ -8014,7 +8059,6 @@ void eof_editor_logic_common(void)
 								{	//If the first beat marker's position has changed
 									eof_fixup_notes(eof_song);								//Update note highlighting
 									(void) eof_detect_difficulties(eof_song, eof_selected_track);		//Update tab highlighting
-									eof_song_reapply_all_dynamic_highlighting();
 								}
 							}
 						}
@@ -8032,7 +8076,6 @@ void eof_editor_logic_common(void)
 						}
 						eof_fixup_notes(eof_song);							//Update note highlighting
 						(void) eof_detect_difficulties(eof_song, eof_selected_track);	//Update tab highlighting
-						eof_song_reapply_all_dynamic_highlighting();
 					}
 					eof_moving_anchor = 0;
 					eof_mouse_drug = 0;
@@ -8044,7 +8087,6 @@ void eof_editor_logic_common(void)
 					alogg_seek_abs_msecs_ogg_ul(eof_music_track, eof_song->beat[eof_hover_beat]->pos + eof_av_delay);
 					eof_music_actual_pos = eof_song->beat[eof_hover_beat]->pos + eof_av_delay;
 					eof_set_music_pos(&eof_music_pos, eof_music_actual_pos);
-					eof_reset_lyric_preview_lines();
 					eof_rclick_released = 0;
 				}
 				if(!(mouse_b & 2) && !(eof_key_code == KEY_INSERT))
@@ -8080,11 +8122,16 @@ void eof_editor_logic_common(void)
 		}
 
 		/* handle scroll bar click */
-		if((eof_scaled_mouse_y >= eof_window_editor->y + eof_window_editor->h - 17) && (eof_scaled_mouse_y < eof_window_editor->y + eof_window_editor->h))
+		if((eof_scaled_mouse_y >= eof_scroll_bar_boundary_y1) && (eof_scaled_mouse_y <= eof_scroll_bar_boundary_y2))
 		{
+			eof_mouse_area = 5;
 			if(!eof_full_screen_3d && (mouse_b & 1))
 			{
 				eof_music_actual_pos = ((double)eof_chart_length / (double)(eof_window_editor->w - 8.0)) * (double)(eof_scaled_mouse_x - 4.0);
+				if(eof_scaled_mouse_x < 4)
+				{
+					eof_music_actual_pos = 0;	//Ensure that this coordinate logic doesn't underflow
+				}
 				if(eof_music_actual_pos > eof_chart_length)
 				{
 					eof_music_actual_pos = eof_chart_length;
@@ -8113,6 +8160,60 @@ void eof_editor_logic_common(void)
 	else
 	{	//The chart is playing
 		eof_feedback_input_mode_update_selected_beat();	//Update the selected beat and measure if Feedback input mode is in use
+	}
+
+	/* select difficulty */
+	numtabs = eof_get_number_displayed_tabs();
+	eof_difficulty_tab_boundary_x1 = 13;
+	eof_difficulty_tab_boundary_x2 = 12 + numtabs * 80 + 12 - 1 - 1;
+	eof_difficulty_tab_boundary_y1 = eof_window_editor->y + 7;
+	eof_difficulty_tab_boundary_y2 = eof_window_editor->y + 20 + 8 - 1;
+	if((eof_scaled_mouse_x >= eof_difficulty_tab_boundary_x1) && (eof_scaled_mouse_x <= eof_difficulty_tab_boundary_x2) && (eof_scaled_mouse_y >= eof_difficulty_tab_boundary_y1) && (eof_scaled_mouse_y <= eof_difficulty_tab_boundary_y2))
+	{	//If the left mouse button is held down and the mouse is over one of the difficulty tabs, and full screen 3d mode isn't in effect
+		eof_mouse_area = 1;
+		if((mouse_b & 1) && !eof_full_screen_3d)
+		{	//If the left mouse button is held down, and full screen 3d mode isn't in effect
+			eof_hover_type = (eof_scaled_mouse_x - 12) / 80;	//Determine which tab number was clicked
+			if(eof_hover_type < 0)
+			{	//Bounds check
+				eof_hover_type = 0;
+			}
+			else if(eof_hover_type >= numtabs)
+			{
+				eof_hover_type = numtabs - 1;
+			}
+			if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
+			{	//If this track is not limited to 5 difficulties
+				if(eof_hover_type == numtabs - 1)
+				{	//If the last tab was clicked
+					eof_hover_type = eof_song->track[eof_selected_track]->numdiffs - 1;	//Change to the highest difficulty in the track
+				}
+				else if(eof_hover_type > 0)
+				{	//If the first tab (which will already change to the track's lowest difficulty) wasn't clicked
+					if(eof_note_type < numtabs / 2)
+					{	//If the tabs represent the lowest difficulties
+						eof_hover_type = eof_hover_type - 1;
+					}
+					else if(eof_note_type >= eof_song->track[eof_selected_track]->numdiffs - (numtabs / 2))
+					{	//If the tabs represent the highest difficulties
+						eof_hover_type = eof_song->track[eof_selected_track]->numdiffs - numtabs + 1 + eof_hover_type;
+					}
+					else
+					{	//If the center tab represents the active difficulty
+						eof_hover_type = eof_hover_type + eof_note_type - (numtabs / 2);
+					}
+				}
+				mouse_b &= ~1;	//Clear the left mouse button status or else the tab logic will run during next loop and cause the highest difficulty to be accepted
+			}
+			if(eof_note_type != eof_hover_type)
+			{
+				eof_set_active_difficulty(eof_hover_type);
+			}
+		}
+	}
+	else
+	{
+		eof_hover_type = -1;
 	}
 
 	//Find hover notes/lyrics for chart and fret catalog playback
@@ -8160,7 +8261,10 @@ void eof_editor_logic_common(void)
 
 		//Find the hover lyric, if there is one
 		for(i = 0; i < eof_song->vocal_track[0]->lyrics; i++)
-		{	//Find the hover lyric if there is one
+		{	//For each lyric
+			if(eof_song->vocal_track[0]->lyric[i]->type != eof_note_type_v)
+				continue;	//If this lyric isn't in the active vocal set, skip it
+
 			npos = eof_song->vocal_track[0]->lyric[i]->pos;
 			if((examined_music_pos - eof_av_delay > npos) && (examined_music_pos - eof_av_delay < npos + (eof_song->vocal_track[0]->lyric[i]->length > 100 ? eof_song->vocal_track[0]->lyric[i]->length : 100)))
 			{
@@ -8235,7 +8339,7 @@ void eof_seek_to_nearest_grid_snap(void)
 		return;	//If the current position is on a beat marker, do not seek anywhere
 
 	//Find the distance to the previous grid snap
-	eof_snap_logic(&eof_tail_snap, eof_music_pos.value - eof_av_delay);
+	eof_snap_logic(&eof_tail_snap, EOF_SEEK_POS);
 	eof_set_seek_position(eof_tail_snap.pos + eof_av_delay);	//Seek to the nearest grid snap
 }
 
@@ -8403,7 +8507,7 @@ void eof_feedback_input_mode_update_selected_beat(void)
 	if(eof_input_mode == EOF_INPUT_FEEDBACK)
 	{	//If feedback input mode is in use
 		unsigned long beat;
-		unsigned long adjustedpos = eof_music_pos.value - eof_av_delay;	//Find the actual chart position
+		unsigned long adjustedpos = EOF_SEEK_POS;	//Find the actual chart position
 		beat = eof_get_beat(eof_song, adjustedpos);
 		if(beat != lastbeat)
 		{	//If the seek position is at a different beat than the last call
@@ -8418,7 +8522,7 @@ void eof_feedback_input_mode_update_selected_beat(void)
 
 unsigned char eof_set_active_difficulty(unsigned char diff)
 {
-	unsigned char eof_note_type_max = EOF_NOTE_AMAZING;	//By default, assume this track has 4 usable difficulties
+	unsigned char eof_note_type_max = EOF_NOTE_SPECIAL;	//By default, assume this track has 4 usable difficulties plus the BRE big rock ending difficulty for Rock Band authoring
 
 	if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
 	{	//If this track is not limited to 5 difficulties
@@ -8429,17 +8533,27 @@ unsigned char eof_set_active_difficulty(unsigned char diff)
 		eof_note_type_max = EOF_NOTE_CHALLENGE;	//However, the dance track has 5 usable difficulties
 	}
 	else if(eof_selected_track == EOF_TRACK_VOCALS)
-	{	//The vocal track only has 1 usable difficulty
-		eof_note_type_max = EOF_NOTE_SUPAEASY;
+	{	//The vocal track has 4 usable difficulties
+		eof_note_type_max = EOF_NOTE_HARM3;
 	}
 
 	if(diff <= eof_note_type_max)
 	{	//If the specified track difficulty is valid
 		eof_note_type = diff;	//Make it the active difficulty
 	}
-	eof_fix_window_title();
-	eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the SP solution structure so it's rebuilt
-	eof_ch_sp_solution = NULL;
+	//Update the active difficulty number into the appropriate variable, in case only the active difficulty and not the active track has changed
+	if(eof_track_is_vocal_track(eof_song, eof_selected_track))
+	{	//If a vocal track is active
+		eof_note_type_v = eof_note_type;	//Store the active difficulty number into the vocal difficulty variable
+	}
+	else
+	{
+		eof_note_type_i = eof_note_type;	//Store the active difficulty number into the instrument difficulty variable
+	}
+	eof_window_title_dirty = 1;
+	eof_mix_find_claps();
+	eof_mix_start_helper();
+	(void) eof_detect_difficulties(eof_song, eof_selected_track);
 	return eof_note_type_max;
 }
 
@@ -8453,7 +8567,7 @@ unsigned long eof_get_number_displayed_tabs(void)
 	//Determine how many tabs to draw
 	if(eof_selected_track == EOF_TRACK_VOCALS)
 	{	//If a vocal track is active
-		numtabs = 1;
+		numtabs = 4;
 	}
 	else if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
 	{	//If the track's difficulty limit has been removed

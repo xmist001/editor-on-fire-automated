@@ -27,6 +27,7 @@
 #include "undo.h"
 #include "mix.h"
 #include "tuning.h"
+#include "utility.h"
 #include "dialog/main.h"
 #include "menu/file.h"
 #include "menu/edit.h"
@@ -68,8 +69,9 @@ static int eof_keyboard_shortcut = 0;
 static int eof_main_menu_activated = 0;
 int eof_close_menu = 0;	//A variable that can be set to nonzero to try to force the dialog logic closed, as some menu functions seem to get stuck and stop processing input until an Escape keypress or mouse click
 
-char eof_menu_track_names[EOF_TRACKS_MAX][EOF_TRACK_NAME_SIZE] = {{0}};
+char eof_menu_track_names[EOF_TRACKS_MAX][EOF_NAME_LENGTH+EOF_NAME_LENGTH+5] = {{0}};
 	//A list of the names of each track, built by eof_prepare_menus()
+	//Allow enough characters to display the native track name, user-defined alternate name, parentheses, a space, an extra leading space for the populated indicator and a NULL
 
 //Logic for tracking click and drag for the dialog window title bar
 int mouse_down = 0;
@@ -174,26 +176,9 @@ void eof_conditionally_center_dialog(DIALOG *dp)
 
 void eof_prepare_menus(void)
 {
-	unsigned long i;
-
 	eof_log("eof_prepare_menus() entered", 3);
 
-	if(eof_song && eof_song_loaded)
-	{	//If a chart is loaded
-		for(i = 0; i < EOF_TRACKS_MAX - 1; i++)
-		{	//For each track supported by EOF
-			if((i + 1 < EOF_TRACKS_MAX) && (i + 1 < eof_song->tracks) && (eof_song->track[i + 1] != NULL))
-			{	//If the track exists, copy its name into the track name string representing this track
-				(void) ustrcpy(eof_menu_track_names[i], eof_song->track[i + 1]->name);
-					//Copy the track name to the menu string
-			}
-			else
-			{	//Write a blank string for the track name
-				(void) ustrcpy(eof_menu_track_names[i],"");
-			}
-		}
-	}
-
+	eof_rebuild_menu_track_names();
 	eof_prepare_main_menu();
 	eof_prepare_file_menu();
 	eof_prepare_edit_menu();
@@ -294,7 +279,7 @@ int eof_popup_dialog(DIALOG * dp, int n)
 				eof_main_menu_activated = 1;
 				player->mouse_obj = 0;
 			}
-			else if(!eof_keyboard_shortcut && ((eof_key_code == KEY_M) || (eof_key_code == KEY_V) || (eof_key_code == KEY_C) || (eof_key_code == KEY_D) || (eof_key_code == KEY_PLUS_PAD) || (eof_key_code == KEY_MINUS_PAD) || (eof_key_code == KEY_R) || (eof_key_code == KEY_Y) || (eof_key_code == KEY_G) || (eof_key_code == KEY_P) || (eof_key_code == KEY_I) || (eof_key_code == KEY_PGDN) || (eof_key_code == KEY_PGUP) || (eof_key_code == KEY_HOME) || (eof_key_code == KEY_END) || (eof_key_code == KEY_F1) || (eof_key_code == KEY_LEFT) || (eof_key_code == KEY_RIGHT) || (eof_key_code == KEY_COMMA) || (eof_key_code == KEY_STOP)))
+			else if(!eof_keyboard_shortcut && ((eof_key_code == KEY_M) || (eof_key_code == KEY_V) || (eof_key_code == KEY_C) || (eof_key_code == KEY_D) || (eof_key_code == KEY_PLUS_PAD) || (eof_key_code == KEY_MINUS_PAD) || (eof_key_code == KEY_R) || (eof_key_code == KEY_Y) || (eof_key_code == KEY_G) || (eof_key_code == KEY_P) || (eof_key_code == KEY_I) || (eof_key_code == KEY_PGDN) || (eof_key_code == KEY_PGUP) || (eof_key_code == KEY_HOME) || (eof_key_code == KEY_END) || (eof_key_code == KEY_F1) || (eof_key_code == KEY_LEFT) || (eof_key_code == KEY_RIGHT) || (eof_key_code == KEY_COMMA) || (eof_key_code == KEY_STOP) || (eof_key_code == KEY_DOWN)))
 			{	///Experimental:  User pressed a different ALT+key combination, seems like eof_key_code must be tested instead of eof_key_char,
 				/// possibly because only the characters associated with the main menu accelerators (ie. &F for the File menu) are sent to this
 				/// dialog for processing, but scan codes for other keys are still sent
@@ -304,7 +289,12 @@ int eof_popup_dialog(DIALOG * dp, int n)
 				break;	//Escape from the menu system so the other key shortcut handling logic can process this
 			}
 			else if(!eof_keyboard_shortcut && (eof_key_code == KEY_B) && (KEY_EITHER_CTRL))
-			{	//Allow CTRL+ALT+B to break from the menu system
+			{	//Allow CTRL+ALT+B to break from the menu system to be processed as a keyboard shortcut
+				player->mouse_obj = 0;
+				break;	//Escape from the menu system so the other key shortcut handling logic can process this
+			}
+			else if(!eof_keyboard_shortcut && (eof_key_code == KEY_H) && (KEY_EITHER_CTRL))
+			{	//Allow CTRL+ALT+H to break from the menu system to be processed as a keyboard shortcut
 				player->mouse_obj = 0;
 				break;	//Escape from the menu system so the other key shortcut handling logic can process this
 			}
@@ -464,3 +454,31 @@ int eof_create_filtered_menu(MENU *input_menu, MENU *output_menu, unsigned menu_
 	return 1;	//Success
 }
 
+void eof_rebuild_menu_track_names(void)
+{
+	unsigned i;
+
+	if(eof_song && eof_song_loaded)
+	{	//If a chart is loaded
+		for(i = 0; i < EOF_TRACKS_MAX; i++)
+		{
+			char *ptr = eof_menu_track_names[i];	//Do this to work around false alarm warnings
+
+			if((i + 1 < EOF_TRACKS_MAX) && (i + 1 < eof_song->tracks) && (eof_song->track[i + 1] != NULL))
+			{	//If the track exists, copy its name into the string used by the track menu
+				if((eof_song->track[i+1]->flags & EOF_TRACK_FLAG_ALT_NAME) && eof_check_string(eof_song->track[i+1]->altname))
+				{	//If the user defined an alternate name for the track, display that and the native name in parentheses
+					(void) uszprintf(ptr, sizeof(eof_menu_track_names[0]), " %s (%s)", eof_song->track[i+1]->altname, eof_song->track[i+1]->name);
+				}
+				else
+				{	//Otherwise just display the native name
+					(void) uszprintf(ptr, sizeof(eof_menu_track_names[0]), " %s", eof_song->track[i+1]->name);
+				}
+			}
+			else
+			{	//Write a blank string for the track name
+				(void) ustrzcpy(eof_menu_track_names[i], sizeof(eof_menu_track_names[0]), "");
+			}
+		}
+	}
+}

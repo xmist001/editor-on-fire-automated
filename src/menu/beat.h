@@ -76,8 +76,14 @@ int eof_menu_beat_push_offset_back(char *undo_made);
 	//Appends a new beat structure and moves all beats one forward, with their timestamps adjusted to compensate for the duration of the first beat.  Returns nonzero on success.
 	//If *undo_made is zero, an undo state is made before altering the chart and *undo_made is set to nonzero
 int eof_menu_beat_push_offset_back_menu(void);	//Calls eof_menu_beat_push_offset_back() with the option of making an undo state
+int eof_menu_beat_push_offset_back_number_beats(unsigned long number);	//Calls eof_menu_beat_push_offset_back() enough times to add the specified number of beats, making a single undo state.  Returns nonzero on success
+int eof_menu_beat_push_offset_back_several_beats(void);	//Prompts the user for a number of beats and calls eof_menu_beat_push_offset_back_number_beats() to push the offset back that many beats
+int eof_menu_beat_push_offset_back_measure(void);	//Calls eof_menu_beat_push_offset_back_number_beats() to add one measure's worth of beats (assuming 4/4 if no time signature is in effect on the first beat), making a single undo state
 void eof_menu_beat_push_offset_up_logic(void);		//Performs the beatmap manipulation for eof_menu_beat_push_offset_up(), without honoring any tempo map locking (used by DrumBeats export)
-int eof_menu_beat_push_offset_up(void);
+int eof_menu_beat_push_offset_up(void);			//Calls eof_menu_beat_push_offset_up_logic() if the tempo map is not locked, creating an undo state
+int eof_menu_beat_push_offset_up_number_beats(unsigned long number);	//Calls eof_menu_beat_push_offset_up_logic() enough times to remove the specified number of beats, making a single undo state.  Returns nonzero on success
+int eof_menu_beat_push_offset_up_several_beats(void);	//Prompts the user for a number of beats and calls
+int eof_menu_beat_push_offset_up_measure(void);	//Calls eof_menu_beat_push_offset_up_logic() enough times to remove one measure's worth of beats (assuming 4/4 if no time signature is in effect on the first beat), making a single undo state
 int eof_menu_beat_toggle_anchor(void);
 int eof_menu_beat_move_to_seek_pos(void);	//Moves the selected beat to the seek position if there are no anchors between the selected beat's start and destination positions
 int eof_menu_beat_export_beat_timings(void); //Exports all beat timings to either milliseconds or intervals per second
@@ -203,6 +209,7 @@ int eof_menu_beat_summarize_tempo_changes_at_measures(void);
 	//Does not affect beats that are not within the scope of a time signature
 
 extern MENU eof_menu_beat_events_copy_menu[EOF_TRACKS_MAX];
+extern MENU eof_rs_focus_menu_beat_events_copy_menu[EOF_TRACKS_MAX];
 int eof_menu_beat_copy_events_track_1(void);
 int eof_menu_beat_copy_events_track_2(void);
 int eof_menu_beat_copy_events_track_3(void);

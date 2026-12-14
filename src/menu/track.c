@@ -10,7 +10,6 @@
 #include "../midi.h"
 #include "../midi_import.h"
 #include "../mix.h"
-#include "../pathing.h"
 #include "../player.h"
 #include "../rs.h"
 #include "../song.h"
@@ -35,7 +34,6 @@ MENU eof_track_phaseshift_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
-
 MENU eof_menu_thin_diff_menu[EOF_TRACKS_MAX] =
 {
 	{eof_menu_track_names[0], eof_menu_thin_notes_track_1, NULL, D_SELECTED, NULL},
@@ -55,6 +53,16 @@ MENU eof_menu_thin_diff_menu[EOF_TRACKS_MAX] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_rs_focus_menu_thin_diff_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_thin_notes_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_thin_notes_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_thin_notes_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_thin_notes_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_thin_notes_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_menu_track_clone_from_menu[EOF_TRACKS_MAX] =
 {
 	{eof_menu_track_names[0], eof_menu_track_clone_track_1, NULL, D_SELECTED, NULL},
@@ -70,6 +78,16 @@ MENU eof_menu_track_clone_from_menu[EOF_TRACKS_MAX] =
 	{eof_menu_track_names[10], eof_menu_track_clone_track_11, NULL, 0, NULL},
 	{eof_menu_track_names[11], eof_menu_track_clone_track_12, NULL, 0, NULL},
 	{eof_menu_track_names[12], eof_menu_track_clone_track_13, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_track_clone_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_rs_focus_menu_track_clone_from_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_track_clone_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_track_clone_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_track_clone_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_track_clone_track_12, NULL, 0, NULL},
 	{eof_menu_track_names[13], eof_menu_track_clone_track_14, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
@@ -167,8 +185,6 @@ MENU eof_track_menu[] =
 	{"Repair grid snap", eof_menu_track_repair_grid_snap, NULL, 0, NULL},
 	{"&Clone", NULL, eof_track_clone_menu, 0, NULL},
 	{"Enable GHL mode", eof_track_menu_enable_ghl_mode, NULL, 0, NULL},
-	{"Find optimal CH star power path", eof_menu_track_find_ch_sp_path, NULL, 0, NULL},
-	{"Evaluate CH star power path", eof_menu_track_evaluate_user_ch_sp_path, NULL, 0, NULL},
 	{"&Offset", eof_menu_track_offset, NULL, 0, NULL},
 	{"Chord snap", eof_menu_track_check_chord_snapping, NULL, 0, NULL},
 	{"&Search", NULL, eof_track_search_menu, 0, NULL},
@@ -198,8 +214,10 @@ void eof_prepare_track_menu(void)
 	unsigned diff1, diff2 = 0xFF, multidiff = 0;
 
 	if(eof_song && eof_song_loaded)
-	{//If a chart is loaded
+	{	//If a chart is loaded
 		tracknum = eof_song->track[eof_selected_track]->tracknum;
+
+		eof_track_menu[6].flags = 0;			//Track>Set difficulty> submenu
 
 		/* enable pro guitar and rocksmith submenus */
 		if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
@@ -208,6 +226,25 @@ void eof_prepare_track_menu(void)
 			eof_track_menu[1].flags = 0;			//Track>Rocksmith> submenu
 			eof_track_menu[2].flags = 0;			//Track>IMMERROCK> submenu
 
+			if(eof_rocksmith_focus)
+			{	//If non Rocksmith related menu items are to be hidden
+				eof_track_menu[2].flags = D_DISABLED | D_HIDDEN;	//Hide "Track>IMMERROCK>"
+				eof_track_menu[6].flags = D_DISABLED | D_HIDDEN;	//Hide "Track>Set difficulty>"
+
+				eof_track_rocksmith_popup_menu[2].child = eof_rs_focus_menu_track_rocksmith_popup_copy_menu;			//Replace Track>Rocksmith>Popup messages>Copy from with just the pro guitar tracks
+				eof_track_rocksmith_tone_change_menu[3].child = eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu;	//Replace Track>Rocksmith>Tone change>Copy from with just the pro guitar tracks
+				eof_track_rocksmith_fret_hand_menu[5].child = eof_rs_focus_track_proguitar_fret_hand_copy_menu;				//Replace Track>Rocksmith>Fret hand positions>Copy from with just the pro guitar tracks
+				eof_track_menu[10].child = eof_rs_focus_menu_thin_diff_menu;											//Replace Track>Thin diff to match with just the pro guitar tracks
+				eof_track_clone_menu[0].child = eof_rs_focus_menu_track_clone_from_menu;								//Replace Track>Clone>From track with just the pro guitar tracks
+			}
+			else
+			{
+				eof_track_rocksmith_popup_menu[2].child = eof_menu_track_rocksmith_popup_copy_menu;				//Restore the complete Track>Rocksmith>Popup messages>Copy from menu
+				eof_track_rocksmith_tone_change_menu[3].child = eof_menu_track_rocksmith_tone_change_copy_menu;		//Restore the complete Track>Rocksmith>Tone change>Copy from menu
+				eof_track_rocksmith_fret_hand_menu[5].child = eof_track_proguitar_fret_hand_copy_menu;				//Restore the complete Track>Rocksmith>Fret hand positions>Copy from menu
+				eof_track_menu[10].child = eof_menu_thin_diff_menu;												//Restore the complete Track>Thin diff to match with menu
+				eof_track_clone_menu[0].child = eof_menu_track_clone_from_menu;									//Restore the complete Track>Clone>From track menu
+			}
 			if(eof_song->pro_guitar_track[tracknum]->ignore_tuning)
 			{
 				eof_track_proguitar_menu[3].flags = D_SELECTED;	//Track>Pro Guitar>Ignore tuning/capo
@@ -263,6 +300,10 @@ void eof_prepare_track_menu(void)
 					eof_track_rocksmith_arrangement_menu[i].flags = 0;
 				}
 			}
+			if(!eof_write_rs_files)
+			{	//If Rocksmith 1 export is not enabled
+				eof_track_rocksmith_arrangement_menu[1].flags |= D_DISABLED;	//Disable the "Combo" arrangement type option
+			}
 
 			eof_track_rocksmith_arrangement_menu[6].flags = eof_track_rocksmith_arrangement_menu[7].flags = eof_track_rocksmith_arrangement_menu[8].flags = 0;
 			if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_RS_BONUS_ARR)
@@ -285,7 +326,7 @@ void eof_prepare_track_menu(void)
 			eof_track_menu[2].flags = D_DISABLED | D_HIDDEN;
 		}
 
-		if(eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+		if(eof_track_is_legacy_track(eof_song, eof_selected_track))
 		{	//If a legacy track is active
 			eof_track_menu[5].flags = 0;	//Track>BEATABLE>
 			if(eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
@@ -373,18 +414,6 @@ void eof_prepare_track_menu(void)
 			eof_track_menu[14].flags = D_DISABLED | D_HIDDEN;			//Track>Enable GHL mode
 		}
 
-		/* (Clone Hero pathing functions) */
-		if(eof_track_is_legacy_guitar(eof_song, eof_selected_track) || (eof_selected_track == EOF_TRACK_KEYS) || (eof_selected_track == EOF_TRACK_DRUM))
-		{	//If the active track is a legacy guitar/bass track or the keys track or the normal drum track
-			eof_track_menu[15].flags = 0;					//Track>Find optimal CH star power path
-			eof_track_menu[16].flags = 0;					//Track>Evaluate CH star power path
-		}
-		else
-		{	//Otherwise disable and hide these items
-			eof_track_menu[15].flags = D_DISABLED | D_HIDDEN;			//Track>Find optimal CH star power path
-			eof_track_menu[16].flags = D_DISABLED | D_HIDDEN;			//Track>Evaluate CH star power path
-		}
-
 		/* Disable expert+ bass drum */
 		if(eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
 		{	//If the active track is a drum track
@@ -412,8 +441,14 @@ void eof_prepare_track_menu(void)
 				eof_menu_track_rocksmith_popup_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		//For the Rocksmith focus Track>Rocksmith>Popup message>Copy from menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_track_rocksmith_popup_copy_menu[0].flags = eof_menu_track_rocksmith_popup_copy_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_track_rocksmith_popup_copy_menu[1].flags = eof_menu_track_rocksmith_popup_copy_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_track_rocksmith_popup_copy_menu[2].flags = eof_menu_track_rocksmith_popup_copy_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_track_rocksmith_popup_copy_menu[3].flags = eof_menu_track_rocksmith_popup_copy_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_track_rocksmith_popup_copy_menu[4].flags = eof_menu_track_rocksmith_popup_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
-		/* tone changes copy from */
+		/* tone change copy from */
 		for(i = 0; i < EOF_TRACKS_MAX; i++)
 		{	//For each track supported by EOF
 			eof_menu_track_rocksmith_tone_change_copy_menu[i].flags = 0;
@@ -423,6 +458,12 @@ void eof_prepare_track_menu(void)
 				eof_menu_track_rocksmith_tone_change_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		//For the Rocksmith focus Track>Rocksmith>Tone change>Copy from menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[0].flags = eof_menu_track_rocksmith_tone_change_copy_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[1].flags = eof_menu_track_rocksmith_tone_change_copy_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[2].flags = eof_menu_track_rocksmith_tone_change_copy_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[3].flags = eof_menu_track_rocksmith_tone_change_copy_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[4].flags = eof_menu_track_rocksmith_tone_change_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 		/* fret hand positions copy from */
 		for(i = 0; i < EOF_TRACKS_MAX; i++)
@@ -434,6 +475,12 @@ void eof_prepare_track_menu(void)
 				eof_track_proguitar_fret_hand_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		//For the Rocksmith focus Track>Rocksmith>Fret hand positions>Copy from menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_track_proguitar_fret_hand_copy_menu[0].flags = eof_track_proguitar_fret_hand_copy_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_track_proguitar_fret_hand_copy_menu[1].flags = eof_track_proguitar_fret_hand_copy_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_track_proguitar_fret_hand_copy_menu[2].flags = eof_track_proguitar_fret_hand_copy_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_track_proguitar_fret_hand_copy_menu[3].flags = eof_track_proguitar_fret_hand_copy_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_track_proguitar_fret_hand_copy_menu[4].flags = eof_track_proguitar_fret_hand_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 		/* Thin difficulty to match */
 		for(i = 0; i < EOF_TRACKS_MAX; i++)
@@ -452,6 +499,12 @@ void eof_prepare_track_menu(void)
 				}
 			}
 		}
+		//For the Rocksmith focus Track>Thin diff to match menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_thin_diff_menu[0].flags = eof_menu_thin_diff_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_thin_diff_menu[1].flags = eof_menu_thin_diff_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_thin_diff_menu[2].flags = eof_menu_thin_diff_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_thin_diff_menu[3].flags = eof_menu_thin_diff_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_thin_diff_menu[4].flags = eof_menu_thin_diff_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 		/* Clone from track */
 		for(i = 0; i < EOF_TRACKS_MAX - 1; i++)
@@ -469,6 +522,12 @@ void eof_prepare_track_menu(void)
 
 			eof_menu_track_clone_from_menu[i].flags = 0;	//Enable the track from the submenu
 		}
+		//For the Rocksmith focus Track>Thin diff to match menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_track_clone_from_menu[0].flags = eof_menu_track_clone_from_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_track_clone_from_menu[1].flags = eof_menu_track_clone_from_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_track_clone_from_menu[2].flags = eof_menu_track_clone_from_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_track_clone_from_menu[3].flags = eof_menu_track_clone_from_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_track_clone_from_menu[4].flags = eof_menu_track_clone_from_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 		/* Clone from clipboard */
 		(void) snprintf(clipboard_path, sizeof(clipboard_path) - 1, "%seof.clone.clipboard", eof_temp_path_s);
@@ -516,8 +575,6 @@ void eof_prepare_track_menu(void)
 		{	//If a BEATABLE track is active, several menu items are not applicable
 			eof_track_menu[3].flags = D_DISABLED | D_HIDDEN;	//Track>Phase Shift
 			eof_track_menu[14].flags = D_DISABLED | D_HIDDEN;	//Track>Enable GHL mode
-			eof_track_menu[15].flags = D_DISABLED | D_HIDDEN;	//Track>Find optimal CH star power path
-			eof_track_menu[16].flags = D_DISABLED | D_HIDDEN;	//Track>Evaluate CH star power path
 		}
 
 		if(eof_create_filtered_menu(eof_track_menu, eof_filtered_track_menu, EOF_SCRATCH_MENU_SIZE))
@@ -530,7 +587,7 @@ void eof_prepare_track_menu(void)
 		}
 
 		/* Track>Search>Note name */
-		if(eof_song->track[eof_selected_track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+		if(eof_track_is_vocal_track(eof_song, eof_selected_track))
 		{	//If a vocal track is active
 			snprintf(eof_note_name_find_next_menu_name, sizeof(eof_note_name_find_next_menu_name) - 1, "&Lyric text");
 			snprintf(eof_note_name_search_dialog_title, sizeof(eof_note_name_search_dialog_title) - 1, "Find next lyric containing this text");
@@ -543,12 +600,10 @@ void eof_prepare_track_menu(void)
 	}//If a chart is loaded
 }
 
-#define eof_track_difficulty_menu_X 0
-#define eof_track_difficulty_menu_Y 48
 DIALOG eof_track_difficulty_menu[] =
 {
 	/* (proc)                (x) (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)           (dp2)    (dp3) */
-	{ eof_window_proc,    eof_track_difficulty_menu_X,  eof_track_difficulty_menu_Y,  232, 146, 2,   23,  0,    0,      0,   0,   "Set track difficulty", NULL, NULL },
+	{ eof_window_proc,    0,  48,  232, 146, 2,   23,  0,    0,      0,   0,   "Set track difficulty", NULL, NULL },
 	{ d_agup_text_proc,      12, 84,  64,  8,   2,   23,  0,    0,      0,   0,   "Difficulty (0-6):",    NULL, NULL },
 	{ eof_verified_edit_proc,111,80,  20,  20,  2,   23,  0,    0,      1,   0,   eof_etext,              "0123456", NULL },
 	{ d_agup_button_proc,    8,  152, 84,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                   NULL, NULL },
@@ -560,14 +615,28 @@ DIALOG eof_track_difficulty_menu[] =
 
 DIALOG eof_track_difficulty_menu_pro_drum[] =
 {
-   { d_agup_text_proc,      12, 104, 114,   8,   2,   23,  0,    0,      0,   0,   "Pro Drum Difficulty (0-6):",    NULL, NULL },
-   { eof_verified_edit_proc,174,100,  20,   20,  2,   23,  0,    0,      1,   0,   eof_etext2,              "0123456", NULL },
+	/* (proc)                (x) (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)           (dp2)    (dp3) */
+	{ eof_window_proc,    0,  48,  232, 146, 2,   23,  0,    0,      0,   0,   "Set track difficulty", NULL, NULL },
+	{ d_agup_text_proc,      12, 84,  64,  8,   2,   23,  0,    0,      0,   0,   "Difficulty (0-6):",    NULL, NULL },
+	{ eof_verified_edit_proc,111,80,  20,  20,  2,   23,  0,    0,      1,   0,   eof_etext,              "0123456", NULL },
+	{ d_agup_button_proc,    8,  152, 84,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                   NULL, NULL },
+	{ d_agup_button_proc,    111,152, 78,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Cancel",               NULL, NULL },
+	{ d_agup_text_proc,      12, 104, 114,   8,   2,   23,  0,    0,      0,   0,   "Pro Drum Difficulty (0-6):",    NULL, NULL },
+	{ eof_verified_edit_proc,174,100,  20,   20,  2,   23,  0,    0,      1,   0,   eof_etext2,              "0123456", NULL },
+	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL },
 };
 
 DIALOG eof_track_difficulty_menu_harmony[] =
 {
-   { d_agup_text_proc,      12, 104, 114,   8,   2,   23,  0,    0,      0,   0,   "Harmony Difficulty (0-6):",    NULL, NULL },
-   { eof_verified_edit_proc,170,100,  20,   20,  2,   23,  0,    0,      1,   0,   eof_etext2,              "0123456", NULL },
+	/* (proc)                (x) (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)           (dp2)    (dp3) */
+	{ eof_window_proc,    0,  48,  232, 146, 2,   23,  0,    0,      0,   0,   "Set track difficulty", NULL, NULL },
+	{ d_agup_text_proc,      12, 84,  64,  8,   2,   23,  0,    0,      0,   0,   "Difficulty (0-6):",    NULL, NULL },
+	{ eof_verified_edit_proc,111,80,  20,  20,  2,   23,  0,    0,      1,   0,   eof_etext,              "0123456", NULL },
+	{ d_agup_button_proc,    8,  152, 84,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                   NULL, NULL },
+	{ d_agup_button_proc,    111,152, 78,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Cancel",               NULL, NULL },
+	{ d_agup_text_proc,      12, 104, 114,   8,   2,   23,  0,    0,      0,   0,   "Harmony Difficulty (0-6):",    NULL, NULL },
+	{ eof_verified_edit_proc,170,100,  20,   20,  2,   23,  0,    0,      1,   0,   eof_etext2,              "0123456", NULL },
+	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL },
 };
 
 DIALOG eof_track_difficulty_menu_normal[] =
@@ -666,27 +735,19 @@ int eof_track_difficulty_dialog(void)
 {
 	int difficulty, undo_made = 0;
 	int difficulty2 = 0xF, newdifficulty2 = 0xF;	//For pro drums and harmony vocals, a half byte (instead of a full byte) is used to store each's difficulty
+	DIALOG *target_dialog = eof_track_difficulty_menu;	//By default, use the normal difficulty dialog with one input field
 
 	if(!eof_song || !eof_song_loaded)
 		return 1;
-	eof_track_difficulty_menu[5] = eof_track_difficulty_menu_normal[0];
-	eof_track_difficulty_menu[6] = eof_track_difficulty_menu_normal[0];
-
-	eof_cursor_visible = 0;
-	eof_render();
-	eof_color_dialog(eof_track_difficulty_menu, gui_fg_color, gui_bg_color);
-	eof_conditionally_center_dialog(eof_track_difficulty_menu);
 
 	if(eof_selected_track == EOF_TRACK_DRUM)
-	{	//Insert the pro drum dialog menu items
-		eof_track_difficulty_menu[5] = eof_track_difficulty_menu_pro_drum[0];
-		eof_track_difficulty_menu[6] = eof_track_difficulty_menu_pro_drum[1];
+	{	//Use the drum difficulty dialog
+		target_dialog = eof_track_difficulty_menu_pro_drum;
 		difficulty2 = (eof_song->track[EOF_TRACK_DRUM]->flags & 0x0F000000) >> 24;		//Mask out the low nibble of the high order byte of the drum track's flags (pro drum difficulty)
 	}
 	else if(eof_selected_track == EOF_TRACK_VOCALS)
-	{	//Insert the harmony dialog menu items
-		eof_track_difficulty_menu[5] = eof_track_difficulty_menu_harmony[0];
-		eof_track_difficulty_menu[6] = eof_track_difficulty_menu_harmony[1];
+	{	//Use the vocal difficulty dialog
+		target_dialog = eof_track_difficulty_menu_harmony;
 		difficulty2 = (eof_song->track[EOF_TRACK_VOCALS]->flags & 0x0F000000) >> 24;	//Mask out the low nibble of the high order byte of the vocal track's flags (harmony difficulty)
 	}
 	if(difficulty2 != 0x0F)
@@ -698,11 +759,10 @@ int eof_track_difficulty_dialog(void)
 		eof_etext2[0] = '\0';
 	}
 
-	//Manually re-center these elements, because they are not altered by eof_conditionally_center_dialog()
-	eof_track_difficulty_menu[5].x += eof_track_difficulty_menu[0].x - eof_track_difficulty_menu_X;	//Add the X amount offset by eof_conditionally_center_dialog()
-	eof_track_difficulty_menu[5].y += eof_track_difficulty_menu[0].y - eof_track_difficulty_menu_Y;	//Add the Y amount offset by eof_conditionally_center_dialog()
-	eof_track_difficulty_menu[6].x += eof_track_difficulty_menu[0].x - eof_track_difficulty_menu_X;	//Add the X amount offset by eof_conditionally_center_dialog()
-	eof_track_difficulty_menu[6].y += eof_track_difficulty_menu[0].y - eof_track_difficulty_menu_Y;	//Add the Y amount offset by eof_conditionally_center_dialog()
+	eof_cursor_visible = 0;
+	eof_render();
+	eof_color_dialog(target_dialog, gui_fg_color, gui_bg_color);
+	eof_conditionally_center_dialog(target_dialog);
 
 	if(eof_song->track[eof_selected_track]->difficulty != 0xFF)
 	{	//If the track difficulty is defined, write it in text format
@@ -712,7 +772,7 @@ int eof_track_difficulty_dialog(void)
 	{	//Otherwise prepare an empty string
 		eof_etext[0] = '\0';
 	}
-	if(eof_popup_dialog(eof_track_difficulty_menu, 2) == 3)	//User hit OK
+	if(eof_popup_dialog(target_dialog, 2) == 3)	//User hit OK
 	{
 		if(eof_etext[0] != '\0')
 		{	//If a track difficulty was specified
@@ -788,7 +848,7 @@ int eof_track_rename(void)
 
 	if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_ALT_NAME)
 	{	//If the track already has an alternate name
-		(void) ustrcpy(eof_etext, eof_song->track[eof_selected_track]->altname);	//Copy it into the input field
+		(void) ustrzcpy(eof_etext, sizeof(eof_etext), eof_song->track[eof_selected_track]->altname);	//Copy it into the input field
 	}
 	else
 	{
@@ -812,7 +872,7 @@ int eof_track_rename(void)
 			}
 
 			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-			(void) ustrcpy(eof_song->track[eof_selected_track]->altname, eof_etext);	//Update the track entry
+			(void) ustrzcpy(eof_song->track[eof_selected_track]->altname, sizeof(eof_song->track[0]->altname), eof_etext);	//Update the track entry
 			if(eof_etext[0] != '\0')
 			{	//If the alternate name string is not empty
 				eof_song->track[eof_selected_track]->flags |= EOF_TRACK_FLAG_ALT_NAME;	//Set this flag
@@ -824,7 +884,7 @@ int eof_track_rename(void)
 		}
 	}
 
-	eof_fix_window_title();	//Update EOF's window title
+	eof_window_title_dirty = 1;
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
 	eof_show_mouse(NULL);
@@ -861,9 +921,9 @@ void eof_rebuild_tuning_strings(char *tuningarray)
 				else
 				{	//Otherwise update the tuning string
 					tuning %= 12;	//Guarantee this value is in the range of [0,11]
-					strncpy(tuning_list[ctr], eof_note_names[tuning], sizeof(tuning_list[0]) - 1);
-					eof_strncat(tuning_list[ctr], "  ", sizeof(tuning_list[0]));	//Pad with a space to ensure old string is overwritten
-					tuning_list[ctr][sizeof(tuning_list[0])-1] = '\0';	//Guarantee this string is truncated
+					strncpy(tuning_list[ctr], eof_note_names[tuning], EOF_TUNING_LENGTH - 1);
+					eof_strncat(tuning_list[ctr], "  ", EOF_TUNING_LENGTH);	//Pad with a space to ensure old string is overwritten
+					tuning_list[ctr][EOF_TUNING_LENGTH - 1] = '\0';	//Guarantee this string is truncated
 				}
 			}
 		}
@@ -1311,15 +1371,23 @@ int eof_track_tuning(void)
 
 int eof_track_transpose_tuning(EOF_PRO_GUITAR_TRACK* tp, char *tuningdiff)
 {
-	unsigned long ctr, ctr2, ctr3, bitmask, noteset;
+	unsigned long ctr, ctr2, ctr3, bitmask, noteset, fhp, fhp_to_transpose;
 	unsigned char prompt = 0, skiptranspose, warning = 0, first, diffmask = 0;
 	char val = 0;
 	char restore_tech_view = 0;		//If tech view is in effect, it is temporarily disabled until after the secondary piano roll has been rendered
+	unsigned long limit = 21;		//Unless Rocksmith 1 or Rock Band export are enabled, assume Rocksmith 2's limit
 
 	if(!tp || !tuningdiff)
 		return 0;	//Error
 
+	if(eof_write_rs_files || eof_write_rb_files)
+		limit = 19;	//Rocksmith 1 and Rock Band only support fret hand positions as high as fret 19
 	restore_tech_view = eof_menu_pro_guitar_track_get_tech_view_state(tp);	//Track which note set is in use
+
+	for(ctr = 0; ctr < tp->handpositions; ctr++)
+	{	//For each fret hand position in the track
+		tp->handposition[ctr].flags &= ~EOF_PHRASE_FLAG_GENERIC;	//Clear this flag, which will track which FHPs have been transposed
+	}
 
 	for(noteset = 0; noteset < 2; noteset++)
 	{	//For each the normal and the tech note set
@@ -1331,6 +1399,17 @@ int eof_track_transpose_tuning(EOF_PRO_GUITAR_TRACK* tp, char *tuningdiff)
 			{	//On the first pass, validate whether the note can be transposed automatically, on second pass, alter the note
 				if(!noteset)
 				{	//Only check fret values for normal notes, because tech notes do not have any
+					unsigned long lowest, newlowest;		//Will track whether the lowest fretted value in a note changes during transpose
+
+					lowest = eof_get_pro_guitar_note_lowest_fret_value(tp->note[ctr]);
+					fhp_to_transpose = ULONG_MAX;	//Init this to an invalid FHP
+					if(eof_pro_guitar_track_find_effective_fret_hand_position_definition(tp, tp->note[ctr]->type, tp->note[ctr]->pos, &fhp, NULL, 0))
+					{	//If there is a fret hand position in effect at this note
+						if((fhp < tp->handpositions) && (tp->handposition[fhp].end_pos == lowest) && !(tp->handposition[fhp].flags & EOF_PHRASE_FLAG_GENERIC))
+						{	//And the FHP reflects this note's lowest fretted value and hasn't been transposed yet by this function
+							fhp_to_transpose = fhp;	//Track that this FHP will need to transpose along with this note
+						}
+					}
 					for(ctr3 = 0, bitmask = 1; ctr3 < 6; ctr3++, bitmask <<= 1)
 					{	//For each of the 6 supported strings
 						val = tuningdiff[ctr3];	//Simplify
@@ -1406,6 +1485,21 @@ int eof_track_transpose_tuning(EOF_PRO_GUITAR_TRACK* tp, char *tuningdiff)
 							}
 						}
 					}//For each of the 6 supported strings
+					if(ctr2 && !skiptranspose && (fhp_to_transpose < tp->handpositions))
+					{	//The second pass of the note and the note was allowed to transpose, and the FHP is meant to transpose with it
+						newlowest = eof_get_pro_guitar_note_lowest_fret_value(tp->note[ctr]);
+						if(newlowest > limit)
+							newlowest = limit;	//Ensure that the FHP being applied does not exceed the highest FHP allowed for the targetted game exports
+						if(lowest != newlowest)
+						{	//If the lowest fret value of the note changed when the frets were transposed
+							tp->handposition[fhp_to_transpose].end_pos = newlowest;	//Reset this FHP to the transposed note's lowest fret value
+							tp->handposition[fhp_to_transpose].flags |= EOF_PHRASE_FLAG_GENERIC;	//Track that this FHP was already transposed so it won't be altered again while the rest of the notes are transposed
+							if(!newlowest)
+							{	//If the transposed note has no fretted strings anymore
+								eof_pro_guitar_track_delete_hand_position(tp, fhp_to_transpose);	//It is no longer needed, delete it
+							}
+						}
+					}
 				}//Only check fret values for normal notes, because tech notes do not have any
 
 				//Check slide end positions
@@ -1725,6 +1819,27 @@ MENU eof_track_proguitar_fret_hand_copy_menu[EOF_TRACKS_MAX] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_rs_focus_track_proguitar_fret_hand_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_track_copy_fret_hand_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_track_copy_fret_hand_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_track_copy_fret_hand_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_track_copy_fret_hand_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_track_copy_fret_hand_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_track_rocksmith_fret_hand_menu[] =
+{
+	{"&Set\tShift+F", eof_track_pro_guitar_set_fret_hand_position, NULL, 0, NULL},
+	{"&List\t" CTRL_NAME "+Shift+F", eof_track_fret_hand_positions, NULL, 0, NULL},
+	{"&Copy", eof_track_fret_hand_positions_copy_from, NULL, 0, NULL},
+	{"Generate all diffs", eof_track_fret_hand_positions_generate_all, NULL, 0, NULL},
+	{"Delete effective\tShift+Del", eof_track_delete_effective_fret_hand_position, NULL, 0, NULL},
+	{"Copy &From", NULL, eof_track_proguitar_fret_hand_copy_menu, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 char eof_track_pro_guitar_set_fret_hand_position_dialog_string1[] = "Set fret hand position";
 char eof_track_pro_guitar_set_fret_hand_position_dialog_string2[] = "Edit fret hand position";
 unsigned long eof_track_pro_guitar_set_fret_hand_position_dialog_timestamp;
@@ -1854,7 +1969,7 @@ int eof_track_pro_guitar_set_fret_hand_position_at_timestamp(unsigned long times
 
 int eof_track_pro_guitar_set_fret_hand_position(void)
 {
-	return eof_track_pro_guitar_set_fret_hand_position_at_timestamp(eof_music_pos.value - eof_av_delay);
+	return eof_track_pro_guitar_set_fret_hand_position_at_timestamp(EOF_SEEK_POS);
 }
 
 int eof_track_pro_guitar_set_fret_hand_position_at_mouse(void)
@@ -1910,9 +2025,33 @@ int eof_track_pro_guitar_move_fret_hand_position_next_note(DIALOG * d)
 	return D_O_K;
 }
 
+unsigned long eof_fret_hand_positions_list_find_selected(void)
+{
+	unsigned long tracknum, i, count = 0;
+
+	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+		return 0;
+
+	tracknum = eof_song->track[eof_selected_track]->tracknum;
+	for(i = 0; i < eof_song->pro_guitar_track[tracknum]->handpositions; i++)
+	{	//For each fret hand position
+		eof_song->pro_guitar_track[tracknum]->handposition[i].flags &= ~EOF_PHRASE_FLAG_GENERIC;	//Clear this flag, which will be used to track which FHPs are selected in the list
+		if(eof_song->pro_guitar_track[tracknum]->handposition[i].difficulty != eof_note_type)
+			continue;	//If this fret hand position is not in the active difficulty, skip it
+
+		if(eof_fret_hand_position_list_selection[i])
+		{	//If this fret hand position is selected
+			eof_song->pro_guitar_track[tracknum]->handposition[i].flags |= EOF_PHRASE_FLAG_GENERIC;	//Set this flag to denote this FHP as being selected
+			count++;
+		}
+	}
+
+	return count;
+}
+
 int eof_fret_hand_position_delete(DIALOG * d)
 {
-	unsigned long tracknum, ecount = 0, i;
+	unsigned long tracknum, ecount, i, deleted_count = 0;
 	int junk;
 
 	if(!d)
@@ -1922,52 +2061,53 @@ int eof_fret_hand_position_delete(DIALOG * d)
 	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
 		return D_O_K;
 	if(eof_fret_hand_position_list_dialog[1].d1 < 0)
-		return D_O_K;
+		return D_O_K;		//Invalid selection
 
 	tracknum = eof_song->track[eof_selected_track]->tracknum;
 	if(eof_song->pro_guitar_track[tracknum]->handpositions == 0)
-	{
-		return D_O_K;
-	}
-	for(i = 0; i < eof_song->pro_guitar_track[tracknum]->handpositions; i++)
-	{	//For each fret hand position
-		if(eof_song->pro_guitar_track[tracknum]->handposition[i].difficulty != eof_note_type)
-			continue;	//If this fret hand position is not in the active difficulty, skip it
+		return D_O_K;		//There are no FHPs in the active track
 
-		/* if we've reached the item that is selected, delete it */
-		if((unsigned long)eof_fret_hand_position_list_dialog[1].d1 == ecount)
-		{
+	eof_fret_hand_positions_list_find_selected();	//Mark all selected FHPs with the EOF_PHRASE_FLAG_GENERIC flag
+
+	//Delete all FHPs that were selected
+	for(i = eof_song->pro_guitar_track[tracknum]->handpositions; i > 0; i--)
+	{	//For each FHP, in reverse order
+		if(eof_song->pro_guitar_track[tracknum]->handposition[i - 1].flags & EOF_PHRASE_FLAG_GENERIC)
+		{	//If this FHP was selected in the list, delete it
 			if(!eof_fret_hand_position_list_dialog_undo_made)
 			{	//If an undo state hasn't been made yet since launching this dialog
 				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 				eof_fret_hand_position_list_dialog_undo_made = 1;
 			}
 
-			/* remove the hand position, update the selection in the list box and exit */
-			eof_pro_guitar_track_delete_hand_position(eof_song->pro_guitar_track[tracknum], i);
-			eof_pro_guitar_track_sort_fret_hand_positions(eof_song->pro_guitar_track[tracknum]);	//Re-sort the remaining hand positions
-			eof_beat_stats_cached = 0;	//Have the beat statistics rebuilt
-			for(i = 0, ecount = 0; i < eof_song->pro_guitar_track[tracknum]->handpositions; i++)
-			{	//For each remaining fret hand position
-				if(eof_song->pro_guitar_track[tracknum]->handposition[i].difficulty == eof_note_type)
-				{	//If the fret hand position is in the active difficulty
-					ecount++;
-				}
-			}
-			if(((unsigned long)eof_fret_hand_position_list_dialog[1].d1 >= ecount) && (ecount > 0))
-			{	//If the last list item was deleted and others remain
-				eof_fret_hand_position_list_dialog[1].d1--;	//Select the one before the one that was deleted, or the last event, whichever one remains
-			}
-			eof_render();	//Redraw the screen
-			(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_START, 0, &junk);	//Re-initialize the dialog
-			(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_DRAW, 0, &junk);	//Redraw dialog
-			return D_REDRAW;
+			eof_pro_guitar_track_delete_hand_position(eof_song->pro_guitar_track[tracknum], i - 1);
+			deleted_count++;
 		}
-
-		/* go to next event */
-		ecount++;
 	}
-	return D_O_K;
+
+	if(!deleted_count)
+		return D_O_K;	//If no FHPs were deleted, return without doing anything else
+
+	//Re-select the currently active FHP in the list after having deleted the selected ones
+	for(i = 0, ecount = 0; i < eof_song->pro_guitar_track[tracknum]->handpositions; i++)
+	{	//For each remaining fret hand position
+		if(eof_song->pro_guitar_track[tracknum]->handposition[i].difficulty == eof_note_type)
+		{	//If the fret hand position is in the active difficulty
+			ecount++;	//Count how many FHPs remain to be listed
+		}
+	}
+	if(((unsigned long)eof_fret_hand_position_list_dialog[1].d1 >= ecount) && (ecount > 0))
+	{	//If the last list item was deleted and others remain
+		eof_fret_hand_position_list_dialog[1].d1--;	//Select the one before the one that was deleted, or the last event, whichever one remains
+	}
+
+	eof_pro_guitar_track_sort_fret_hand_positions(eof_song->pro_guitar_track[tracknum]);	//Re-sort the remaining hand positions
+	eof_beat_stats_cached = 0;	//Have the beat statistics rebuilt
+	eof_render();	//Redraw the screen
+	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_START, 0, &junk);	//Re-initialize the dialog
+	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_DRAW, 0, &junk);	//Redraw dialog
+
+	return D_REDRAW;
 }
 
 int eof_fret_hand_position_delete_all(DIALOG * d)
@@ -2019,7 +2159,7 @@ int eof_track_delete_effective_fret_hand_position(void)
 		return 1;	//Do not allow this function to run when a pro guitar format track is not active
 
 	tp = eof_song->pro_guitar_track[eof_song->track[eof_selected_track]->tracknum];
-	if(eof_pro_guitar_track_find_effective_fret_hand_position_definition(tp, eof_note_type, eof_music_pos.value - eof_av_delay, &index, NULL, 0))
+	if(eof_pro_guitar_track_find_effective_fret_hand_position_definition(tp, eof_note_type, EOF_SEEK_POS, &index, NULL, 0))
 	{	//If there is a fret hand position in effect at the current seek position in the active track difficulty
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 		eof_pro_guitar_track_delete_hand_position(tp, index);	//Delete the hand position
@@ -2089,8 +2229,9 @@ int eof_fret_hand_position_seek(DIALOG * d)
 
 int eof_fret_hand_position_edit(DIALOG * d)
 {
-	unsigned long tracknum, ecount = 0, i;
+	unsigned long tracknum, i, j, count, fhp = ULONG_MAX;
 	int junk;
+	EOF_PRO_GUITAR_TRACK *tp;
 
 	if(!d)
 	{	//Satisfy Splint by checking value of d
@@ -2102,31 +2243,147 @@ int eof_fret_hand_position_edit(DIALOG * d)
 		return D_O_K;
 
 	tracknum = eof_song->track[eof_selected_track]->tracknum;
-	if(eof_song->pro_guitar_track[tracknum]->handpositions == 0)
+	tp = eof_song->pro_guitar_track[tracknum];	//Simplify
+	if(tp->handpositions == 0)
 	{
 		return D_O_K;
 	}
-	for(i = 0; i < eof_song->pro_guitar_track[tracknum]->handpositions; i++)
+	count = eof_fret_hand_positions_list_find_selected();	//Mark all selected FHPs with the EOF_PHRASE_FLAG_GENERIC flag
+
+	//Pre-check the selected FHPs to see if any dislike ones are selected
+	for(i = 0; i < tp->handpositions; i++)
 	{	//For each fret hand position
-		if(eof_song->pro_guitar_track[tracknum]->handposition[i].difficulty == eof_note_type)
-		{	//If the fret hand position is in the active difficulty
-			/* if we've reached the item that is selected, seek to it and edit it*/
-			if((unsigned long)eof_fret_hand_position_list_dialog[1].d1 == ecount)
-			{
-				unsigned long timestamp = eof_song->pro_guitar_track[tracknum]->handposition[i].start_pos;
-				eof_set_seek_position(timestamp + eof_av_delay);	//Seek to the hand position's timestamp
-				eof_render();	//Redraw screen
-				(void) eof_track_pro_guitar_set_fret_hand_position_at_timestamp(timestamp);
-				eof_render();	//Redraw the program window to erase the edit dialog
+		if(tp->handposition[i].flags & EOF_PHRASE_FLAG_GENERIC)
+		{	//If this FHP was selected in the list
+			if(fhp == ULONG_MAX)
+			{	//If this is the first selected FHP found
+				fhp = tp->handposition[i].end_pos;	//Remember its fret value
+			}
+			else if(fhp != tp->handposition[i].end_pos)
+			{	//Otherwise if it's an FHP after the first selected one and its fret value does not match
+				allegro_message("Can't edit dislike FHPs at the same time.");
+				eof_render();	//Redraw the program window to erase the message
 				(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_DRAW, 0, &junk);	//Redraw fret hand position list dialog
 				return D_O_K;
 			}
+		}
+	}
 
-			/* go to next event */
-			ecount++;
+	for(i = 0; i < tp->handpositions; i++)
+	{	//For each fret hand position
+		if(tp->handposition[i].flags & EOF_PHRASE_FLAG_GENERIC)
+		{	//If this FHP was selected in the list
+			unsigned long timestamp = tp->handposition[i].start_pos;
+
+			if(count == 1)
+			{	//If this is the only FHP selected in the list, seek to it
+				eof_set_seek_position(timestamp + eof_av_delay);	//Seek to the hand position's timestamp
+				eof_render();	//Redraw screen
+			}
+
+			(void) eof_track_pro_guitar_set_fret_hand_position_at_timestamp(timestamp);	//Allow the user to edit the FHP
+			for(j = i + 1; j < tp->handpositions; j++)
+			{	//For all of the remaining FHPs
+				if(tp->handposition[j].flags & EOF_PHRASE_FLAG_GENERIC)
+				{	//If this FHP was selected in the list
+					tp->handposition[j].end_pos = tp->handposition[i].end_pos;	//Apply the user's edit to this FHP as well
+				}
+			}
+
+			eof_render();	//Redraw the program window to erase the edit dialog
+			(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_DRAW, 0, &junk);	//Redraw fret hand position list dialog
+			return D_O_K;
 		}
 	}
 	return D_O_K;
+}
+
+int eof_fret_hand_position_increment(DIALOG *d)
+{
+	unsigned long tracknum, i;
+	int junk;
+	EOF_PRO_GUITAR_TRACK *tp;
+
+	if(!d)
+	{	//Satisfy Splint by checking value of d
+		return D_O_K;
+	}
+	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+		return D_O_K;
+	if(eof_fret_hand_position_list_dialog[1].d1 < 0)
+		return D_O_K;		//Invalid selection
+
+	tracknum = eof_song->track[eof_selected_track]->tracknum;
+	tp = eof_song->pro_guitar_track[tracknum];	//Simplify
+	if(tp->handpositions == 0)
+		return D_O_K;		//There are no FHPs in the active track
+
+	eof_fret_hand_positions_list_find_selected();	//Mark all selected FHPs with the EOF_PHRASE_FLAG_GENERIC flag
+	for(i = 0; i < tp->handpositions; i++)
+	{	//For each fret hand position
+		if(tp->handposition[i].flags & EOF_PHRASE_FLAG_GENERIC)
+		{	//If this FHP was selected in the list, alter it
+			if(tp->handposition[i].end_pos < tp->numfrets)
+			{	//If this FHP is lower than the track's fret count, it can be increased by 1
+				if(!eof_fret_hand_position_list_dialog_undo_made)
+				{	//If an undo state hasn't been made yet since launching this dialog
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					eof_fret_hand_position_list_dialog_undo_made = 1;
+				}
+				tp->handposition[i].end_pos++;	//Increment it
+			}
+		}
+	}
+
+	eof_render();	//Redraw the screen
+	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_START, 0, &junk);	//Re-initialize the dialog
+	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_DRAW, 0, &junk);	//Redraw dialog
+
+	return D_REDRAW;
+}
+
+int eof_fret_hand_position_decrement(DIALOG *d)
+{
+	unsigned long tracknum, i;
+	int junk;
+	EOF_PRO_GUITAR_TRACK *tp;
+
+	if(!d)
+	{	//Satisfy Splint by checking value of d
+		return D_O_K;
+	}
+	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+		return D_O_K;
+	if(eof_fret_hand_position_list_dialog[1].d1 < 0)
+		return D_O_K;		//Invalid selection
+
+	tracknum = eof_song->track[eof_selected_track]->tracknum;
+	tp = eof_song->pro_guitar_track[tracknum];	//Simplify
+	if(tp->handpositions == 0)
+		return D_O_K;		//There are no FHPs in the active track
+
+	eof_fret_hand_positions_list_find_selected();	//Mark all selected FHPs with the EOF_PHRASE_FLAG_GENERIC flag
+	for(i = 0; i < tp->handpositions; i++)
+	{	//For each fret hand position
+		if(tp->handposition[i].flags & EOF_PHRASE_FLAG_GENERIC)
+		{	//If this FHP was selected in the list, alter it
+			if(tp->handposition[i].end_pos > 1)
+			{	//If this FHP is higher than 1, it can be reduced by 1
+				if(!eof_fret_hand_position_list_dialog_undo_made)
+				{	//If an undo state hasn't been made yet since launching this dialog
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					eof_fret_hand_position_list_dialog_undo_made = 1;
+				}
+				tp->handposition[i].end_pos--;	//Decrement it
+			}
+		}
+	}
+
+	eof_render();	//Redraw the screen
+	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_START, 0, &junk);	//Re-initialize the dialog
+	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_DRAW, 0, &junk);	//Redraw dialog
+
+	return D_REDRAW;
 }
 
 int eof_fret_hand_position_seek_prev(DIALOG * d)
@@ -2138,6 +2395,8 @@ int eof_fret_hand_position_seek_prev(DIALOG * d)
 	if(eof_fret_hand_position_list_dialog[1].d1 > 0)
 	{	//If there is a previous list entry
 		eof_fret_hand_position_list_dialog[1].d1--;	//Select the previous entry in the FHP list
+		if((eof_fret_hand_position_list_dialog[1].d2 > eof_fret_hand_position_list_dialog[1].d1) && eof_fret_hand_position_list_dialog[1].d2)
+			eof_fret_hand_position_list_dialog[1].d2--;	//If the FHP at the seek position is not visible in the list, scroll the list up to reveal it
 		return eof_fret_hand_position_seek(d);		//Call the dialog function to seek to it
 	}
 
@@ -2155,18 +2414,21 @@ int eof_fret_hand_position_seek_next(DIALOG * d)
 	if(eof_fret_hand_position_list_dialog[1].d1 + 1 < eof_fret_hand_position_list_size)
 	{	//If there is a next list entry
 		eof_fret_hand_position_list_dialog[1].d1++;	//Select the next entry in the FHP list
+		if(eof_fret_hand_position_list_dialog[1].d1 >= eof_fret_hand_position_list_dialog[1].d2 + 12)
+			eof_fret_hand_position_list_dialog[1].d2 = eof_fret_hand_position_list_dialog[1].d1 - 11;	//If the FHP at the seek position is not visible in the list (tall enough to display 12 entries), scroll the list down to reveal it
 		return eof_fret_hand_position_seek(d);		//Call the dialog function to seek to it
 	}
 
 	return D_O_K;
 }
 
-char eof_fret_hand_position_list_text[EOF_MAX_NOTES][25] = {{0}};
+char eof_fret_hand_position_list_text[EOF_MAX_NOTES][30] = {{0}};
+char eof_fret_hand_position_list_selection[EOF_MAX_NOTES] = {0};
 
 char * eof_fret_hand_position_list(int index, int * size)
 {
 	unsigned long i, tracknum, ecount = 0;
-	unsigned ism, iss, isms;
+	unsigned ism, iss, isms, at_seek_pos;
 	EOF_PRO_GUITAR_TRACK *tp;
 
 	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
@@ -2182,8 +2444,12 @@ char * eof_fret_hand_position_list(int index, int * size)
 			if(ecount < EOF_MAX_TEXT_EVENTS)
 			{
 				unsigned long width = eof_pro_guitar_find_fret_hand_position_width(tp, i);
+				if(tp->handposition[i].start_pos == EOF_SEEK_POS)
+					at_seek_pos = 1;	//If this fret hand position is at the current seek position, track this
+				else
+					at_seek_pos = 0;
 				eof_build_mmssms_string(tp->handposition[i].start_pos, &ism, &iss, &isms, NULL);
-				(void) snprintf(eof_fret_hand_position_list_text[ecount], sizeof(eof_fret_hand_position_list_text[ecount]) - 1, "%02u:%02u.%03u: Fret %lu (w=%lu)", ism, iss, isms, tp->handposition[i].end_pos, width);
+				(void) snprintf(eof_fret_hand_position_list_text[ecount], sizeof(eof_fret_hand_position_list_text[ecount]) - 1, "%02u:%02u.%03u: Fret %lu (w=%lu)%s", ism, iss, isms, tp->handposition[i].end_pos, width, at_seek_pos ? " <" : "");
 				ecount++;
 			}
 		}
@@ -2233,15 +2499,17 @@ char eof_fret_hand_position_list_dialog_title_string[30] = "Fret hand positions"
 DIALOG eof_fret_hand_position_list_dialog[] =
 {
 	/* (proc)            (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)            (dp2) (dp3) */
-	{ eof_window_proc,        0,   48,  270, 277, 2,   23,  0,    0,      0,   0,   "Fret hand positions",       NULL, NULL },
-	{ d_agup_list_proc,        12,  84,  170, 188, 2,   23,  0,    0,      0,   0,   (void *)eof_fret_hand_position_list,NULL, NULL },
-	{ d_agup_push_proc,  190, 84,  68,  28,  2,   23,  'l',  D_EXIT, 0,   0,   "De&lete",     NULL, (void *)eof_fret_hand_position_delete },
-	{ d_agup_push_proc,  190, 124, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Delete all", NULL, (void *)eof_fret_hand_position_delete_all },
-	{ d_agup_push_proc,  190, 164, 68,  28,  2,   23,  's',  D_EXIT, 0,   0,   "&Seek to",  NULL, (void *)eof_fret_hand_position_seek },
-	{ d_agup_push_proc,  190, 204, 68,  28,  2,   23,  'e',    D_EXIT, 0,   0, "&Edit",       NULL, (void *)eof_fret_hand_position_edit },
-	{ d_agup_push_proc,  190, 244, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Generate", NULL, (void *)eof_generate_hand_positions_current_track_difficulty },
-	{ d_agup_push_proc,  190, 284, 34,  28,  2,   23,  0,    D_EXIT, 0,   0,   "<",     NULL, (void *)eof_fret_hand_position_seek_prev },
-	{ d_agup_push_proc,  224, 284, 34,  28,  2,   23,  0,    D_EXIT, 0,   0,   ">",     NULL, (void *)eof_fret_hand_position_seek_next },
+	{ eof_window_proc,        0,   48,  280, 277, 2,   23,  0,    0,      0,   0,   "Fret hand positions",       NULL, NULL },
+	{ d_agup_list_proc,        12,  84,  180, 188, 2,   23,  0,    0,      0,   0,   (void *)eof_fret_hand_position_list, eof_fret_hand_position_list_selection, NULL },
+	{ d_agup_push_proc,  200, 84,  68,  28,  2,   23,  'l',  D_EXIT, 0,   0,   "De&lete",     NULL, (void *)eof_fret_hand_position_delete },
+	{ d_agup_push_proc,  200, 124, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Delete all", NULL, (void *)eof_fret_hand_position_delete_all },
+	{ d_agup_push_proc,  200, 164, 68,  28,  2,   23,  's',  D_EXIT, 0,   0,   "&Seek to",  NULL, (void *)eof_fret_hand_position_seek },
+	{ d_agup_push_proc,  200, 204, 68,  28,  2,   23,  'e',    D_EXIT, 0,   0, "&Edit",       NULL, (void *)eof_fret_hand_position_edit },
+	{ d_agup_push_proc,  200, 244, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Generate", NULL, (void *)eof_generate_hand_positions_current_track_difficulty },
+	{ d_agup_push_proc,  132, 284, 34,  28,  2,   23,  0,    D_EXIT, 0,   0,   "--",     NULL, (void *)eof_fret_hand_position_decrement },
+	{ d_agup_push_proc,  166, 284, 34,  28,  2,   23,  0,    D_EXIT, 0,   0,   "++",   NULL, (void *)eof_fret_hand_position_increment },
+	{ d_agup_push_proc,  200, 284, 34,  28,  2,   23,  '<',    D_EXIT, 0,   0,   "<",     NULL, (void *)eof_fret_hand_position_seek_prev },
+	{ d_agup_push_proc,  234, 284, 34,  28,  2,   23,  '>',    D_EXIT, 0,   0,   ">",     NULL, (void *)eof_fret_hand_position_seek_next },
 	{ d_agup_button_proc,12,  284, 90,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "Done",         NULL, NULL },
 	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
 };
@@ -2261,8 +2529,10 @@ int eof_track_fret_hand_positions(void)
 	eof_conditionally_center_dialog(eof_fret_hand_position_list_dialog);
 
 	tracknum = eof_song->track[eof_selected_track]->tracknum;
-	(void) eof_pro_guitar_track_find_effective_fret_hand_position_definition(eof_song->pro_guitar_track[tracknum], eof_note_type, eof_music_pos.value - eof_av_delay, NULL, &diffindex, 0);	//Determine if a hand position exists at the current seek position
+	memset(eof_fret_hand_position_list_selection, 0, EOF_MAX_NOTES);	//Deselect all FHPs in the list
+	(void) eof_pro_guitar_track_find_effective_fret_hand_position_definition(eof_song->pro_guitar_track[tracknum], eof_note_type, EOF_SEEK_POS, NULL, &diffindex, 0);	//Determine if a hand position exists at the current seek position
 	eof_fret_hand_position_list_dialog[1].d1 = diffindex;	//Pre-select the hand position in effect (if one exists) at the current seek position
+	eof_fret_hand_position_list_selection[diffindex] = 1;	//And ensure the selection list reflects that
 	eof_fret_hand_position_list_dialog[0].dp = eof_fret_hand_position_list_dialog_title_string;	//Replace the string used for the title bar with a dynamic one
 	eof_fret_hand_position_list_dialog_undo_made = 0;			//Reset this condition
 	(void) eof_popup_dialog(eof_fret_hand_position_list_dialog, 1);	//Launch the dialog
@@ -2310,7 +2580,7 @@ int eof_track_rs_popup_add(void)
 		(void) eof_get_selected_note_range(&sel_start, &sel_end, 1);
 	}
 
-	(void) ustrcpy(eof_etext, "");
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), "");
 	if(sel_start != sel_end)
 	{	//If notes in this track difficulty are selected
 		(void) snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", sel_start);				//Initialize the start time with the start of the selection
@@ -2318,8 +2588,8 @@ int eof_track_rs_popup_add(void)
 	}
 	else
 	{
-		(void) snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", eof_music_pos.value - eof_av_delay);	//Otherwise initialize the start time with the current seek position
-		(void) ustrcpy(eof_etext3, "");
+		(void) snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", EOF_SEEK_POS);	//Otherwise initialize the start time with the current seek position
+		(void) ustrzcpy(eof_etext3, sizeof(eof_etext3), "");
 	}
 	if(eof_popup_dialog(eof_song_rs_popup_add_dialog, 1) == 6)
 	{	//User clicked OK
@@ -2466,7 +2736,7 @@ int eof_track_rs_popup_messages(void)
 
 	//Allocate and build the strings for the phrases
 	eof_rebuild_rs_popup_messages_list_strings();
-	if(eof_find_effective_rs_popup_message(eof_music_pos.value - eof_av_delay, &popupmessage))
+	if(eof_find_effective_rs_popup_message(EOF_SEEK_POS, &popupmessage))
 	{	//If a popup message is in effect at the current seek position
 		eof_rs_popup_messages_dialog[1].d1 = popupmessage;	//Pre-select the popup message from the list
 	}
@@ -2592,7 +2862,7 @@ int eof_track_rs_popup_messages_edit(DIALOG * d)
 	if((eof_rs_popup_messages_dialog[1].d1 < 0) || ((unsigned long)eof_rs_popup_messages_dialog[1].d1 >= tp->popupmessages))
 		return D_O_K;	//Invalid popup message selected in list
 	ptr = &(tp->popupmessage[eof_rs_popup_messages_dialog[1].d1]);
-	(void) ustrcpy(eof_etext, ptr->name);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), ptr->name);
 	(void) snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", ptr->start_pos);
 	(void) snprintf(eof_etext3, sizeof(eof_etext3) - 1, "%lu", ptr->end_pos - ptr->start_pos);
 
@@ -2624,7 +2894,7 @@ int eof_track_rs_popup_messages_edit(DIALOG * d)
 					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 					eof_rs_popup_messages_dialog_undo_made = 1;
 				}
-				(void) ustrcpy(ptr->name, eof_etext);	//Update the popup message string
+				(void) ustrzcpy(ptr->name, sizeof(ptr->name), eof_etext);	//Update the popup message string
 				ptr->name[EOF_SECTION_NAME_LENGTH] = '\0';	//Guarantee NULL termination
 				ptr->start_pos = start;				//Update start timestamp
 				ptr->end_pos = start + duration;	//Update end timestamp
@@ -2734,6 +3004,16 @@ MENU eof_menu_track_rocksmith_tone_change_copy_menu[EOF_TRACKS_MAX] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_track_copy_tone_changes_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_track_copy_tone_changes_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_track_copy_tone_changes_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_track_copy_tone_changes_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_track_copy_tone_changes_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_track_rocksmith_tone_change_menu[] =
 {
 	{"&Add\t" CTRL_NAME "+Shift+T", eof_track_rs_tone_change_add, NULL, 0, NULL},
@@ -2762,22 +3042,21 @@ MENU eof_menu_track_rocksmith_popup_copy_menu[EOF_TRACKS_MAX] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_rs_focus_menu_track_rocksmith_popup_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_track_copy_popups_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_track_copy_popups_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_track_copy_popups_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_track_copy_popups_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_track_copy_popups_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_track_rocksmith_popup_menu[] =
 {
 	{"&Add", eof_track_rs_popup_add, NULL, 0, NULL},
 	{"&List", eof_track_rs_popup_messages, NULL, 0, NULL},
 	{"&Copy From", NULL, eof_menu_track_rocksmith_popup_copy_menu, 0, NULL},
-	{NULL, NULL, NULL, 0, NULL}
-};
-
-MENU eof_track_rocksmith_fret_hand_menu[] =
-{
-	{"&Set\tShift+F", eof_track_pro_guitar_set_fret_hand_position, NULL, 0, NULL},
-	{"&List\t" CTRL_NAME "+Shift+F", eof_track_fret_hand_positions, NULL, 0, NULL},
-	{"&Copy", eof_track_fret_hand_positions_copy_from, NULL, 0, NULL},
-	{"Generate all diffs", eof_track_fret_hand_positions_generate_all, NULL, 0, NULL},
-	{"Delete effective\tShift+Del", eof_track_delete_effective_fret_hand_position, NULL, 0, NULL},
-	{"Copy &From", NULL, eof_track_proguitar_fret_hand_copy_menu, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -2816,6 +3095,7 @@ int eof_track_rocksmith_arrangement_set(unsigned char num)
 	{	//If the arrangement type was changed to anything other than bass
 		eof_song->track[eof_selected_track]->flags &= ~EOF_TRACK_FLAG_RS_PICKED_BASS;	//Clear the picked bass flag
 	}
+	eof_build_arrangement_string(eof_song, eof_selected_track);	//Track the last-set arrangement type for this track to store in the config file
 	return 1;
 }
 
@@ -2886,7 +3166,7 @@ int eof_track_rocksmith_toggle_difficulty_limit(void)
 			eof_note_type = 4;
 		}
 	}
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_determine_phrase_status(eof_song, eof_selected_track);	//Update note flags because tremolo phrases behave different depending on the difficulty numbering in effect
 	return 1;
 }
@@ -3011,7 +3291,7 @@ int eof_track_rocksmith_insert_difficulty(void)
 	eof_pro_guitar_track_sort_fret_hand_positions(tp);
 	eof_song->track[eof_selected_track]->numdiffs++;	//Increment the track's difficulty counter
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);
-	eof_fix_window_title();	//Redraw the window title in case the active difficulty was incremented to compensate for inserting a difficulty below the active difficulty
+	eof_window_title_dirty = 1;	//Redraw the window title in case the active difficulty was incremented to compensate for inserting a difficulty below the active difficulty
 	return 1;
 }
 
@@ -3391,7 +3671,7 @@ int eof_track_manage_rs_phrases(void)
 
 	//Allocate and build the strings for the phrases
 	eof_rebuild_manage_rs_phrases_strings();
-	eof_track_manage_rs_phrases_dialog[1].d1 = eof_find_effective_rs_phrase(eof_music_pos.value - eof_av_delay);	//Pre-select the phrase in effect at the current position
+	eof_track_manage_rs_phrases_dialog[1].d1 = eof_find_effective_rs_phrase(EOF_SEEK_POS);	//Pre-select the phrase in effect at the current position
 
 	//Call the dialog
 	eof_color_dialog(eof_track_manage_rs_phrases_dialog, gui_fg_color, gui_bg_color);
@@ -3738,7 +4018,7 @@ int eof_menu_track_disable_double_bass_drums(void)
 {
 	if(eof_song)
 		eof_song->tags->double_bass_drum_disabled ^= 1;	//Toggle this boolean variable
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
@@ -3760,7 +4040,7 @@ int eof_menu_track_drumsrock_enable_drumsrock_export(void)
 		eof_scale_fretboard(0);			//Recalculate the 2D screen positioning based on the current track
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_set_color_set();		//This setting changes the color set
 
 	return 1;
@@ -3785,7 +4065,7 @@ int eof_menu_track_drumsrock_enable_remap(void)
 		eof_scale_fretboard(0);			//Recalculate the 2D screen positioning based on the current track
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_set_color_set();		//This setting changes the color set
 
 	return 1;
@@ -3795,7 +4075,7 @@ int eof_menu_track_beatable_enable_beatable_export(void)
 {
 	if(!eof_song || (eof_selected_track >= eof_song->tracks))
 		return 1;	//Invalid parameters
-	if(eof_song->track[eof_selected_track]->track_format != EOF_LEGACY_TRACK_FORMAT)
+	if(!eof_track_is_legacy_track(eof_song, eof_selected_track))
 		return 1;	//Do not allow this function to run when a legacy track is not active
 	if(eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
 		return 1;	//Do not allow this function to run when a drum track is active
@@ -3813,7 +4093,7 @@ int eof_menu_track_beatable_enable_beatable_export(void)
 		eof_track_fixup_notes(eof_song, eof_selected_track, 1);	//Ensure necessary statuses such as crazy and disjointed are applied immediately
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_set_color_set();		//This setting changes the color set
 
 	return 1;
@@ -3844,7 +4124,6 @@ int eof_track_erase_track_difficulty(void)
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 	eof_erase_track_difficulty(eof_song, eof_selected_track, eof_note_type);
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);
-	eof_reset_lyric_preview_lines();
 	return 1;
 }
 
@@ -3867,7 +4146,6 @@ int eof_track_erase_track(void)
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 	eof_erase_track(eof_song, eof_selected_track, 1);
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);
-	eof_reset_lyric_preview_lines();
 	return 1;
 }
 
@@ -3884,7 +4162,7 @@ int eof_menu_track_remove_highlighting(void)
 	{	//If the feature to highlight notes in arpeggios is enabled, disable it now
 		eof_song->tags->highlight_arpeggios = 0;
 	}
-	eof_track_remove_highlighting(eof_song, eof_selected_track, 2);	//Remove all highlighting
+	eof_track_remove_highlighting(eof_song, eof_selected_track, 7);	//Remove all highlighting
 	return 1;
 }
 
@@ -3953,15 +4231,20 @@ int eof_track_rs_tone_change_add_at_timestamp(unsigned long timestamp)
 		//Otherwise edit it instead of adding a new tone change
 		eof_color_dialog(eof_track_rs_tone_change_add_dialog, gui_fg_color, gui_bg_color);
 		eof_conditionally_center_dialog(eof_track_rs_tone_change_add_dialog);
-		(void) ustrcpy(eof_etext, tp->tonechange[ctr].name);
+		(void) ustrzcpy(eof_etext, sizeof(eof_etext), tp->tonechange[ctr].name);
 		eof_clear_input();
 		if(eof_popup_dialog(eof_track_rs_tone_change_add_dialog, 2) == 6)
 		{	//User clicked OK
+			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 			if(eof_etext[0] != '\0')
 			{	//If a tone key name is specified
-				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-				(void) ustrcpy(tp->tonechange[ctr].name, eof_etext);	//Update the tone name string
+				(void) ustrzcpy(tp->tonechange[ctr].name, sizeof(tp->tonechange[0].name), eof_etext);	//Update the tone name string
 				tp->tonechange[ctr].name[EOF_SECTION_NAME_LENGTH] = '\0';	//Guarantee NULL termination
+			}
+			else
+			{	//If the user left the input box empty
+				eof_track_pro_guitar_delete_tone_change(tp, ctr);
+				eof_track_pro_guitar_sort_tone_changes(tp);	//Re-sort the remaining tone changes
 			}
 		}
 		return 1;
@@ -3970,7 +4253,7 @@ int eof_track_rs_tone_change_add_at_timestamp(unsigned long timestamp)
 	eof_color_dialog(eof_track_rs_tone_change_add_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_track_rs_tone_change_add_dialog);
 
-	(void) ustrcpy(eof_etext, "");
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), "");
 	if(eof_popup_dialog(eof_track_rs_tone_change_add_dialog, 2) == 6)
 	{	//User clicked OK
 		if(eof_etext[0] != '\0')
@@ -3990,7 +4273,7 @@ int eof_track_rs_tone_change_add_at_timestamp(unsigned long timestamp)
 
 int eof_track_rs_tone_change_add(void)
 {
-	return eof_track_rs_tone_change_add_at_timestamp(eof_music_pos.value - eof_av_delay);
+	return eof_track_rs_tone_change_add_at_timestamp(EOF_SEEK_POS);
 }
 
 int eof_track_rs_tone_change_add_at_mouse(void)
@@ -4127,7 +4410,7 @@ int eof_track_rs_tone_changes(void)
 
 	//Allocate and build the strings for the tone changes
 	eof_track_rebuild_rs_tone_changes_list_strings();
-	if(eof_track_find_effective_rs_tone_change(eof_music_pos.value - eof_av_delay, &tonechange))
+	if(eof_track_find_effective_rs_tone_change(EOF_SEEK_POS, &tonechange))
 	{	//If a tone change had been placed at or before the current seek position
 		eof_track_rs_tone_changes_dialog[1].d1 = tonechange;	//Pre-select the tone change from the list
 	}
@@ -4260,20 +4543,28 @@ int eof_track_rs_tone_changes_edit(DIALOG * d)
 	if((unsigned long)eof_track_rs_tone_changes_dialog[1].d1 >= tp->tonechanges)
 		return D_O_K;	//Invalid tone change selected in list
 	ptr = &(tp->tonechange[eof_track_rs_tone_changes_dialog[1].d1]);
-	(void) ustrcpy(eof_etext, ptr->name);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), ptr->name);
 
 	eof_clear_input();
 	if(eof_popup_dialog(eof_track_rs_tone_change_add_dialog, 2) == 6)
 	{	//User clicked OK
+		if(!eof_track_rs_tone_changes_dialog_undo_made)
+		{	//If an undo state hasn't been made yet since launching this dialog
+			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+			eof_track_rs_tone_changes_dialog_undo_made = 1;
+		}
 		if(eof_etext[0] != '\0')
 		{	//If a tone key name is specified
-			if(!eof_track_rs_tone_changes_dialog_undo_made)
-			{	//If an undo state hasn't been made yet since launching this dialog
-				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-				eof_track_rs_tone_changes_dialog_undo_made = 1;
-			}
-			(void) ustrcpy(ptr->name, eof_etext);	//Update the tone name string
+			(void) ustrzcpy(ptr->name, sizeof(ptr->name), eof_etext);	//Update the tone name string
 			ptr->name[EOF_SECTION_NAME_LENGTH] = '\0';	//Guarantee NULL termination
+		}
+		else
+		{	//If the user left the input box empty
+			eof_track_pro_guitar_delete_tone_change(tp, eof_track_rs_tone_changes_dialog[1].d1);
+			if(((unsigned long)eof_track_rs_tone_changes_dialog[1].d1 >= tp->tonechanges) && (tp->tonechanges > 0))
+			{	//If the last list item was deleted and others remain
+				eof_track_rs_tone_changes_dialog[1].d1--;	//Select the one before the one that was deleted, or the last message, whichever one remains
+			}
 		}
 	}
 
@@ -4995,8 +5286,8 @@ int eof_menu_track_clone_track_number(EOF_SONG *sp, unsigned long sourcetrack, u
 	eof_scale_fretboard(0);	//Recalculate the 2D screen positioning based on the current track
 	eof_set_3D_lane_positions(eof_selected_track);	//Update xchart[] to reflect a different number of lanes being represented in the 3D preview window
 	eof_set_color_set();
-	(void) eof_detect_difficulties(sp, eof_selected_track);
 	eof_fixup_notes(sp);		//Run fixup logic (ie. to apply crazy status to notes cloned into the keys track)
+	(void) eof_detect_difficulties(sp, eof_selected_track);
 
 	return 1;
 }
@@ -5144,7 +5435,7 @@ int eof_menu_track_toggle_tech_view(void)
 	(void) eof_menu_edit_deselect_all();	//Clear the note selection
 	eof_track_fixup_notes(eof_song, eof_selected_track, 0);
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);	//Re-count the number of notes in the currently active array
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
@@ -5480,7 +5771,7 @@ int eof_menu_track_clone_track_to_clipboard(void)
 			(void) pack_putc(tp->tuning[ctr], fp);		//Write the tuning of each string
 		(void) eof_save_song_string_pf(tp->defaulttone, fp);	//Write the default tone name
 	}
-	else if(eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	else if(eof_track_is_legacy_track(eof_song, eof_selected_track))
 		(void) pack_putc(eof_song->legacy_track[tracknum]->numlanes, fp);	//Write the track lane count
 
 	//Process notes
@@ -6077,7 +6368,7 @@ int eof_track_menu_enable_ghl_mode(void)
 	eof_scale_fretboard(0);	//Recalculate the 2D screen positioning based on the current track
 	eof_set_3D_lane_positions(eof_selected_track);	//Update xchart[] to reflect a different number of lanes being represented in the 3D preview window
 	eof_set_color_set();
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_prepare_track_menu();	///For some reason, it seems activating this menu function by keyboard and then immediately opening the track menu again by keyboard doesn't reflect the correct
 								///GHL status because the menu prepare logic doesn't get re-run before the menu launches
 	eof_render();
@@ -6098,6 +6389,7 @@ int eof_menu_track_rs_bonus_arrangement(void)
 		eof_song->track[eof_selected_track]->flags &= ~EOF_TRACK_FLAG_RS_ALT_ARR;	//And clear the alternate flag
 	}
 
+	eof_build_arrangement_string(eof_song, eof_selected_track);	//Track the last-set arrangement type for this track to store in the config file
 	return 1;
 }
 
@@ -6115,6 +6407,7 @@ int eof_menu_track_rs_alternate_arrangement(void)
 		eof_song->track[eof_selected_track]->flags &= ~EOF_TRACK_FLAG_RS_BONUS_ARR;	//And clear the bonus flag
 	}
 
+	eof_build_arrangement_string(eof_song, eof_selected_track);	//Track the last-set arrangement type for this track to store in the config file
 	return 1;
 }
 
@@ -6132,6 +6425,7 @@ int eof_menu_track_rs_normal_arrangement(void)
 		eof_song->track[eof_selected_track]->flags &= ~EOF_TRACK_FLAG_RS_BONUS_ARR;	//And clear the bonus flag
 	}
 
+	eof_build_arrangement_string(eof_song, eof_selected_track);	//Track the last-set arrangement type for this track to store in the config file
 	return 1;
 }
 
@@ -6152,6 +6446,7 @@ int eof_menu_track_rs_picked_bass_arrangement(void)
 		eof_song->track[eof_selected_track]->flags |= EOF_TRACK_FLAG_RS_PICKED_BASS;	//Otherwise set the flag
 	}
 
+	eof_build_arrangement_string(eof_song, eof_selected_track);	//Track the last-set arrangement type for this track to store in the config file
 	return 1;
 }
 
@@ -6190,7 +6485,6 @@ int eof_menu_track_offset(void)
 		(void) eof_undo_apply();	//Undo this failed operation
 	}
 
-	eof_reset_lyric_preview_lines();
 	eof_truncate_chart(eof_song);	//Update number of beats and the chart length as appropriate
 	return 1;
 }
@@ -6389,12 +6683,12 @@ int eof_track_immerrock_bass_comment(void)
 
 int eof_track_set_chord_hand_mode_change(void)
 {
-	return eof_pro_guitar_track_set_hand_mode_change_at_timestamp(eof_music_pos.value - eof_av_delay, 0);
+	return eof_pro_guitar_track_set_hand_mode_change_at_timestamp(EOF_SEEK_POS, 0);
 }
 
 int eof_track_set_string_hand_mode_change(void)
 {
-	return eof_pro_guitar_track_set_hand_mode_change_at_timestamp(eof_music_pos.value - eof_av_delay, 1);
+	return eof_pro_guitar_track_set_hand_mode_change_at_timestamp(EOF_SEEK_POS, 1);
 }
 
 int eof_track_delete_effective_hand_mode_change(void)
@@ -6408,7 +6702,7 @@ int eof_track_delete_effective_hand_mode_change(void)
 		return 1;	//Do not allow this function to run when a pro guitar format track is not active
 
 	tp = eof_song->pro_guitar_track[eof_song->track[eof_selected_track]->tracknum];
-	(void) eof_pro_guitar_track_find_effective_hand_mode_change(tp, eof_music_pos.value - eof_av_delay, NULL, &index);
+	(void) eof_pro_guitar_track_find_effective_hand_mode_change(tp, EOF_SEEK_POS, NULL, &index);
 	if(index <= tp->handmodechanges)
 	{	//If there is a hand mode change in effect at the current seek position in the active track difficulty
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
@@ -6452,7 +6746,9 @@ int eof_note_name_find_next(void)
 	{
 		for(ctr = 0; ctr < eof_get_track_size(eof_song, eof_selected_track); ctr++)
 		{	//For each note in this track
-			if(eof_get_note_pos(eof_song, eof_selected_track, ctr) <= eof_music_pos.value - eof_av_delay)
+			if(eof_get_note_type(eof_song, eof_selected_track, ctr) != eof_note_type)
+				continue;	//If this note/lyric isn't in the active difficulty or vocal set, skip it
+			if(eof_get_note_pos(eof_song, eof_selected_track, ctr) <= EOF_SEEK_POS)
 				continue;	//If this note isn't after the current seek position, skip it
 
 			if(strcasestr_spec(eof_get_note_name(eof_song, eof_selected_track, ctr), eof_note_name_search_string))

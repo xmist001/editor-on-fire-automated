@@ -28,6 +28,10 @@ char eof_midi_event_full = 0;					//Is set to nonzero when an overflow of the eo
 char eof_midi_note_status[16][128] = {0};		//Used by some functions to track the on/off status of notes 0 through 127 on each of the 16 usable MIDI channels
 unsigned long eof_midi_enddelta = 0, eof_midi_endbeatnum = 0;	//If these becomes nonzero, they define the position of a user-defined end event
 
+unsigned char eof_drum_velocities[6] = {100, 100, 100, 100, 100, 100};		//The velocity written for each normal gem.  For Phase Shift, musical MIDI export
+unsigned char eof_drum_ghost_velocities[6] = {1, 1, 1, 1, 1, 1};				//The velocity written for each ghost gem.  For Phase Shift, musical MIDI export
+unsigned char eof_drum_accent_velocities[6] = {127, 127, 127, 127, 127, 127};	//The velocity written for each accent gem.  For Phase Shift, musical MIDI export
+
 void eof_add_midi_event(unsigned long pos, int type, int note, int velocity, int channel)
 {
 	eof_add_midi_event_indexed(pos, type, note, velocity, channel, 0);	//Add the event with an index value of 0
@@ -143,13 +147,15 @@ void eof_add_midi_lyric_event(unsigned long pos, char * text, char allocation)
 
 void eof_add_midi_text_event(unsigned long pos, char * text, char allocation, unsigned long index)
 {	//To avoid rounding issues during timing conversion, this should be called with the MIDI tick position of the event being stored
-	eof_log("eof_add_midi_text_event() entered", 2);	//Only log this if verbose logging is on
+///	eof_log("eof_add_midi_text_event() entered", 2);	//Only log this if verbose logging is on
 
 	if(eof_midi_enddelta && (pos > eof_midi_enddelta))
 		return;	//If attempting to write an event that exceeds a user-defined end event, don't do it
 
 	if(text)
 	{
+		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tAdding MIDI text event:  Pos = %lu, type = 0x%X, text = \"%s\", index = %lu", pos, 0x01, text, index);
+		eof_log(eof_log_string, 2);
 		if(eof_midi_events < EOF_MAX_MIDI_EVENTS)
 		{	//If eof_midi_event[] is able to store more events
 			eof_midi_event[eof_midi_events] = malloc(sizeof(EOF_MIDI_EVENT));
@@ -233,6 +239,21 @@ void eof_add_phase_shift_sysex_phrase(unsigned long deltastart, unsigned long de
 	eof_add_sysex_event(deltastart, 8, phase_shift_sysex_phrase, 1);	//Write the phrase start marker
 	phase_shift_sysex_phrase[6] = 0;	//Set the phrase status (0 = Phrase stop)
 	eof_add_sysex_event(deltastop, 8, phase_shift_sysex_phrase, 0);	//Write the phrase stop marker
+}
+
+void eof_add_phase_shift_lane_specific_sysex_phrase(unsigned long deltastart, unsigned long deltastop, unsigned lane_mask, unsigned char diff, unsigned char phraseid)
+{
+	unsigned char phase_shift_sysex_phrase[10] = {'P','S','\0',0,0,0,0,0,0,0xF7};	//This is used to write Sysex messages for features supported in Phase Shift (ie. open strum)
+
+	phase_shift_sysex_phrase[3] = 1;	//Set the Sysex message ID (1 = lane-specific phrase marker)
+	phase_shift_sysex_phrase[4] = ((lane_mask >> 8) & 0xFF);	//Set the high byte of the lane bitmask
+	phase_shift_sysex_phrase[5] = (lane_mask & 0xFF);		//Set the low byte of the lane bitmask
+	phase_shift_sysex_phrase[6] = diff;	//Store the difficulty ID (0 = Easy, 1 = Medium, 2 = Hard, 3 = Expert)
+	phase_shift_sysex_phrase[7] = phraseid;	//Set the phrase ID
+	phase_shift_sysex_phrase[8] = 1;	//Set the phrase status (1 = Phrase start)
+	eof_add_sysex_event(deltastart, 10, phase_shift_sysex_phrase, 1);	//Write the phrase start marker
+	phase_shift_sysex_phrase[8] = 0;	//Set the phrase status (0 = Phrase stop)
+	eof_add_sysex_event(deltastop, 10, phase_shift_sysex_phrase, 0);	//Write the phrase stop marker
 }
 
 unsigned long eof_find_midi_event_needle(unsigned char num)
@@ -452,6 +473,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 	unsigned char header[14] = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 1, 0, 1, (EOF_DEFAULT_TIME_DIVISION >> 8), (EOF_DEFAULT_TIME_DIVISION & 0xFF)}; //The last two bytes are the time division
 	unsigned long timedivision = EOF_DEFAULT_TIME_DIVISION;	//Unless the project is storing a tempo track, EOF's default time division will be used
 	char notetempname[EOF_TRACKS_MAX+1][25];
+	char harmonytempname[3][25];	//Temporary filenames for exported harmony tracks
 	char notetrackspopulated[EOF_TRACKS_MAX+1] = {0};
 	char expertplustempname[30];	//Stores the temporary filename for the Expert+ track data
 	char tempotempname[30];
@@ -508,6 +530,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 	clock_t start_time, cur_time;
 
 	memset(notetempname, 0, sizeof(notetempname));	//Init this memory to 0
+	memset(harmonytempname, 0, sizeof(harmonytempname));
 	eof_log("eof_export_midi() entered", 1);
 	start_time = clock();
 
@@ -555,6 +578,10 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 	for(i = 0; i < EOF_TRACKS_MAX+1; i++)
 	{
 		(void) snprintf(notetempname[i], sizeof(notetempname[i]) - 1, "%seof%lu.tmp", eof_temp_path_s, i);
+	}
+	for(i = 0; i < 3; i++)
+	{
+		(void) snprintf(harmonytempname[i], sizeof(harmonytempname[i]) - 1, "%seofharm%lu.tmp", eof_temp_path_s, i);
 	}
 
 	eof_sort_notes(sp);	//Writing efficient on-the-fly HOPO phrasing relies on all notes being sorted
@@ -626,6 +653,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 		char isghl = 0;							//Set to nonzero if the track is to be exported as a GHL track (non GHWT MIDI format, no export feature restrictions, track flag indicates GHL mode active)
 		char ghlname[EOF_NAME_LENGTH + 1 + 4];	//GHL tracks have a " GHL" suffix applied to their name during export
 		char write_enhanced_opens = 0;			//Set to nonzero if an "[ENHANCED_OPENS]" text event is defined anywhere in the track, or upon the encountering of the first legacy guitar open note/chord if the eof_midi_export_enhanced_open_marker preference is enabled
+		char enable_chart_dynamics_written = 0;	//Set to nonzero of an "[ENABLE_CHART_DYNAMICS]" text event is defined anywhere in the track, or upon encountering the first ghost/accent drum note and writing a non RB compliant MIDI (in which case a temporary "[ENABLE_CHART_DYNAMICS]" text event is added for export
 
 		if(eof_get_track_size_normal(sp, j) == 0)	//If this track has no notes
 			continue;	//Skip the track
@@ -636,7 +664,9 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 		if(!featurerestriction && !format && eof_track_is_ghl_mode(sp, j))
 			isghl = 1;	//Note whether this track will export as a GHL track
 		if(eof_song_contains_event(sp, "[ENHANCED_OPENS]", j, 0, 1))
-			write_enhanced_opens = 1;	//Note that the current track has the enhanced opens modifier
+			write_enhanced_opens = 1;	//Note that the current track has the enhanced opens indicator
+		if(eof_song_contains_event(sp, "[ENABLE_CHART_DYNAMICS]", j, 0, 1))
+			enable_chart_dynamics_written = 1;	//Note that the current track has the chart dynamics indicator
 
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tWriting track \"%s\"", sp->track[j]->name);
 		eof_log(eof_log_string, 2);
@@ -728,7 +758,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 			eof_log("\t! A note or lyric appears before 2450ms, Magma will probably not accept this MIDI file", 1);
 		}
 
-		if(sp->track[j]->track_format == EOF_LEGACY_TRACK_FORMAT)
+		if(eof_track_is_legacy_track(sp, j))
 		{	//If this is a legacy track
 			/* fill in notes */
 //Detect whether Pro drum notation is being used
@@ -869,6 +899,19 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 						default:
 						break;
 					}
+
+					if((sp->track[j]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR) && (featurerestriction == 0) && !enable_chart_dynamics_written)
+					{	//If this is a drum note and a Rock Band compliant MIDI is not being written and this chart wasn't already found to contain any dynamic techniques (accent or ghost notes)
+						if(accent || ghost)
+						{	//If this is an accent or ghost note
+							unsigned long firstbeatpos;
+
+							eof_log("\t! Adding missing [ENABLE_CHART_DYNAMICS] event", 1);
+							firstbeatpos = eof_ConvertToDeltaTime(sp->beat[0]->fpos, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Store the tick position of the first beat
+							eof_add_midi_text_event(firstbeatpos, "[ENABLE_CHART_DYNAMICS]", 0, i);	//Send 0 for the allocation flag, because the text string is being stored in static memory
+							enable_chart_dynamics_written = 1;
+						}
+					}
 				}
 
 				deltapos = eof_ConvertToDeltaTime(notepos, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Store the tick position of the note
@@ -979,6 +1022,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 							{	//If this note is marked as a rim shot
 								if(featurerestriction == 0)
 								{	//Only write this notation if not writing a Rock Band compliant MIDI
+									eof_log("\t\tWriting generic snare rimshot marker", 2);
 									eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 7);	//Write custom rim shot phrase markers
 								}
 							}
@@ -1018,6 +1062,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 								{	//But absolutely not for the BRE difficulty
 									if(!eof_midi_note_already_added(deltapos, deltapos + deltalength, RB3_DRUM_YELLOW_FORCE))
 									{	//If a yellow tom marker wasn't written for this position in another difficulty
+										eof_log("\t\tWriting yellow tom marker", 2);
 										eof_add_midi_event(deltapos, 0x90, RB3_DRUM_YELLOW_FORCE, vel, 0);
 										eof_add_midi_event(deltapos + deltalength, 0x80, RB3_DRUM_YELLOW_FORCE, vel, 0);
 									}
@@ -1036,18 +1081,22 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 						{	//Only write these notations if not writing a Rock Band compliant MIDI
 							if(noteflags & EOF_DRUM_NOTE_FLAG_Y_HI_HAT_OPEN)
 							{	//If this note is marked as an open hi hat note
+								eof_log("\t\tWriting open hi hat marker", 2);
 								eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 5);	//Write custom open hi hat phrase markers
 							}
 							else if(noteflags & EOF_DRUM_NOTE_FLAG_Y_HI_HAT_PEDAL)
 							{	//If this note is marked as a pedal controlled hi hat note
+								eof_log("\t\tWriting pedal hi hat marker", 2);
 								eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 6);	//Write custom pedal controlled hi hat phrase markers
 							}
 							else if(noteflags & EOF_DRUM_NOTE_FLAG_Y_SIZZLE)
 							{	//If this note is marked as a sizzle hi hat note
+								eof_log("\t\tWriting sizzle hi hat marker", 2);
 								eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 8);	//Write custom sizzle hi hat phrase markers
 							}
 							if(noteflags & EOF_DRUM_NOTE_FLAG_Y_COMBO)
 							{	//If this note is marked as a yellow tom/cymbal combo
+								eof_log("\t\tWriting yellow tom+cymbal marker", 2);
 								eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 17);	//Write custom yellow tom+cymbal phrase markers
 							}
 						}//Only write these notations if not writing a Rock Band compliant MIDI
@@ -1084,6 +1133,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 								{	//But absolutely not for the BRE difficulty
 									if(!eof_midi_note_already_added(deltapos, deltapos + deltalength, RB3_DRUM_BLUE_FORCE))
 									{	//If a blue tom marker wasn't written for this position in another difficulty
+										eof_log("\t\tWriting blue tom marker", 2);
 										eof_add_midi_event(deltapos, 0x90, RB3_DRUM_BLUE_FORCE, vel, 0);
 										eof_add_midi_event(deltapos + deltalength, 0x80, RB3_DRUM_BLUE_FORCE, vel, 0);
 									}
@@ -1094,6 +1144,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 						eof_add_midi_event(deltapos + deltalength, 0x80, midi_note_offset + 3, vel, 0);
 						if(noteflags & EOF_DRUM_NOTE_FLAG_B_COMBO)
 						{	//If this note is marked as a blue tom/cymbal combo
+							eof_log("\t\tWriting blue tom+cymbal marker", 2);
 							eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 18);	//Write custom blue tom+cymbal phrase markers
 						}
 					}
@@ -1129,6 +1180,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 								{	//But absolutely not for the BRE difficulty
 									if(!eof_midi_note_already_added(deltapos, deltapos + deltalength, RB3_DRUM_GREEN_FORCE))
 									{	//If a green tom marker wasn't written for this position in another difficulty
+										eof_log("\t\tWriting green tom marker", 2);
 										eof_add_midi_event(deltapos, 0x90, RB3_DRUM_GREEN_FORCE, vel, 0);
 										eof_add_midi_event(deltapos + deltalength, 0x80, RB3_DRUM_GREEN_FORCE, vel, 0);
 									}
@@ -1139,6 +1191,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 						eof_add_midi_event(deltapos + deltalength, 0x80, midi_note_offset + 4, vel, 0);
 						if(noteflags & EOF_DRUM_NOTE_FLAG_G_COMBO)
 						{	//If this note is marked as a green tom/cymbal combo
+							eof_log("\t\tWriting green tom+cymbal marker", 2);
 							eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, type, 19);	//Write custom green tom+cymbal phrase markers
 						}
 					}
@@ -1156,6 +1209,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 				{	//If this is an open strum note
 					if(isghl)
 					{	//If this is a GHL mode track
+						eof_log("\t\tWriting GHL open strum marker", 2);
 						eof_add_midi_event(deltapos, 0x90, midi_note_offset - 1, vel, 0);				//Write as 1 note below lane 1
 						eof_add_midi_event(deltapos + deltalength, 0x80, midi_note_offset - 1, vel, 0);
 					}
@@ -1169,11 +1223,15 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 						}
 						if(!write_enhanced_opens && eof_midi_export_enhanced_open_marker)
 						{	//If an "[ENHANCED_OPENS]" text event was not manually defined by the user, but the applicable export preference was enabled to use this notation
+							unsigned long firstbeatpos;
+
 							eof_log("\t! Adding missing [ENHANCED_OPENS] event", 1);
-							(void) eof_song_add_text_event(sp, 0, "[ENHANCED_OPENS]", j, 0, 1);	//Add it as a temporary event on the first beat in this track
+							firstbeatpos = eof_ConvertToDeltaTime(sp->beat[0]->fpos, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Store the tick position of the first beat
+							eof_add_midi_text_event(firstbeatpos, "[ENHANCED_OPENS]", 0, i);	//Send 0 for the allocation flag, because the text string is being stored in static memory
 							write_enhanced_opens = 1;	//Ensure enhanced open notation will be used below
 						}
 
+						eof_log("\t\tWriting open strum marker", 2);
 						if(write_enhanced_opens)
 						{	//If enhanced open notes are being used, write it as 1 note below lane 1
 							eof_add_midi_event(deltapos, 0x90, midi_note_offset - 1, vel, 0);
@@ -1234,6 +1292,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 					if(noteflags & EOF_NOTE_FLAG_CRAZY)
 						markerlength = 1;	//But if the note has crazy status, the marker will be 1 tick, ensuring it can overlap notes without affecting their HOPO status
 
+					eof_log("\t\tWriting forced HOPO marker", 2);
 					if(isghl)
 					{	//If writing a GHL format track
 						eof_add_midi_event(deltapos, 0x90, midi_note_offset + 6, vel, 0);
@@ -1280,6 +1339,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 					if(noteflags & EOF_NOTE_FLAG_CRAZY)
 						markerlength = 1;	//But if the note has crazy status, the marker will be 1 ticks, ensuring it can overlap notes without affecting their HOPO status
 
+					eof_log("\t\tWriting forced non-HOPO marker", 2);
 					if(isghl)
 					{	//If writing a GHL format track
 						eof_add_midi_event(deltapos, 0x90, midi_note_offset + 7, vel, 0);
@@ -1315,8 +1375,56 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 				{
 					if(featurerestriction == 0)
 					{	//Only write flam notation if not writing a Rock Band compliant MIDI
-						eof_add_midi_event(deltapos, 0x90, 109, vel, 0);
-						eof_add_midi_event(deltapos + deltalength, 0x80, 109, vel, 0);
+						if(!eof_midi_note_already_added(deltapos, deltapos + deltalength, 109))
+						{	//If a flam marker wasn't written for this position in another difficulty
+							eof_log("\t\tWriting generic flam marker", 2);
+							eof_add_midi_event(deltapos, 0x90, 109, vel, 0);
+							eof_add_midi_event(deltapos + deltalength, 0x80, 109, vel, 0);
+						}
+					}
+				}
+
+				/* write lane-specific Sysex markers */
+				if(featurerestriction == 0)
+				{	//Only write this notation if not writing a Rock Band compliant MIDI
+					unsigned char rimshot = eof_get_note_rimshot(sp, j, i) & note;
+					unsigned char crossstick = eof_get_note_crossstick(sp, j, i) & note;
+					unsigned char bellzone = eof_get_note_bellzone(sp, j, i) & note;
+					unsigned char edgezone = eof_get_note_edgezone(sp, j, i) & note;
+					unsigned char flam = eof_get_note_flam(sp, j, i) & note;
+
+					if(rimshot)
+					{	//If any gems of this note are marked with lane-specific rimshot status
+						eof_log("\t\tWriting lane specific rimshot marker", 2);
+						eof_add_phase_shift_lane_specific_sysex_phrase(deltapos, deltapos + deltalength, rimshot, type, 7);	//Write lane specific rim shot phrase markers
+					}
+					if(crossstick)
+					{	//If any gems of this note are marked with lane-specific cross stick status
+						eof_log("\t\tWriting lane specific cross stick marker", 2);
+						eof_add_phase_shift_lane_specific_sysex_phrase(deltapos, deltapos + deltalength, crossstick, type, 20);	//Write lane specific cross stick phrase markers
+					}
+					if(bellzone)
+					{	//If any gems of this note are marked with lane-specific bell zone hit status
+						eof_log("\t\tWriting lane specific bell zone marker", 2);
+						eof_add_phase_shift_lane_specific_sysex_phrase(deltapos, deltapos + deltalength, bellzone, type, 21);	//Write lane specific bell zone hit phrase markers
+					}
+					if(edgezone)
+					{	//If any gems of this note are marked with lane-specific edge zone hit status
+						eof_log("\t\tWriting lane specific edge zone marker", 2);
+						eof_add_phase_shift_lane_specific_sysex_phrase(deltapos, deltapos + deltalength, edgezone, type, 22);	//Write lane specific edge zone hit phrase markers
+					}
+					if(flam)
+					{	//If any gems of this note are marked with lane-specific flam status
+						if(!(noteflags & EOF_DRUM_NOTE_FLAG_FLAT_FLAM))
+						{	//Normal flam
+							eof_log("\t\tWriting lane specific normal flam marker", 2);
+							eof_add_phase_shift_lane_specific_sysex_phrase(deltapos, deltapos + deltalength, flam, type, 23);	//Write lane specific flam phrase markers
+						}
+						else
+						{	//Flat flam
+							eof_log("\t\tWriting lane specific flat flam marker", 2);
+							eof_add_phase_shift_lane_specific_sysex_phrase(deltapos, deltapos + deltalength, flam, type, 24);	//Write lane specific flam phrase markers
+						}
 					}
 				}
 			}//For each note in the track
@@ -1337,6 +1445,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 				{	//If writing the GHWT MIDI variant
 					marker = 106;	//Use this marker instead
 				}
+				eof_log("\t\tWriting star power marker", 2);
 				eof_add_midi_event(deltapos, 0x90, marker, vel, 0);
 				eof_add_midi_event(deltapos + deltalength, 0x80, marker, vel, 0);
 			}
@@ -1353,8 +1462,27 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 					{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
 						deltalength = 1;
 					}
+					eof_log("\t\tWriting solo marker", 2);
 					eof_add_midi_event(deltapos, 0x90, 103, vel, 0);
 					eof_add_midi_event(deltapos + deltalength, 0x80, 103, vel, 0);
+				}
+			}
+
+			/* fill in kick drum lanes */
+			for(i = 0; i < eof_get_num_kick_drum_lanes(sp, j); i++)
+			{	//For each kick drum lane in the track
+				sectionptr = eof_get_kick_drum_lane(sp, j, i);
+				if(sectionptr->difficulty == 0xFF)
+				{	//Only export a kick drum lane section to MIDI if it applies to all difficulties
+					deltapos = eof_ConvertToDeltaTime(sectionptr->start_pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Store the tick position of the phrase
+					deltalength = eof_ConvertToDeltaTime(sectionptr->end_pos, anchorlist, tslist, timedivision, 0, 1) - deltapos;		//Store the number of delta ticks representing the phrase's length
+					if(deltalength < 1)
+					{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
+						deltalength = 1;
+					}
+					eof_log("\t\tWriting kick drum lane marker", 2);
+					eof_add_midi_event(deltapos, 0x90, 125, vel, 0);	//Note 125 denotes a kick drum lane marker
+					eof_add_midi_event(deltapos + deltalength, 0x80, 125, vel, 0);
 				}
 			}
 
@@ -1370,6 +1498,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 					{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
 						deltalength = 1;
 					}
+					eof_log("\t\tWriting tremolo marker", 2);
 					eof_add_midi_event(deltapos, 0x90, 126, vel, 0);	//Note 126 denotes a tremolo marker
 					eof_add_midi_event(deltapos + deltalength, 0x80, 126, vel, 0);
 				}
@@ -1385,6 +1514,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 				{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
 					deltalength = 1;
 				}
+				eof_log("\t\tWriting trill marker", 2);
 				eof_add_midi_event(deltapos, 0x90, 127, vel, 0);	//Note 127 denotes a trill marker
 				eof_add_midi_event(deltapos + deltalength, 0x80, 127, vel, 0);
 			}
@@ -1405,12 +1535,24 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 					eof_log(eof_log_string, 2);
 					if(format == 1)
 					{	//If writing the GHWT MIDI variant
+						eof_log("\t\tWriting GHWT slider marker", 2);
 						eof_add_midi_event(deltapos, 0x90, 103, vel, 0);	//Use note 103 to mark the slider
 						eof_add_midi_event(deltapos + deltalength, 0x80, 103, vel, 0);
 					}
 					else
 					{
-						eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, 0xFF, 4);	//Write custom slider phrase markers
+						eof_log("\t\tWriting slider marker", 2);
+						if(eof_midi_export_enhanced_open_marker)
+						{	//If the export preference is to write CH/YARG notation for open notes, do so for sliders as well
+							if(!eof_midi_note_already_added(deltapos, deltapos + deltalength, 104))
+							{	//If a slider marker wasn't written for this position in another difficulty
+								eof_add_midi_event(deltapos, 0x90, 104, vel, 0);	//Use note 104 to mark the slider
+								eof_add_midi_event(deltapos + deltalength, 0x80, 104, vel, 0);
+							}
+						}
+
+						//Write Sysex slider phrase markers
+						eof_add_phase_shift_sysex_phrase(deltapos, deltapos + deltalength, 0xFF, 4);
 					}
 				}
 			}
@@ -1576,256 +1718,32 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 			}
 		}//If this is a legacy track
 
-		else if(sp->track[j]->track_format == EOF_VOCAL_TRACK_FORMAT)
+		else if(eof_track_is_vocal_track(sp, j))
 		{	//If this is a vocal track
-			#define EOF_LYRIC_PHRASE_PADDING 0
-			///EOF_LYRIC_PHRASE_PADDING was originally implemented with a value of 5 for the sake of working around bugs in FoFiX, but unless modern rhythm games are found to have similar needs, it isn't worth maintaining this legacy workaround
-			unsigned long last_phrase = 0;	//Stores the absolute delta time of the last Note 105 On
-			int lastevent = 0;	//Track the last event written so running status can be utilized
-			char *exportname = sp->track[j]->name;	//By default, the track's regular name is used for export
-
-			if((sp->track[j]->flags & EOF_TRACK_FLAG_ALT_NAME) && (sp->track[j]->altname[0] != '\0'))
-			{	//If the track has been renamed
-				exportname = sp->track[j]->altname;	//Allow that name to export to the MIDI track
-			}
-
-			/* make vocals track */
-			/* insert the missing lyric phrases if the user opted to do so */
-			if(fixvoxphrases)
-			{
-				char phrase_in_progress = 0;	//This will be used to track the open/closed status of the automatic phrases, so adjacent lyrics/percussions can be added to the same auto-generated phrase
-				unsigned long phrase_start = 0;	//This will store the delta time of the last opened lyric phrase
-				for(ctr = 0; ctr < sp->vocal_track[tracknum]->lyrics; ctr++)
-				{
-					if(eof_find_lyric_line(ctr) != NULL)
-						continue;	//If this lyric is in a line or is a vocal percussion note, skip it
-
-					//Otherwise write the MIDI events for a line phrase to envelop it
-					if(!phrase_in_progress)
-					{	//If a note on for the phrase hasn't been added already
-						phrase_start = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[ctr]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Store the tick position of the phrase
-						eof_add_midi_event(phrase_start, 0x90, 105, vel, 0);
-						phrase_in_progress = 1;
+			for(i = 0; i < 4; i++)
+			{	//For each of the four vocal sets
+				if(eof_get_track_diff_size(sp, j, i))
+				{	//If this vocal set has at least one lyric
+					char *filename = notetempname[j];	//The main vocal part will export to the normal temp file for the vocal track
+					if(i)
+					{	//But if a harmony track is being exported
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tWriting track \"HARM%lu\"", i);
+						eof_log(eof_log_string, 2);
+						filename = harmonytempname[i - 1];	//Use the harmony temp filenames
+						trackcounter++;	//Count this track towards the number of tracks to write to the completed MIDI
 					}
-					if(!((ctr + 1 < sp->vocal_track[tracknum]->lyrics) && (eof_find_lyric_line(ctr + 1) == NULL)))
-					{	//Only if there isn't a next lyric that is also missing a vocal phrase, write the note off for the phrase
-						deltalength = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[ctr]->pos + sp->vocal_track[tracknum]->lyric[ctr]->length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - phrase_start;	//Store the number of delta ticks representing the phrase's length
-						if(deltalength < 1)
-						{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
-							deltalength = 1;
-						}
-						eof_add_midi_event(phrase_start + deltalength, 0x80, 105, vel, 0);
-						phrase_in_progress = 0;
+					if(!eof_build_vocal_midi_track(sp, j, i, fixvoxpitches, fixvoxphrases, anchorlist, tslist, filename))
+					{	//If the vocal set failed to be written to the temporary file in MIDI format
+						eof_destroy_tempo_list(anchorlist);	//Free memory used by the anchor list
+						eof_destroy_ts_list(tslist);			//Free memory used by the TS change list
+						eof_destroy_ks_list(kslist);		//Free memory used by the KS change list
+						eof_clear_midi_events();			//Free any memory allocated for the MIDI event array
+						return 0;						//Return failure
 					}
+					eof_clear_midi_events();
+					memset(eof_midi_note_status,0,sizeof(eof_midi_note_status));	//Clear note status array
 				}
 			}
-
-			/* write the MTrk MIDI data to a temp file
-			use size of the file as the MTrk header length */
-			for(i = 0; i < sp->vocal_track[tracknum]->lyrics; i++)
-			{	//For each lyric
-				//Copy each lyric string into a new array, perform correction on it if necessary
-				tempstring = malloc(sizeof(sp->vocal_track[tracknum]->lyric[i]->text));
-				if(tempstring == NULL)	//If allocation failed
-				{
-					eof_destroy_tempo_list(anchorlist);	//Free memory used by the anchor list
-					eof_destroy_ts_list(tslist);		//Free memory used by the TS change list
-					eof_destroy_ks_list(kslist);		//Free memory used by the KS change list
-					eof_clear_midi_events();			//Free any memory allocated for the MIDI event array
-					eof_log("\tError saving:  Cannot allocate memory", 1);
-					return 0;			//Return failure
-				}
-				sp->vocal_track[tracknum]->lyric[i]->text[EOF_MAX_LYRIC_LENGTH] = '\0';	//Guarantee that the lyric string is terminated
-				memcpy(tempstring,sp->vocal_track[tracknum]->lyric[i]->text,sizeof(sp->vocal_track[tracknum]->lyric[i]->text));	//Copy to new array
-
-				deltapos = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[i]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
-				deltalength = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[i]->pos + sp->vocal_track[tracknum]->lyric[i]->length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
-				if(deltalength < 1)
-				{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
-					deltalength = 1;
-				}
-				if(sp->vocal_track[tracknum]->lyric[i]->note > 0)
-				{	//If this lyric has a pitch definition (or is explicitly pitchless)
-					eof_add_midi_event(deltapos, 0x90, sp->vocal_track[tracknum]->lyric[i]->note, vel, 0);
-					eof_add_midi_event(deltapos + deltalength, 0x80, sp->vocal_track[tracknum]->lyric[i]->note, vel, 0);
-				}
-				else if(fixvoxpitches)
-				{	//If performing pitchless lyric correction, write pitch 50 instead to guarantee it is usable as a freestyle lyric
-					eof_add_midi_event(deltapos, 0x90, 50, vel, 0);
-					eof_add_midi_event(deltapos + deltalength, 0x80, 50, vel, 0);
-					eof_set_freestyle(tempstring,1);		//Ensure the lyric properly ends with a freestyle character
-				}
-
-				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tWriting lyric:  Pos = %lums\tLength = %ld\tText = \"%s\"", sp->vocal_track[tracknum]->lyric[i]->pos, sp->vocal_track[tracknum]->lyric[i]->length, tempstring);
-				eof_log(eof_log_string, 2);
-
-				//Write the string, which was only corrected if fixvoxpitches was nonzero and the pitch was not defined
-				if(sp->vocal_track[tracknum]->lyric[i]->note != VOCALPERCUSSION)
-				{	//Do not write a lyric string for vocal percussion notes
-					eof_add_midi_lyric_event(eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[i]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo), tempstring, 1);	//Track that the lyric text was dynamically allocated
-				}
-				else
-				{
-					free(tempstring);
-				}
-			}//For each lyric
-
-			/* fill in lyric lines */
-			for(i = 0; i < sp->vocal_track[tracknum]->lines; i++)
-			{
-				deltapos = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].start_pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
-				deltalength = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].end_pos, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
-				if(deltalength < 1)
-				{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
-					deltalength = 1;
-				}
-				eof_add_midi_event(deltapos, 0x90, 105, vel, 0);
-				eof_add_midi_event(deltapos + deltalength, 0x80, 105, vel, 0);
-				if(sp->vocal_track[tracknum]->line[i].flags & EOF_LYRIC_LINE_FLAG_OVERDRIVE)
-				{	//For the vocal track, store the converted delta times, to allow for artificial padding for lyric phrase markers
-					eof_add_midi_event(eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].start_pos, anchorlist, tslist, timedivision, 1, has_stored_tempo), 0x90, 116, vel, 0);
-					eof_add_midi_event(eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].end_pos, anchorlist, tslist, timedivision, 0, has_stored_tempo), 0x80, 116, vel, 0);
-				}
-			}
-
-			/* insert padding as necessary between a lyric phrase on marker and the following lyric */
-			qsort(eof_midi_event, (size_t)eof_midi_events, sizeof(EOF_MIDI_EVENT *), qsort_helper3);	//Lyric events must be sorted for padding logic to work
-			for(i = 0; i < eof_midi_events; i++)
-			{
-				if(eof_midi_event[i]->filtered)
-					continue;	//If this event is filtered, skip it
-
-				if((eof_midi_event[i]->on) && (eof_midi_event[i]->note == 105))
-				{	//If this is a lyric on phrase marker
-					last_phrase = eof_midi_event[i]->pos;		//Store its position
-				}
-				else if((i + 2 < eof_midi_events) && (eof_midi_event[i]->type == 0x05) && (eof_midi_event[i+1]->on) && (eof_midi_event[i+1]->note < 105) && (eof_midi_event[i+2]->off) && (eof_midi_event[i+2]->note < 105))
-				{	//If this is a lyric event followed by a lyric pitch on and off
-					if((eof_midi_event[i]->pos == eof_midi_event[i+1]->pos) && (eof_midi_event[i]->pos < last_phrase + EOF_LYRIC_PHRASE_PADDING))
-					{	//If the lyric event and pitch are not at least EOF_LYRIC_PHRASE_PADDING deltas away from the lyric phrase on marker
-						if(last_phrase + EOF_LYRIC_PHRASE_PADDING < eof_midi_event[i+2]->pos)
-						{	//If the lyric event and pitch can be padded without overlapping the pitch off note, do it
-							eof_midi_event[i]->pos = last_phrase + EOF_LYRIC_PHRASE_PADDING;	//Change the delta time of the lyric event
-							eof_midi_event[i+1]->pos = last_phrase + EOF_LYRIC_PHRASE_PADDING;	//Change the delta time of the note on event
-						}
-					}
-				}
-				else if((i + 1 < eof_midi_events) && (eof_midi_event[i]->on) && (eof_midi_event[i]->note == VOCALPERCUSSION) && (eof_midi_event[i+1]->off) && (eof_midi_event[i+1]->note == VOCALPERCUSSION))
-				{	//If this is a vocal percussion note on followed by a vocal percussion off
-					if(eof_midi_event[i]->pos < last_phrase + EOF_LYRIC_PHRASE_PADDING)
-					{	//If the vocal percussion on is not at least EOF_LYRIC_PHRASE_PADDING deltas away from the lyric phrase on marker
-						if(last_phrase + EOF_LYRIC_PHRASE_PADDING < eof_midi_event[i+1]->pos)
-						{	//If the vocal percussion on can be padded without overlapping the vocal percussion off note, do it
-							eof_midi_event[i]->pos = last_phrase + EOF_LYRIC_PHRASE_PADDING;	//Change the delta time of the vocal percussion event
-						}
-					}
-				}
-			}
-
-			if(eof_midi_event_full)
-			{	//If the track exceeded the number of MIDI events that could be written
-				allegro_message("Error:  Too many MIDI events, aborting MIDI export.");
-				eof_log("Error:  Too many MIDI events, aborting MIDI export.", 1);
-				eof_destroy_ks_list(kslist);		//Free memory used by the KS change list
-				eof_destroy_ts_list(tslist);		//Free memory used by the TS change list
-				eof_destroy_tempo_list(anchorlist);	//Free memory used by the anchor list
-				eof_clear_midi_events();			//Free any memory allocated for the MIDI event array
-				return 0;	//Return failure
-			}
-
-			for(channelctr = 0; channelctr < 16; channelctr++)
-			{	//For each of the usable MIDI channels
-				for(i = 0;i < 128; i++)
-				{	//Ensure that any notes that are still on are terminated
-					if(eof_midi_note_status[channelctr][i] == 0)
-						continue;	//If this note was not left on, skip it
-
-					//Otherwise send an alert message, as this is abnormal
-					allegro_message("MIDI export error:  Note %lu was not turned off", i);
-					eof_log("MIDI export error:  Note %lu was not turned off", 1);
-					if(eof_midi_endbeatnum)
-					{	//If the chart has a manually defined end event, that's probably the cause
-						eof_log("\tend event was manually defined", 1);
-						eof_clear_input();
-						if(alert("It appears this is due to an [end] event that cuts out a note early", "Would you like to seek to the beat containing this [end] event?", NULL, "&Yes", "&No", 'y', 'n') == 1)
-						{	//If user opts to seek to the offending event
-							eof_set_seek_position(sp->beat[eof_midi_endbeatnum]->pos + eof_av_delay);
-							eof_selected_beat = eof_midi_endbeatnum;
-						}
-					}
-					eof_destroy_tempo_list(anchorlist);	//Free memory used by the anchor list
-					eof_destroy_ts_list(tslist);		//Free memory used by the TS change list
-					eof_clear_midi_events();			//Free any memory allocated for the MIDI event array
-					eof_destroy_ks_list(kslist);		//Free memory used by the KS change list
-					return 0;	//Return failure
-				}
-			}
-			qsort(eof_midi_event, (size_t)eof_midi_events, sizeof(EOF_MIDI_EVENT *), qsort_helper3);
-			eof_check_for_note_overlap();	//Filter out any improperly overlapping note on/off events
-			/* open the file */
-			fp = pack_fopen(notetempname[j], "w");
-			if(!fp)
-			{
-				eof_destroy_tempo_list(anchorlist);	//Free memory used by the anchor list
-				eof_destroy_ts_list(tslist);		//Free memory used by the TS change list
-				eof_destroy_ks_list(kslist);		//Free memory used by the KS change list
-				eof_clear_midi_events();			//Free any memory allocated for the MIDI event array
-				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tError saving:  Cannot open temporary MIDI track:  \"%s\"", strerror(errno));	//Get the Operating System's reason for the failure
-				eof_log(eof_log_string, 1);
-				return 0;	//Return failure
-			}
-
-			/* write the track name */
-			WriteVarLen(0, fp);
-			(void) pack_putc(0xFF, fp);
-			(void) pack_putc(0x03, fp);
-			WriteVarLen(ustrsize(exportname), fp);
-			(void) pack_fwrite(exportname, ustrsize(exportname), fp);
-
-			/* add MIDI events */
-			lastdelta = 0;
-			for(i = 0; i < eof_midi_events; i++)
-			{
-				if(eof_midi_event[i]->filtered)
-					continue;	//If this event is filtered, skip it
-
-				delta = eof_midi_event[i]->pos;
-				if(eof_midi_event[i]->type == 0x01)
-				{	//Text event
-					eof_write_text_event(delta-lastdelta, eof_midi_event[i]->dp, fp);
-					lastevent = 0;	//Reset running status after a meta/sysex event
-				}
-				else if(eof_midi_event[i]->type == 0x05)
-				{	//Lyric event
-					eof_write_lyric_event(delta-lastdelta, eof_midi_event[i]->dp, fp);
-					lastevent = 0;	//Reset running status after a meta/sysex event
-				}
-				else
-				{
-					WriteVarLen(delta - lastdelta, fp);	//Write this lyric's relative delta time
-					if(eof_midi_event[i]->type != lastevent)
-					{	//With running status, the MIDI event type needn't be written if it's the same as the previous event
-						(void) pack_putc(eof_midi_event[i]->type, fp);
-					}
-					(void) pack_putc(eof_midi_event[i]->note, fp);
-					(void) pack_putc(eof_midi_event[i]->velocity, fp);
-					lastevent = eof_midi_event[i]->type;
-				}
-				if(eof_midi_event[i]->allocation && eof_midi_event[i]->dp)
-				{	//If this event has allocated memory to release
-					free(eof_midi_event[i]->dp);	//Free it now
-					eof_midi_event[i]->dp = NULL;
-					eof_midi_event[i]->allocation = 0;
-				}
-				lastdelta=delta;					//Store this lyric's absolute delta time
-			}
-
-			/* end of track */
-			WriteVarLen(0, fp);
-			(void) pack_putc(0xFF, fp);
-			(void) pack_putc(0x2F, fp);
-			(void) pack_putc(0x00, fp);
-			(void) pack_fclose(fp);
 		}//If this is a vocal track
 
 		else if(eof_track_is_pro_guitar_track(sp, j))
@@ -2699,7 +2617,7 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 
 	if(expertpluswritten)
 	{
-		(void) replace_filename(expertplusfilename, fn, expertplusshortname, 1024);	//Build the path for the output expert+ MIDI
+		(void) replace_filename(expertplusfilename, fn, expertplusshortname, sizeof(expertplusfilename));	//Build the path for the output expert+ MIDI
 		fp3 = pack_fopen(expertplusfilename, "w");
 		if(!fp3)
 			expertpluswritten = 0;	//Cancel trying to write Expert+ and save the normal MIDI instead
@@ -2756,6 +2674,13 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 				}
 			}
 		}
+		for(j = 1; j < 4; j++)
+		{	//For each of the usable harmony parts
+			if(eof_get_track_diff_size(sp, EOF_TRACK_VOCALS, i))
+			{	//If this harmony part had any lyrics
+				(void) eof_dump_midi_track(harmonytempname[j - 1], fp);	//Write its MIDI data
+			}
+		}
 		if(featurerestriction != 2)
 		{	//Unless writing a RB3 compliant pro guitar upgrade MIDI, include stored MIDI tracks
 			eof_MIDI_data_track_export(sp, fp, anchorlist, tslist, timedivision);	//Write any stored raw MIDI tracks to the output file
@@ -2768,6 +2693,10 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 	for(i = 0; i < EOF_TRACKS_MAX+1; i++)
 	{
 		(void) delete_file(notetempname[i]);
+	}
+	for(i = 0; i < 3; i++)
+	{
+		(void) delete_file(harmonytempname[i]);
 	}
 	(void) delete_file(expertplustempname);
 	(void) delete_file(tempotempname);
@@ -2791,7 +2720,7 @@ unsigned char eof_get_midi_pitches(EOF_SONG *sp, unsigned long track, unsigned l
 	if(!sp || !track || (track >= sp->tracks) || (note >= eof_get_track_size(sp, track)) || !pitches)
 		return 0;	//Invalid parameters
 
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 	{	//This is a vocal track
 		notenote = eof_get_note_note(sp, track, note);
 		if(notenote && (notenote != VOCALPERCUSSION))
@@ -2912,7 +2841,7 @@ int eof_export_music_midi(EOF_SONG *sp, char *fn, char format)
 
 	//Write tracks
 	for(passnum = 0; passnum < numpasses; passnum++)
-	{	//Parse each track twice, on first pass write the tracks in Synthesia style, on second pass write the tracks in Fretlight style
+	{	//Parse each track twice, on first pass write the tracks in Synthesia/Songs2See/MuseScore style, on second pass write the pro guitar tracks in Fretlight style
 		for(j = 1; j < sp->tracks; j++)
 		{	//For each track in the project
 			int lastevent = 0;	//Track the last event written so running status can be utilized
@@ -2920,15 +2849,18 @@ int eof_export_music_midi(EOF_SONG *sp, char *fn, char format)
 
 			if(eof_get_track_size_normal(sp, j) == 0)	//If this track has no notes (in the normal note set)
 				continue;	//Skip the track
-
-			if((!eof_track_is_pro_guitar_track(sp, j)) && (sp->track[j]->track_format != EOF_VOCAL_TRACK_FORMAT))	//If this isn't a vocal or pro guitar track
+			if((!eof_track_is_pro_guitar_track(sp, j)) && !eof_track_is_vocal_track(sp, j) && !eof_track_is_drum(sp, j))	//If this isn't a vocal, pro guitar or drum track
 				continue;	//Skip the track
-
-			if(passnum && (sp->track[j]->track_format == EOF_VOCAL_TRACK_FORMAT))
-				continue;	//Only write the vocal track once
-
 			if(eof_track_overridden_by_stored_MIDI_track(sp, j))	//If this track is overridden by a stored MIDI track
 				continue;	//Skip the track
+
+			if(passnum && eof_track_is_vocal_track(sp, j))
+				continue;	//Don't write the vocal track during the Fretlight pass
+			if(passnum && eof_track_is_drum(sp, j))
+				continue;	//Don't write the drum track during the Fretlight pass
+
+			if((j == EOF_TRACK_DRUM) && eof_get_track_size(sp, EOF_TRACK_DRUM_PS))
+				continue;	//If this is the normal drum track but the Phase Shift drum track has content, skip this track in favor of the latter
 
 			eof_clear_midi_events();
 			memset(eof_midi_note_status,0,sizeof(eof_midi_note_status));	//Clear note status array
@@ -2993,63 +2925,178 @@ int eof_export_music_midi(EOF_SONG *sp, char *fn, char format)
 					}
 				}
 
-				pitchmask = eof_get_midi_pitches(sp, j, i, pitches, 0);	//Determine how many exportable pitches this note/lyric has, treating string mutes as open notes
-				if(!pitchmask)
-					continue;	//If no pitches would be exported for this note/lyric, skip it
+				if(eof_track_is_drum(sp, j))
+				{	//Write drum note
+					unsigned char note = eof_get_note_note(sp, j, i);
+					unsigned long flags = eof_get_note_flags(sp, j, i);
+					unsigned char notes[10] = {0};		//The MIDI notes to write for this drum note
+					unsigned char velocities[10] = {0};		//The MIDI velocities to write for this drum note
+					unsigned char ctr = 0;
+					unsigned char accent = eof_get_note_accent(sp, j, i);
+					unsigned char ghost = eof_get_note_ghost(sp, j, i);
 
-				//Write note/lyric pitches
-				deltapos = eof_ConvertToDeltaTime(pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
-				deltalength = eof_ConvertToDeltaTime(pos + length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
-				if(deltalength < 1)
-				{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
-					deltalength = 1;
+					//Convert applicable gems to cross stick
+					for(k = 0, bitmask = 1; k < 6; k++, bitmask <<= 1)
+					{	//For each of the drum lanes
+						if((note & bitmask) && (eof_get_note_crossstick(sp, j, i) & bitmask))
+						{	//If there is a gem on this lane and it is defined as having cross stick technique
+							if(!ctr)
+							{	//If a cross stick gem wasn't seen for this note yet, add it to the MIDI note list
+								notes[ctr] = mm_drum_export_cross_stick;
+								velocities[ctr++] = ((accent & bitmask) ? eof_drum_accent_velocities[k] : ((ghost & bitmask) ? eof_drum_ghost_velocities[k] : eof_drum_velocities[k]));
+							}
+							note &= ~bitmask;	//Clear this gem so it won't also export as another note with the logic below
+						}
+					}
+
+					//Determine MIDI notes and velocities to use
+					if(note & 1)
+					{	//Bass drum
+						notes[ctr] = mm_drum_export_bass;
+						velocities[ctr++] = ((accent & 1) ? eof_drum_accent_velocities[0] : ((ghost & 1) ? eof_drum_ghost_velocities[0] : eof_drum_velocities[0]));
+					}
+					if(note & 2)
+					{	//Snare
+						if(flags & EOF_DRUM_NOTE_FLAG_R_RIMSHOT)
+						{	//Rim shot
+							notes[ctr] = mm_drum_export_snare_rim_shot;
+						}
+						else
+						{	//Normal snare
+							notes[ctr] = mm_drum_export_snare;
+						}
+						velocities[ctr++] = ((accent & 2) ? eof_drum_accent_velocities[1] : ((ghost & 2) ? eof_drum_ghost_velocities[1] : eof_drum_velocities[1]));
+					}
+					if(note & 4)
+					{	//Lane 3
+						if(flags & (EOF_DRUM_NOTE_FLAG_Y_CYMBAL | EOF_DRUM_NOTE_FLAG_Y_COMBO))
+						{	//Hi hat
+							if(flags & EOF_DRUM_NOTE_FLAG_Y_HI_HAT_OPEN)
+							{	//Open hi hat
+								notes[ctr] = mm_drum_export_hi_hat_open;
+							}
+							else if(flags & EOF_DRUM_NOTE_FLAG_Y_HI_HAT_PEDAL)
+							{	//Pedal controlled hi hat
+								notes[ctr] = mm_drum_export_hi_hat_pedal;
+							}
+							else
+							{	//Normal hi hat
+								notes[ctr] = mm_drum_export_hi_hat;
+							}
+							velocities[ctr++] = ((accent & 4) ? eof_drum_accent_velocities[2] : ((ghost & 4) ? eof_drum_ghost_velocities[2] : eof_drum_velocities[2]));
+						}
+						if(!(flags & EOF_DRUM_NOTE_FLAG_Y_CYMBAL))
+						{	//Yellow tom
+							notes[ctr] = mm_drum_export_yellow_tom;
+							velocities[ctr++] = ((accent & 4) ? eof_drum_accent_velocities[2] : ((ghost & 4) ? eof_drum_ghost_velocities[2] : eof_drum_velocities[2]));
+						}
+					}
+					if(note & 8)
+					{	//Lane 4
+						if(flags & (EOF_DRUM_NOTE_FLAG_B_CYMBAL | EOF_DRUM_NOTE_FLAG_B_COMBO))
+						{	//Blue cymbal
+							notes[ctr] = mm_drum_export_blue_cymbal;
+							velocities[ctr++] = ((accent & 8) ? eof_drum_accent_velocities[3] : ((ghost & 8) ? eof_drum_ghost_velocities[3] : eof_drum_velocities[3]));
+						}
+						if(!(flags & EOF_DRUM_NOTE_FLAG_B_CYMBAL))
+						{	//Blue tom
+							notes[ctr] = mm_drum_export_blue_tom;
+							velocities[ctr++] = ((accent & 8) ? eof_drum_accent_velocities[3] : ((ghost & 8) ? eof_drum_ghost_velocities[3] : eof_drum_velocities[3]));
+						}
+					}
+					if(note & 16)
+					{	//Lane 5
+						if(flags & (EOF_DRUM_NOTE_FLAG_G_CYMBAL | EOF_DRUM_NOTE_FLAG_G_COMBO))
+						{	//Green cymbal
+							notes[ctr] = mm_drum_export_green_cymbal;
+							velocities[ctr++] = ((accent & 16) ? eof_drum_accent_velocities[4] : ((ghost & 16) ? eof_drum_ghost_velocities[4] : eof_drum_velocities[4]));
+						}
+						if(!(flags & EOF_DRUM_NOTE_FLAG_G_CYMBAL))
+						{	//Green tom
+							notes[ctr] = mm_drum_export_green_tom;
+							velocities[ctr++] = ((accent & 16) ? eof_drum_accent_velocities[4] : ((ghost & 16) ? eof_drum_ghost_velocities[4] : eof_drum_velocities[4]));
+						}
+					}
+					if(note & 32)
+					{	//Lane 6
+						notes[ctr] = mm_drum_export_purple_tom;
+						velocities[ctr++] = ((accent & 32) ? eof_drum_accent_velocities[5] : ((ghost & 32) ? eof_drum_ghost_velocities[5] : eof_drum_velocities[5]));
+					}
+
+					//Write MIDI notes
+					deltapos = eof_ConvertToDeltaTime(pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
+					deltalength = eof_ConvertToDeltaTime(pos + length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
+					if(deltalength < 1)
+					{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
+						deltalength = 1;
+					}
+					for(k = 0; k < ctr; k++)
+					{	//For each of the MIDI notes that were added to the list for this drum note
+						eof_add_midi_event(deltapos, 0x90, notes[k], velocities[k], 9);	//Write the MIDI note with the appropriate velocity on channel 9
+						eof_add_midi_event(deltapos + deltalength, 0x80, notes[k], velocities[k], 9);
+					}
 				}
-				if(!passnum)
-				{	//Writing a Synthesia style MIDI
-					if((eof_track_is_pro_guitar_track(sp, j)) && (eof_get_note_flags(sp, j, i) & EOF_PRO_GUITAR_NOTE_FLAG_ACCENT))
-					{	//If this is a pro guitar note played as an accent
-						vel = 127;	//Use the maximum velocity possible
+				else
+				{	//Write pro guitar or vocal note
+					//Determine pitches and velocities to use
+					pitchmask = eof_get_midi_pitches(sp, j, i, pitches, 0);	//Determine how many exportable pitches this note/lyric has, treating string mutes as open notes
+					if(!pitchmask)
+						continue;	//If no pitches would be exported for this note/lyric, skip it
+					if(!passnum)
+					{	//Writing a Synthesia/Songs2See/MuseScore style MIDI
+						if((eof_track_is_pro_guitar_track(sp, j)) && (eof_get_note_flags(sp, j, i) & EOF_PRO_GUITAR_NOTE_FLAG_ACCENT))
+						{	//If this is a pro guitar note played as an accent
+							vel = 127;	//Use the maximum velocity possible
+						}
+						else
+						{
+							vel = 64;	//Otherwise use half the maximum
+						}
 					}
 					else
-					{
-						vel = 64;	//Otherwise use half the maximum
+					{	//Writing a Fretlight style MIDI
+						vel = 127;
 					}
-				}
-				else
-				{	//Writing a Fretlight style MIDI
-					vel = 127;
-				}
-				for(k = 0, bitmask = 1; k < 6; k++, bitmask <<= 1)
-				{	//For each of the 6 possible values in the pitch array
-					if(pitchmask & bitmask)
-					{	//If this pitch is defined in the array
-						if(passnum)
-						{	//Writing a Fretlight style MIDI
-							channel = 15 - k;	//Fretlight's channel numbering is such that low E uses channel 15 and high E uses channel 10
-						}
-						eof_add_midi_event(deltapos, 0x90, pitches[k], vel, channel);
-						eof_add_midi_event(deltapos + deltalength, 0x80, pitches[k], vel, channel);
-					}
-				}
 
-				//Write note name or lyric text if applicable
-				if(sp->track[j]->track_format == EOF_VOCAL_TRACK_FORMAT)
-				{	//If a lyric is being exported
-					name = eof_get_note_name(sp, j, i);
-					if(name && (name[0] != '\0'))
-					{	//If the lyric has defined text
-						eof_add_midi_lyric_event(deltapos, name, 0);	//Track that the lyric text was NOT dynamically allocated
+					//Write note/lyric pitches
+					deltapos = eof_ConvertToDeltaTime(pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
+					deltalength = eof_ConvertToDeltaTime(pos + length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
+					if(deltalength < 1)
+					{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
+						deltalength = 1;
 					}
-				}
-				else
-				{	//A pro guitar note is being exported
-					if(eof_build_note_name(sp, j, i, notename))
-					{	//If the note's name was manually defined or could be detected automatically
-						char * tempstring = malloc((size_t)ustrsizez(notename));	//Allocate memory to store a copy of the note name, because chord detection will overwrite notename[] each time it is used
-						if(tempstring != NULL)
-						{	//If allocation was successful
-							memcpy(tempstring, notename, (size_t)ustrsizez(notename));	//Copy the string to the newly allocated memory
-							eof_add_midi_text_event(deltapos, tempstring, 1, 0xFFFFFFFF);	//Store the new string in a text event, send 1 for the allocation flag, because the text string is being stored in dynamic memory (provide a high index to ensure it doesn't influence sort order)
+					for(k = 0, bitmask = 1; k < 6; k++, bitmask <<= 1)
+					{	//For each of the 6 possible values in the pitch array
+						if(pitchmask & bitmask)
+						{	//If this pitch is defined in the array
+							if(passnum)
+							{	//Writing a Fretlight style MIDI
+								channel = 15 - k;	//Fretlight's channel numbering is such that low E uses channel 15 and high E uses channel 10
+							}
+							eof_add_midi_event(deltapos, 0x90, pitches[k], vel, channel);
+							eof_add_midi_event(deltapos + deltalength, 0x80, pitches[k], vel, channel);
+						}
+					}
+
+					//Write note name or lyric text if applicable
+					if(eof_track_is_vocal_track(sp, j))
+					{	//If a lyric is being exported
+						name = eof_get_note_name(sp, j, i);
+						if(name && (name[0] != '\0'))
+						{	//If the lyric has defined text
+							eof_add_midi_lyric_event(deltapos, name, 0);	//Track that the lyric text was NOT dynamically allocated
+						}
+					}
+					else
+					{	//A pro guitar note is being exported
+						if(eof_build_note_name(sp, j, i, notename))
+						{	//If the note's name was manually defined or could be detected automatically
+							char * tempstring = malloc((size_t)ustrsizez(notename));	//Allocate memory to store a copy of the note name, because chord detection will overwrite notename[] each time it is used
+							if(tempstring != NULL)
+							{	//If allocation was successful
+								memcpy(tempstring, notename, (size_t)ustrsizez(notename));	//Copy the string to the newly allocated memory
+								eof_add_midi_text_event(deltapos, tempstring, 1, 0xFFFFFFFF);	//Store the new string in a text event, send 1 for the allocation flag, because the text string is being stored in dynamic memory (provide a high index to ensure it doesn't influence sort order)
+							}
 						}
 					}
 				}
@@ -3136,11 +3183,11 @@ int eof_export_music_midi(EOF_SONG *sp, char *fn, char format)
 			(void) pack_putc(0xFF, fp);
 			(void) pack_putc(0x03, fp);
 			if(!passnum)
-			{	//If writing a Synthesia style MIDI
+			{	//If writing a Synthesia/Songs2See/MuseScore style MIDI
 				WriteVarLen(ustrsize(arrangement_name), fp);
 				(void) pack_fwrite(arrangement_name, ustrsize(arrangement_name), fp);
 
-				/* set the guitar/bass MIDI instrument as appropriate */
+				/* set the guitar/bass/drum MIDI instrument as appropriate */
 				if(eof_track_is_pro_guitar_track(sp, j))
 				{	//If this is a pro guitar/bass track
 					int tone = eof_midi_synth_instrument_guitar;	//By default, assume a guitar arrangement
@@ -3150,7 +3197,7 @@ int eof_export_music_midi(EOF_SONG *sp, char *fn, char format)
 						tone = eof_midi_synth_instrument_bass;	//Use the configured bass MIDI tone instead
 					}
 					WriteVarLen(0, fp);
-					(void) pack_putc(0xC0 + channel, fp);	//Write MIDI event 0xC (Program change)
+					(void) pack_putc(0xC0 + channel, fp);		//Write MIDI event 0xC (Program change)
 					(void) pack_putc(tone, fp);				//Write instrument number
 				}
 			}
@@ -4160,6 +4207,35 @@ int eof_apply_ts(unsigned num, unsigned den, unsigned long beatnum, EOF_SONG *sp
 	return 1;
 }
 
+int eof_get_effective_ks(EOF_SONG *sp, char *ks, unsigned long pos)
+{
+	char current_key = 0, key_defined = 0;
+	unsigned long beat;
+
+	if((sp == NULL) || !ks)
+		return 0;	//Return error
+
+	for(beat = 0; beat < sp->beats; beat++)
+	{	//For each beat in the project
+		if(sp->beat[beat]->pos > pos)
+			break;	//If this beat is after the target position, stop checking beats
+
+		if(sp->beat[beat]->flags & EOF_BEAT_FLAG_KEY_SIG)
+		{	//If this beat defines a key signature change, remember the key
+			key_defined = 1;
+			current_key = sp->beat[beat]->key;
+		}
+	}
+
+	if(key_defined)
+	{	//If a key signature was in effect at the target position
+		*ks = current_key;	//Return it to the calling function by reference
+		return 1;	//Return key signature found
+	}
+
+	return 0;	//Return no key signature found
+}
+
 int eof_dump_midi_track(const char *inputfile, PACKFILE *outf)
 {
 	unsigned long track_length;
@@ -4414,7 +4490,7 @@ void eof_check_vocals(EOF_SONG* sp, char *fixvoxpitches, char *fixvoxphrases)
 	*fixvoxpitches = *fixvoxphrases = 0;	//By default, don't make changes
 	for(j = 1; j < sp->tracks; j++)
 	{	//For each track
-		if(sp->track[j]->track_format != EOF_VOCAL_TRACK_FORMAT)
+		if(!eof_track_is_vocal_track(sp, j))
 			continue;	//If this isn't a vocal track, skip it
 
 		//Pre-parse the lyrics to determine if any pitchless lyrics are present
@@ -4870,7 +4946,268 @@ void eof_log_midi_event_list(void)
 	for(ctr = 0; ctr < eof_midi_events; ctr++)
 	{	//For each event in the list
 		ptr = &eof_midi_event[ctr];
-		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tMIDI event:  Pos = %lu, type = 0x%X, note = %d, vel = %d, ch = %d", (*ptr)->pos, (*ptr)->type, (*ptr)->note, (*ptr)->velocity, (*ptr)->channel);
+		if(((*ptr)->type == 0x80) || ((*ptr)->type == 0x90))	//Note on/off event
+			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tMIDI event:  Pos = %lu, type = 0x%X, note = %d, vel = %d, ch = %d", (*ptr)->pos, (*ptr)->type, (*ptr)->note, (*ptr)->velocity, (*ptr)->channel);
+		else if(((*ptr)->type == 0x01) && (*ptr)->dp)//Text event
+			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tMIDI event:  Pos = %lu, type = 0x%X, text = \"%s\"", (*ptr)->pos, (*ptr)->type, (*ptr)->dp);
 		eof_log(eof_log_string, 3);
 	}
 }
+
+int eof_build_vocal_midi_track(EOF_SONG *sp, unsigned long track, unsigned char type, char fixvoxpitches, char fixvoxphrases, struct Tempo_change *anchorlist, EOF_MIDI_TS_LIST *tslist, char *filename)
+{	//If this is a vocal track
+	#define EOF_LYRIC_PHRASE_PADDING 0
+	///EOF_LYRIC_PHRASE_PADDING was originally implemented with a value of 5 for the sake of working around bugs in FoFiX, but unless modern rhythm games are found to have similar needs, it isn't worth maintaining this legacy workaround
+
+	unsigned long timedivision = EOF_DEFAULT_TIME_DIVISION;	//Unless the project is storing a tempo track, EOF's default time division will be used
+	unsigned long last_phrase = 0;	//Stores the absolute delta time of the last Note 105 On
+	int lastevent = 0;	//Track the last event written so running status can be utilized
+	char *exportname;
+	char * tempstring = NULL;					//Used to store a copy of the lyric string into eof_midi_event[], so the string can be modified from the original
+	unsigned long ctr, tracknum, i, deltapos, channelctr, lastdelta, delta;
+	long deltalength;
+	int vel = 100;				//Rock Band style MIDIs use 100 as a generic velocity value
+	char has_stored_tempo;		//Will be set to nonzero if the project contains a stored tempo track, which will affect timing conversion
+	PACKFILE * fp;
+
+	if(!sp || (track >= sp->tracks) || !anchorlist || !tslist || !filename || (type > 3))
+	{	//Invalid parameters
+		return 0;		//Return failure
+	}
+
+	has_stored_tempo = eof_song_has_stored_tempo_track(sp) ? 1 : 0;	//Store this status
+	exportname = eof_vocal_set_names[type];	//Use the appropriate track name for the vocal set being exported
+	tracknum = 0;	//At this time, there is only one vocal track (sp->vocal_track[0])
+
+	/* make vocals track */
+	/* insert the missing lyric phrases if the user opted to do so */
+	if(fixvoxphrases)
+	{
+		char phrase_in_progress = 0;	//This will be used to track the open/closed status of the automatic phrases, so adjacent lyrics/percussions can be added to the same auto-generated phrase
+		unsigned long phrase_start = 0;	//This will store the delta time of the last opened lyric phrase
+		for(ctr = 0; ctr < sp->vocal_track[tracknum]->lyrics; ctr++)
+		{	//For each lyric
+			if(sp->vocal_track[tracknum]->lyric[ctr]->type != type)
+				continue;	//If this lyric isn't in the vocal set being exported, skip it
+			if(eof_find_lyric_line(ctr) != NULL)
+				continue;	//If this lyric is in a line or is a vocal percussion note, skip it
+
+			//Otherwise write the MIDI events for a line phrase to envelop it
+			if(!phrase_in_progress)
+			{	//If a note on for the phrase hasn't been added already
+				phrase_start = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[ctr]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Store the tick position of the phrase
+				eof_add_midi_event(phrase_start, 0x90, 105, vel, 0);
+				phrase_in_progress = 1;
+			}
+			if(!((ctr + 1 < sp->vocal_track[tracknum]->lyrics) && (eof_find_lyric_line(ctr + 1) == NULL)))
+			{	//Only if there isn't a next lyric that is also missing a vocal phrase, write the note off for the phrase
+				deltalength = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[ctr]->pos + sp->vocal_track[tracknum]->lyric[ctr]->length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - phrase_start;	//Store the number of delta ticks representing the phrase's length
+				if(deltalength < 1)
+				{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
+					deltalength = 1;
+				}
+				eof_add_midi_event(phrase_start + deltalength, 0x80, 105, vel, 0);
+				phrase_in_progress = 0;
+			}
+		}
+	}
+
+	/* write the MTrk MIDI data to a temp file
+	use size of the file as the MTrk header length */
+	for(i = 0; i < sp->vocal_track[tracknum]->lyrics; i++)
+	{	//For each lyric
+		if(sp->vocal_track[tracknum]->lyric[i]->type != type)
+			continue;	//If this lyric isn't in the vocal set being exported, skip it
+
+		//Copy each lyric string into a new array, perform correction on it if necessary
+		tempstring = malloc(sizeof(sp->vocal_track[tracknum]->lyric[i]->text));
+		if(tempstring == NULL)	//If allocation failed
+		{
+			eof_log("\tError saving:  Cannot allocate memory", 1);
+			return 0;			//Return failure
+		}
+		sp->vocal_track[tracknum]->lyric[i]->text[EOF_MAX_LYRIC_LENGTH] = '\0';	//Guarantee that the lyric string is terminated
+		memcpy(tempstring,sp->vocal_track[tracknum]->lyric[i]->text,sizeof(sp->vocal_track[tracknum]->lyric[i]->text));	//Copy to new array
+
+		deltapos = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[i]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
+		deltalength = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[i]->pos + sp->vocal_track[tracknum]->lyric[i]->length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
+		if(deltalength < 1)
+		{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
+			deltalength = 1;
+		}
+		if((sp->vocal_track[tracknum]->lyric[i]->note == 0) && fixvoxpitches)
+		{	//If this lyric is pitchless, and pitchles lyric correction is to be performed
+			eof_add_midi_event(deltapos, 0x90, 50, vel, 0);	//Write a generic pitch of 50
+			eof_add_midi_event(deltapos + deltalength, 0x80, 50, vel, 0);
+			eof_set_freestyle(tempstring,1);				//Ensure the lyric properly ends with a freestyle character
+		}
+		else
+		{
+			eof_add_midi_event(deltapos, 0x90, sp->vocal_track[tracknum]->lyric[i]->note, vel, 0);
+			eof_add_midi_event(deltapos + deltalength, 0x80, sp->vocal_track[tracknum]->lyric[i]->note, vel, 0);
+		}
+
+		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tWriting lyric:  Pos = %lums\tLength = %ld\tText = \"%s\"", sp->vocal_track[tracknum]->lyric[i]->pos, sp->vocal_track[tracknum]->lyric[i]->length, tempstring);
+		eof_log(eof_log_string, 2);
+
+		//Write the string, which was only corrected if fixvoxpitches was nonzero and the pitch was not defined
+		if(sp->vocal_track[tracknum]->lyric[i]->note != VOCALPERCUSSION)
+		{	//Do not write a lyric string for vocal percussion notes
+			eof_add_midi_lyric_event(eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->lyric[i]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo), tempstring, 1);	//Track that the lyric text was dynamically allocated
+		}
+		else
+		{
+			free(tempstring);
+		}
+	}//For each lyric
+
+	/* fill in lyric lines */
+	for(i = 0; i < sp->vocal_track[tracknum]->lines; i++)
+	{	//For each lyric line
+		if(sp->vocal_track[tracknum]->line[i].difficulty != type)
+			continue;	//If this lyric line isn't in the vocal set being exported, skip it
+
+		deltapos = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].start_pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
+		deltalength = eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].end_pos, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
+		if(deltalength < 1)
+		{	//If some kind of rounding error or other issue caused the delta length to be less than 1, force it to the minimum length of 1
+			deltalength = 1;
+		}
+		eof_add_midi_event(deltapos, 0x90, 105, vel, 0);
+		eof_add_midi_event(deltapos + deltalength, 0x80, 105, vel, 0);
+		if(sp->vocal_track[tracknum]->line[i].flags & EOF_LYRIC_LINE_FLAG_OVERDRIVE)
+		{	//For the vocal track, store the converted delta times, to allow for artificial padding for lyric phrase markers
+			eof_add_midi_event(eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].start_pos, anchorlist, tslist, timedivision, 1, has_stored_tempo), 0x90, 116, vel, 0);
+			eof_add_midi_event(eof_ConvertToDeltaTime(sp->vocal_track[tracknum]->line[i].end_pos, anchorlist, tslist, timedivision, 0, has_stored_tempo), 0x80, 116, vel, 0);
+		}
+	}
+
+	/* insert padding as necessary between a lyric phrase on marker and the following lyric */
+	qsort(eof_midi_event, (size_t)eof_midi_events, sizeof(EOF_MIDI_EVENT *), qsort_helper3);	//Lyric events must be sorted for padding logic to work
+	for(i = 0; i < eof_midi_events; i++)
+	{
+		if(eof_midi_event[i]->filtered)
+			continue;	//If this event is filtered, skip it
+
+		if((eof_midi_event[i]->on) && (eof_midi_event[i]->note == 105))
+		{	//If this is a lyric on phrase marker
+			last_phrase = eof_midi_event[i]->pos;		//Store its position
+		}
+		else if((i + 2 < eof_midi_events) && (eof_midi_event[i]->type == 0x05) && (eof_midi_event[i+1]->on) && (eof_midi_event[i+1]->note < 105) && (eof_midi_event[i+2]->off) && (eof_midi_event[i+2]->note < 105))
+		{	//If this is a lyric event followed by a lyric pitch on and off
+			if((eof_midi_event[i]->pos == eof_midi_event[i+1]->pos) && (eof_midi_event[i]->pos < last_phrase + EOF_LYRIC_PHRASE_PADDING))
+			{	//If the lyric event and pitch are not at least EOF_LYRIC_PHRASE_PADDING deltas away from the lyric phrase on marker
+				if(last_phrase + EOF_LYRIC_PHRASE_PADDING < eof_midi_event[i+2]->pos)
+				{	//If the lyric event and pitch can be padded without overlapping the pitch off note, do it
+					eof_midi_event[i]->pos = last_phrase + EOF_LYRIC_PHRASE_PADDING;	//Change the delta time of the lyric event
+					eof_midi_event[i+1]->pos = last_phrase + EOF_LYRIC_PHRASE_PADDING;	//Change the delta time of the note on event
+				}
+			}
+		}
+		else if((i + 1 < eof_midi_events) && (eof_midi_event[i]->on) && (eof_midi_event[i]->note == VOCALPERCUSSION) && (eof_midi_event[i+1]->off) && (eof_midi_event[i+1]->note == VOCALPERCUSSION))
+		{	//If this is a vocal percussion note on followed by a vocal percussion off
+			if(eof_midi_event[i]->pos < last_phrase + EOF_LYRIC_PHRASE_PADDING)
+			{	//If the vocal percussion on is not at least EOF_LYRIC_PHRASE_PADDING deltas away from the lyric phrase on marker
+				if(last_phrase + EOF_LYRIC_PHRASE_PADDING < eof_midi_event[i+1]->pos)
+				{	//If the vocal percussion on can be padded without overlapping the vocal percussion off note, do it
+					eof_midi_event[i]->pos = last_phrase + EOF_LYRIC_PHRASE_PADDING;	//Change the delta time of the vocal percussion event
+				}
+			}
+		}
+	}
+
+	if(eof_midi_event_full)
+	{	//If the track exceeded the number of MIDI events that could be written
+		allegro_message("Error:  Too many MIDI events, aborting MIDI export.");
+		eof_log("Error:  Too many MIDI events, aborting MIDI export.", 1);
+		return 0;	//Return failure
+	}
+
+	for(channelctr = 0; channelctr < 16; channelctr++)
+	{	//For each of the usable MIDI channels
+		for(i = 0;i < 128; i++)
+		{	//Ensure that any notes that are still on are terminated
+			if(eof_midi_note_status[channelctr][i] == 0)
+				continue;	//If this note was not left on, skip it
+
+			//Otherwise send an alert message, as this is abnormal
+			allegro_message("MIDI export error:  Note %lu was not turned off", i);
+			eof_log("MIDI export error:  Note %lu was not turned off", 1);
+			if(eof_midi_endbeatnum)
+			{	//If the chart has a manually defined end event, that's probably the cause
+				eof_log("\tend event was manually defined", 1);
+				eof_clear_input();
+				if(alert("It appears this is due to an [end] event that cuts out a note early", "Would you like to seek to the beat containing this [end] event?", NULL, "&Yes", "&No", 'y', 'n') == 1)
+				{	//If user opts to seek to the offending event
+					eof_set_seek_position(sp->beat[eof_midi_endbeatnum]->pos + eof_av_delay);
+					eof_selected_beat = eof_midi_endbeatnum;
+				}
+			}
+			return 0;	//Return failure
+		}
+	}
+	qsort(eof_midi_event, (size_t)eof_midi_events, sizeof(EOF_MIDI_EVENT *), qsort_helper3);
+	eof_check_for_note_overlap();	//Filter out any improperly overlapping note on/off events
+	/* open the file */
+	fp = pack_fopen(filename, "w");
+	if(!fp)
+	{
+		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tError saving:  Cannot open temporary MIDI track:  \"%s\"", strerror(errno));	//Get the Operating System's reason for the failure
+		eof_log(eof_log_string, 1);
+		return 0;	//Return failure
+	}
+
+	/* write the track name */
+	WriteVarLen(0, fp);
+	(void) pack_putc(0xFF, fp);
+	(void) pack_putc(0x03, fp);
+	WriteVarLen(ustrsize(exportname), fp);
+	(void) pack_fwrite(exportname, ustrsize(exportname), fp);
+
+	/* add MIDI events */
+	lastdelta = 0;
+	for(i = 0; i < eof_midi_events; i++)
+	{
+		if(eof_midi_event[i]->filtered)
+			continue;	//If this event is filtered, skip it
+
+		delta = eof_midi_event[i]->pos;
+		if(eof_midi_event[i]->type == 0x01)
+		{	//Text event
+			eof_write_text_event(delta-lastdelta, eof_midi_event[i]->dp, fp);
+			lastevent = 0;	//Reset running status after a meta/sysex event
+		}
+		else if(eof_midi_event[i]->type == 0x05)
+		{	//Lyric event
+			eof_write_lyric_event(delta-lastdelta, eof_midi_event[i]->dp, fp);
+			lastevent = 0;	//Reset running status after a meta/sysex event
+		}
+		else
+		{
+			WriteVarLen(delta - lastdelta, fp);	//Write this lyric's relative delta time
+			if(eof_midi_event[i]->type != lastevent)
+			{	//With running status, the MIDI event type needn't be written if it's the same as the previous event
+				(void) pack_putc(eof_midi_event[i]->type, fp);
+			}
+			(void) pack_putc(eof_midi_event[i]->note, fp);
+			(void) pack_putc(eof_midi_event[i]->velocity, fp);
+			lastevent = eof_midi_event[i]->type;
+		}
+		if(eof_midi_event[i]->allocation && eof_midi_event[i]->dp)
+		{	//If this event has allocated memory to release
+			free(eof_midi_event[i]->dp);	//Free it now
+			eof_midi_event[i]->dp = NULL;
+			eof_midi_event[i]->allocation = 0;
+		}
+		lastdelta=delta;					//Store this lyric's absolute delta time
+	}
+
+	/* end of track */
+	WriteVarLen(0, fp);
+	(void) pack_putc(0xFF, fp);
+	(void) pack_putc(0x2F, fp);
+	(void) pack_putc(0x00, fp);
+	(void) pack_fclose(fp);
+
+	return 1;	//Return success
+}//If this is a vocal track

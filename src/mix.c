@@ -49,7 +49,7 @@ char eof_mix_claps_note = 63; /* enable all by default */
 char eof_mix_vocal_tones_enabled = 0;
 char eof_mix_midi_tones_enabled = 0;
 char eof_mix_percussion_enabled = 0;
-int eof_selected_percussion_cue = 17;	//The user selected percussion sound (cowbell by default), corresponds to the radio button in the eof_audio_cues_dialog[] array
+int eof_selected_percussion_cue = 28;	//The user selected percussion sound (cowbell by default), corresponds to the radio button in the eof_audio_cues_dialog[] array
 
 int eof_chart_volume = 100;	//Stores the volume level for the chart audio, specified as a percentage
 double eof_chart_volume_multiplier = 1.0;	//This is the value sqrt(volume/100.0), which must be multiplied to the voice's amplitude to adjust for the specified volume
@@ -352,7 +352,10 @@ void eof_mix_find_claps(void)
 	if(eof_vocals_selected)
 	{
 		for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-		{
+		{	//For each lyric
+			if(eof_song->vocal_track[tracknum]->lyric[i]->type != eof_note_type_v)
+				continue;	//If the lyric isn't in the active vocal set, skip it
+
 			eof_mix_clap_pos[eof_mix_claps] = eof_mix_msec_to_sample(eof_song->vocal_track[tracknum]->lyric[i]->pos, alogg_get_wave_freq_ogg(eof_music_track));
 			eof_mix_claps++;
 		}
@@ -445,7 +448,10 @@ void eof_mix_find_claps(void)
 	eof_mix_current_note = 0;
 	eof_mix_percussions = 0;
 	for(i = 0; i < eof_song->vocal_track[0]->lyrics; i++)
-	{
+	{	//For each lyric
+		if(eof_song->vocal_track[0]->lyric[i]->type != eof_note_type_v)
+			continue;	//If this lyric is not in the active vocal set, skip it
+
 		if((eof_song->vocal_track[0]->lyric[i]->note >= 36) && (eof_song->vocal_track[0]->lyric[i]->note <= 84))
 		{	//This is a vocal pitch
 			eof_mix_note_pos[eof_mix_notes] = eof_mix_msec_to_sample(eof_song->vocal_track[0]->lyric[i]->pos, alogg_get_wave_freq_ogg(eof_music_track));
@@ -1061,7 +1067,6 @@ void eof_set_seek_position(unsigned long pos)
 		eof_set_music_pos(&eof_music_pos, pos);
 		eof_music_actual_pos = eof_music_pos.value;
 		eof_mix_seek(eof_music_actual_pos);
-		eof_reset_lyric_preview_lines();
 	}
 }
 

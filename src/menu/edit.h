@@ -17,7 +17,7 @@ extern DIALOG eof_menu_edit_select_by_note_length_dialog[];
 
 void eof_prepare_edit_menu(void);		//Enable/disable Edit menu items prior to drawing the menu
 
-int eof_menu_edit_undo(void);
+int eof_menu_edit_undo(void);	//Formally performs an undo state with eof_undo_apply() and performs a couple extra steps like setting the eof_redo_toggle state to allow redo to be performed.  Note that performing undo reloads the project, so pointers to items like notes or tracks are invalidated.
 int eof_menu_edit_redo(void);
 int eof_menu_edit_copy(void);
 int eof_menu_edit_cut(unsigned long anchor, int option);
@@ -67,6 +67,9 @@ int eof_menu_edit_deselect_all(void);
 int eof_menu_edit_select_rest(void);
 int eof_menu_edit_select_previous(void);			//Selects all notes before the last selected note
 int eof_menu_edit_invert_selection(void);			//Inverts the note selection (notes that aren't selected become selected and vice versa)
+
+int eof_menu_edit_select_like_named(void);
+	//Makes a list of all uniquely named notes in the active track difficulty (those that contain at least one non space character) and selects all notes in the active track difficulty having a matching name (disregarding letter case)
 
 int eof_check_note_conditional_selection(EOF_SONG *sp, unsigned long track, unsigned long notenum, unsigned long match_bitmask, unsigned long cymbal_match_bitmask);
 	//Examines the specified note and returns nonzero if it matches the conditions selected in eof_menu_edit_conditional_selection_dialog[]

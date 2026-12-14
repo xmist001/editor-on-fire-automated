@@ -9,13 +9,17 @@ extern MENU eof_filtered_track_menu[EOF_SCRATCH_MENU_SIZE];
 extern MENU eof_track_rocksmith_menu[];
 extern MENU eof_track_proguitar_menu[];
 extern MENU eof_track_rocksmith_arrangement_menu[];
+extern MENU eof_track_rocksmith_popup_menu[];
+extern MENU eof_track_rocksmith_tone_change_menu[];
+extern MENU eof_track_rocksmith_fret_hand_menu[];
 
 extern DIALOG eof_pro_guitar_tuning_dialog[];
 extern DIALOG eof_note_set_num_frets_strings_dialog[];
 extern DIALOG eof_fret_hand_position_list_dialog[];
 
+extern char eof_fret_hand_position_list_selection[EOF_MAX_NOTES];		//Used to track the selection status of the items in the eof_fret_hand_position_list() procedure
 extern char eof_fret_hand_position_list_dialog_undo_made;			//Used to track an undo state having been made in the fret hand positions dialog
-extern char eof_fret_hand_position_list_dialog_title_string[30];	//This will be rebuilt by the list box count function to display the number of positions present
+extern char eof_fret_hand_position_list_dialog_title_string[30];			//This will be rebuilt by the list box count function to display the number of positions present
 
 extern char **eof_track_rs_tone_names_list_strings;				//A list of unique tone names that is build with eof_track_rebuild_rs_tone_names_list_strings()
 extern unsigned long eof_track_rs_tone_names_list_strings_num;	//Indicates the number of entries in the above array
@@ -80,7 +84,7 @@ int eof_track_transpose_tuning(EOF_PRO_GUITAR_TRACK* tp, char *tuningdiff);
 	//If so, the affected fret values will be raised or lowered accordingly
 	//If a note cannot be altered (ie. values of 0 or the track's max fret number would be surpassed), the user is warned and the note is highlighted
 
-unsigned long eof_track_pro_guitar_set_fret_hand_position_dialog_timestamp;
+extern unsigned long eof_track_pro_guitar_set_fret_hand_position_dialog_timestamp;
 	//Stores the working timestamp used by the eof_track_pro_guitar_set_fret_hand_position_dialog() function, so the <- and -> functions can alter the target timestamp
 int eof_track_pro_guitar_set_fret_hand_position_at_timestamp(unsigned long timestamp);
 	//Allows the user to define a fret hand position for the active difficulty
@@ -93,7 +97,10 @@ int eof_track_pro_guitar_move_fret_hand_position_prev_note(DIALOG * d);
 int eof_track_pro_guitar_move_fret_hand_position_next_note(DIALOG * d);
 	//Alters the fret hand position set/edit dialog's target timestamp to the next note in the active track difficulty, if applicable
 int eof_track_fret_hand_positions(void);
-	//Displays the fret hand positions defined for the active track difficulty, allowing them to be deleted
+	//Displays the fret hand positions defined for the active track difficulty, allowing them to be altered
+unsigned long eof_fret_hand_positions_list_find_selected(void);
+	//Examines eof_fret_hand_position_list_dialog[]'s selection list and updates the EOF_PHRASE_FLAG_GENERIC flag on every FHP in the active track difficulty so that only those that are selected have this flag
+	//Returns the number of FHPs that were found to be selected, or 0 upon error
 int eof_track_fret_hand_positions_copy_from(void);
 	//Allows the user to copy fret hand positions defined in another difficulty into the current track difficulty
 char * eof_track_fret_hand_positions_copy_from_list(int index, int * size);
@@ -220,6 +227,7 @@ int eof_track_erase_track_difficulty(void);	//Allows the user to erase the activ
 int eof_menu_track_remove_highlighting(void);	//Removes highlighting from the notes in the active track
 
 extern MENU eof_menu_track_rocksmith_tone_change_copy_menu[EOF_TRACKS_MAX];
+extern MENU eof_rs_focus_menu_track_rocksmith_tone_change_copy_menu[EOF_TRACKS_MAX];
 int eof_menu_track_copy_tone_changes_track_8(void);
 int eof_menu_track_copy_tone_changes_track_9(void);
 int eof_menu_track_copy_tone_changes_track_11(void);
@@ -229,6 +237,7 @@ int eof_menu_track_copy_tone_changes_track_number(EOF_SONG *sp, unsigned long so
 	//Copies the tone changes from the specified source track to the destination track
 
 extern MENU eof_menu_track_rocksmith_popup_copy_menu[EOF_TRACKS_MAX];
+extern MENU eof_rs_focus_menu_track_rocksmith_popup_copy_menu[EOF_TRACKS_MAX];
 int eof_menu_track_copy_popups_track_8(void);
 int eof_menu_track_copy_popups_track_9(void);
 int eof_menu_track_copy_popups_track_11(void);
@@ -238,6 +247,7 @@ int eof_menu_track_copy_popups_track_number(EOF_SONG *sp, unsigned long sourcetr
 	//Copies the popup messages from the specified source track to the destination track
 
 extern MENU eof_track_proguitar_fret_hand_copy_menu[EOF_TRACKS_MAX];
+extern MENU eof_rs_focus_track_proguitar_fret_hand_copy_menu[EOF_TRACKS_MAX];
 int eof_menu_track_copy_fret_hand_track_8(void);
 int eof_menu_track_copy_fret_hand_track_9(void);
 int eof_menu_track_copy_fret_hand_track_11(void);

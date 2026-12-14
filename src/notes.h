@@ -50,6 +50,9 @@ extern char eof_notes_macro_fhp_exceeding_number[50];			//Stores a string identi
 extern char eof_notes_macro_note_exceeding_fret[50];			//Stores a string identifying the first culprit of the %IF_RS_ANY_NOTE_EXCEEDS_FRET_#% condition
 extern char eof_notes_macro_note_exceeding_diff[50];			//Stores a string identifying the first culprit of the %IF_RS_ANY_NOTE_EXCEEDS_DIFF_#% condition
 extern char eof_notes_macro_technique_missing_sustain[50];		//Stores a string identifying the first culprit of the %IF_RS_ANY_TECHNIQUES_MISSING_SUSTAIN% condition
+extern char eof_notes_macro_note_name_maj_conflict[50];			//Stores a string identifying the first culprit of the %IF_ACTIVE_TRACK_RS_ANY_NOTES_NAME_MAJ_CONFLICT% condition
+extern char eof_notes_macro_finger_violations[50];				//Stores a string identifying the first culprit of the %IF_ACTIVE_TRACK_RS_ANY_FINGER_VIOLATIONS% condition
+extern char eof_notes_macro_finger_violations_reason[60];			//Stores a string identifying the reason the note was implicated by the %IF_ACTIVE_TRACK_RS_ANY_FINGER_VIOLATIONS% condition
 extern char eof_notes_macro_lyric_with_non_ascii[50];				//Stores a string identifying the first culprit of the %IF_ANY_LYRICS_ARE_NON_ASCII% condition
 extern char eof_notes_macro_lyric_outside_line[50];				//Stores a string identifying the first culprit of the %IF_ANY_LYRICS_ARE_OUTSIDE_LINES% condition
 extern char eof_notes_inactive_track_has_rs_warnings;				//If nonzero, indicates that Rocksmith specific warnings were triggered for tracks other than the active track and aren't being displayed
@@ -76,9 +79,27 @@ int eof_expand_notes_window_macro(char *macro, char *dest_buffer, unsigned long 
 	//Returns 2 if the macro is a conditional test that evaluates as false, which signals that the all content from the macro until the end of the line or next %ENDIF% instance is to be skipped
 	//Returns 3 if the macro is a conditional test that evaluates as true, in which case the destination buffer is emptied
 	//Returns zero on error or if no matching string is found for the macro
+	//To improve performance by reducing the number of string comparisons needed to make a match, macros are searched for substrings and passed to other macro processing functions in this order:
+	//	Those beginning with "%IF_" are processed by eof_expand_notes_window_conditional_macro()
+	//	Those containing "SEEK_" are processed by eof_expand_notes_window_seek_macro()
+	//	Those containing "RS_" are processed by eof_expand_notes_window_rs_macro()
+	//	Those containing "_LYRIC" are processed by eof_expand_notes_window_lyric_macro()
+	//	Those containing "_COUNT" are processed by eof_expand_notes_window_count_macro()
 int eof_expand_notes_window_conditional_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
 	//Used to process macros beginning with "IF_", to split eof_expand_notes_window_macro() up and to skip all of these string comparisons for non comparison macros
 	//Some of the more processing intensive tests using eof_get_rs_techniques() or eof_pro_guitar_track_find_effective_fret_hand_position() on every examined note will return false if the chart is not paused, so the tests themselves don't cause the program to lag and affect playback
+int eof_expand_notes_window_conditional_rs_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
+	//Used to process conditional macros containing "_RS", to split eof_expand_notes_window_conditional_macro() up and to skip all of these string comparisons for unrelated macros
+int eof_expand_notes_window_conditional_track_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
+	//Used to process conditional macros containing "_TRACK" (excluding any processed by eof_expand_notes_window_conditional_rs_macro()), to split eof_expand_notes_window_conditional_macro() up and to skip all of these string comparisons for unrelated macros
+int eof_expand_notes_window_seek_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
+	//Used to process macros containing "SEEK_", to split eof_expand_notes_window_macro() up and to skip all of these string comparisons for unrelated macros
+int eof_expand_notes_window_rs_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
+	//Used to process macros containing "RS_" (excluding any processed by eof_expand_notes_window_seek_macro()), to split eof_expand_notes_window_macro() up and to skip all of these string comparisons for unrelated macros
+int eof_expand_notes_window_lyric_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
+	//Used to process macros containing "_LYRIC" (excluding any processed by eof_expand_notes_window_seek_macro() or eof_expand_notes_window_rs_macro()), to split eof_expand_notes_window_macro() up and to skip all of these string comparisons for unrelated macros
+int eof_expand_notes_window_count_macro(char *macro, char *dest_buffer, unsigned long dest_buffer_size, EOF_TEXT_PANEL *panel);
+	//Used to process macros containing "_COUNT" (excluding any processed by eof_expand_notes_window_seek_macro(), eof_expand_notes_window_rs_macro() or eof_expand_notes_window_lyric_macro()), to split eof_expand_notes_window_macro() up and to skip all of these string comparisons for unrelated macros
 int eof_read_macro_color(char *string, int *color);
 	//Accepts a string and performs a comparison against known color names
 	//If a match is found, *color is set to the appropriate Allegro color
@@ -86,7 +107,7 @@ int eof_read_macro_color(char *string, int *color);
 	//  it is treated as an RGB color code and that color is created and returned through *color
 	//Returns 0 if no color was determined or upon error
 int eof_read_macro_number(char *string, unsigned long *number);
-	//Accepts a string and converts the decimal number representation and stores it into *number
+	//Accepts a string, converts the decimal number representation and stores it into *number
 	//Returns 0 if no number was parsed or upon error
 int eof_read_macro_string(char *string, char *output_string);
 	//Accepts a pointer to part of a string, parses the remainder of the string and stores it into output_string
@@ -120,6 +141,7 @@ unsigned long eof_count_num_notes_with_gem_designation(unsigned char gems, unsig
 	//Examines all notes in the active track difficulty
 	//Returns the number of those that have the specified note gem bitmask (as created by eof_read_macro_gem_designations() )
 	//If the track is a drum track, the note must have the specified toms and the specified cymbals to be counted as a match
+	//A lane 6 drum gem is considered a tom
 	//A gem bitmask of 255 indicates an open note
 unsigned long eof_count_track_num_notes_with_flag(unsigned long flags);
 	//Examines all notes in the active track

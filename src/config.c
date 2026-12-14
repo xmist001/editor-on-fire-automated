@@ -4,10 +4,11 @@
 #include "config.h"
 #include "main.h"
 #include "mix.h"
-#include "menu/file.h"	//For drum velocity definitions
+#include "midi.h"	//For drum velocity definitions
 #include "menu/song.h"	//For eof_set_percussion_cue()
 #include "tuning.h"
 #include "utility.h"
+#include "waveform.h"
 
 #ifdef USEMEMWATCH
 #include "memwatch.h"
@@ -138,6 +139,8 @@ void eof_load_config(char * fn)
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tApplied default track %u from configuration file.", eof_selected_track);
 	eof_log(eof_log_string, 1);
 	eof_note_type = get_config_int("preferences", "eof_note_type", EOF_NOTE_AMAZING);
+	eof_note_type_i = get_config_int("preferences", "eof_note_type_i", EOF_NOTE_AMAZING);
+	eof_note_type_v = get_config_int("preferences", "eof_note_type_v", EOF_NOTE_SUPAEASY);
 	eof_hide_drum_tails = get_config_int("preferences", "hide_drum_tails", 0);
 	eof_hide_note_names = get_config_int("preferences", "eof_hide_note_names", 0);
 	eof_disable_sound_processing = get_config_int("preferences", "eof_disable_sound_processing", 0);
@@ -277,6 +280,12 @@ void eof_load_config(char * fn)
 	eof_note_tails_clickable = get_config_int("preferences", "eof_note_tails_clickable", 0);
 	eof_lyric_tails_clickable = get_config_int("preferences", "eof_lyric_tails_clickable", 1);
 	eof_ctrl_tab_skip_empty_tracks = get_config_int("preferences", "eof_ctrl_tab_skip_empty_tracks", 0);
+	eof_dont_check_for_updates = get_config_int("preferences", "eof_dont_check_for_updates", 0);
+	eof_last_new_event_track_specific_status = get_config_int("preferences", "eof_last_new_event_track_specific_status", 0);
+	eof_convert_measure_note_gap = get_config_int("preferences", "eof_convert_measure_note_gap", 1);
+	eof_auto_show_waveform = get_config_int("preferences", "eof_auto_show_waveform", 0);
+	eof_rocksmith_focus = get_config_int("preferences", "eof_rocksmith_focus", 0);
+	eof_render_2_lyric_preview_lines = get_config_int("preferences", "eof_render_2_lyric_preview_lines", 0);
 	eof_render_grid_lines = get_config_int("preferences", "eof_render_grid_lines", 0);
 	eof_render_bass_drum_in_lane = get_config_int("preferences", "eof_render_bass_drum_in_lane", 0);
 	eof_vanish_y = get_config_int("preferences", "eof_vanish_y", 0);
@@ -296,14 +305,15 @@ void eof_load_config(char * fn)
 	eof_disable_ini_export = get_config_int("preferences", "eof_disable_ini_export", 0);
 	eof_gh_import_sustain_threshold_prompt = get_config_int("preferences", "eof_gh_import_sustain_threshold_prompt", 0);
 	eof_rs_import_all_handshapes = get_config_int("preferences", "eof_rs_import_all_handshapes", 0);
-	eof_rs2_export_version_8 = get_config_int("preferences", "eof_rs2_export_version_8", 0);
+	eof_rs2_export_version_8 = get_config_int("preferences", "eof_rs2_export_version_8", 1);
 	eof_rs_export_suppress_tempo_warning = get_config_int("preferences", "eof_rs_export_suppress_tempo_warning", 0);
+	eof_gp_import_discard_single_note_fingering = get_config_int("preferences", "eof_gp_import_discard_single_note_fingering", 0);
 	eof_midi_export_enhanced_open_marker = get_config_int("preferences", "eof_midi_export_enhanced_open_marker", 0);
 	eof_gp_import_remove_accent_from_staccato = get_config_int("preferences", "eof_gp_import_remove_accent_from_staccato", 0);
 	eof_gp_import_track_specific_events = get_config_int("preferences", "eof_gp_import_track_specific_events", 0);
 	eof_gp_import_keep_ghost_guitar_status = get_config_int("preferences", "eof_gp_import_keep_ghost_guitar_status", 0);
 	eof_db_import_suppress_5nc_conversion = get_config_int("preferences", "eof_db_import_suppress_5nc_conversion", 0);
-	eof_dont_auto_name_double_stops = get_config_int("preferences", "eof_dont_auto_name_double_stops", 0);
+	eof_dont_auto_name_double_stops = get_config_int("preferences", "eof_dont_auto_name_double_stops_2", 1);
 	eof_section_auto_adjust = get_config_int("preferences", "eof_section_auto_adjust", 1);
 	eof_technote_auto_adjust = get_config_int("preferences", "eof_technote_auto_adjust", 1);
 	eof_top_of_2d_pane_cycle_count_2 = get_config_int("preferences", "eof_top_of_2d_pane_cycle_count_2", 0);
@@ -335,33 +345,34 @@ void eof_load_config(char * fn)
 	eof_desktop = get_config_int("display", "true_color", 1);
 
 	/* read paths */
-	(void) ustrcpy(eof_fof_executable_path, get_config_string("paths", "fof_path", ""));
-	(void) ustrcpy(eof_fof_executable_name, get_filename(eof_fof_executable_path));
-	(void) ustrcpy(eof_fof_songs_path, get_config_string("paths", "fof_songs_path", ""));
-	(void) ustrcpy(eof_ps_executable_path, get_config_string("paths", "ps_path", ""));
-	(void) ustrcpy(eof_ps_executable_name, get_filename(eof_ps_executable_path));
-	(void) ustrcpy(eof_rs_to_tab_executable_path, get_config_string("paths", "rs_to_tab_path", ""));
-	(void) ustrcpy(eof_ffmpeg_executable_path, get_config_string("paths", "eof_ffmpeg_executable_path", ""));
-	(void) ustrcpy(eof_ps_songs_path, get_config_string("paths", "ps_songs_path", ""));
-	(void) ustrcpy(eof_songs_path, get_config_string("paths", "songs_path", ""));
-	(void) ustrcpy(eof_last_eof_path, get_config_string("paths", "eof_path", ""));
-	(void) ustrcpy(eof_last_ogg_path, get_config_string("paths", "ogg_path", ""));
-	(void) ustrcpy(eof_last_midi_path, get_config_string("paths", "midi_path", ""));
-	(void) ustrcpy(eof_last_dr_path, get_config_string("paths", "dr_path", ""));
-	(void) ustrcpy(eof_last_sm_path, get_config_string("paths", "sm_path", ""));
-	(void) ustrcpy(eof_last_db_path, get_config_string("paths", "db_path", ""));
-	(void) ustrcpy(eof_last_gh_path, get_config_string("paths", "gh_path", ""));
-	(void) ustrcpy(eof_last_ghl_path, get_config_string("paths", "ghl_path", ""));
-	(void) ustrcpy(eof_last_lyric_path, get_config_string("paths", "lyric_path", ""));
-	(void) ustrcpy(eof_last_gp_path, get_config_string("paths", "gp_path", ""));
-	(void) ustrcpy(eof_last_rs_path, get_config_string("paths", "rs_path", ""));
-	(void) ustrcpy(eof_last_sonic_visualiser_path, get_config_string("paths", "sonic_visualiser_path", ""));
-	(void) ustrcpy(eof_last_bf_path, get_config_string("paths", "bf_path", ""));
-	(void) ustrcpy(eof_last_browsed_notes_panel_path, get_config_string("paths", "eof_last_browsed_notes_panel_path", ""));
-	(void) ustrcpy(eof_current_notes_panel_path, get_config_string("paths", "eof_current_notes_panel_path", ""));
+	(void) ustrzcpy(eof_fof_executable_path, sizeof(eof_fof_executable_path), get_config_string("paths", "fof_path", ""));
+	(void) ustrzcpy(eof_fof_executable_name, sizeof(eof_fof_executable_name), get_filename(eof_fof_executable_path));
+	(void) ustrzcpy(eof_fof_songs_path, sizeof(eof_fof_songs_path), get_config_string("paths", "fof_songs_path", ""));
+	(void) ustrzcpy(eof_ps_executable_path, sizeof(eof_ps_executable_path), get_config_string("paths", "ps_path", ""));
+	(void) ustrzcpy(eof_ps_executable_name, sizeof(eof_ps_executable_name), get_filename(eof_ps_executable_path));
+	(void) ustrzcpy(eof_rs_to_tab_executable_path, sizeof(eof_rs_to_tab_executable_path), get_config_string("paths", "rs_to_tab_path", ""));
+	(void) ustrzcpy(eof_ffmpeg_executable_path, sizeof(eof_ffmpeg_executable_path), get_config_string("paths", "eof_ffmpeg_executable_path", ""));
+	(void) ustrzcpy(eof_ps_songs_path, sizeof(eof_ps_songs_path), get_config_string("paths", "ps_songs_path", ""));
+	(void) ustrzcpy(eof_songs_path, sizeof(eof_songs_path), get_config_string("paths", "songs_path", ""));
+	(void) ustrzcpy(eof_last_eof_path, sizeof(eof_last_eof_path), get_config_string("paths", "eof_path", ""));
+	(void) ustrzcpy(eof_last_ogg_path, sizeof(eof_last_ogg_path), get_config_string("paths", "ogg_path", ""));
+	(void) ustrzcpy(eof_last_midi_path, sizeof(eof_last_midi_path), get_config_string("paths", "midi_path", ""));
+	(void) ustrzcpy(eof_last_dr_path, sizeof(eof_last_dr_path), get_config_string("paths", "dr_path", ""));
+	(void) ustrzcpy(eof_last_sm_path, sizeof(eof_last_sm_path), get_config_string("paths", "sm_path", ""));
+	(void) ustrzcpy(eof_last_db_path, sizeof(eof_last_db_path), get_config_string("paths", "db_path", ""));
+	(void) ustrzcpy(eof_last_gh_path, sizeof(eof_last_gh_path), get_config_string("paths", "gh_path", ""));
+	(void) ustrzcpy(eof_last_ghl_path, sizeof(eof_last_ghl_path), get_config_string("paths", "ghl_path", ""));
+	(void) ustrzcpy(eof_last_lyric_path, sizeof(eof_last_lyric_path), get_config_string("paths", "lyric_path", ""));
+	(void) ustrzcpy(eof_last_gp_path, sizeof(eof_last_gp_path), get_config_string("paths", "gp_path", ""));
+	(void) ustrzcpy(eof_last_rs_path, sizeof(eof_last_rs_path), get_config_string("paths", "rs_path", ""));
+	(void) ustrzcpy(eof_last_sonic_visualiser_path, sizeof(eof_last_sonic_visualiser_path), get_config_string("paths", "sonic_visualiser_path", ""));
+	(void) ustrzcpy(eof_last_bf_path, sizeof(eof_last_bf_path), get_config_string("paths", "bf_path", ""));
+	(void) ustrzcpy(eof_last_browsed_notes_panel_path, sizeof(eof_last_browsed_notes_panel_path), get_config_string("paths", "eof_last_browsed_notes_panel_path", ""));
+	(void) ustrzcpy(eof_last_browsed_theme_path, sizeof(eof_last_browsed_theme_path), get_config_string("paths", "eof_last_browsed_theme_path", ""));
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), get_config_string("paths", "eof_current_notes_panel_path", ""));
 
 	/* read editor settings */
-	(void) ustrcpy(eof_last_frettist, get_config_string("editor", "frettist", ""));
+	(void) ustrzcpy(eof_last_frettist, sizeof(eof_last_frettist), get_config_string("editor", "frettist", ""));
 	eof_snap_mode = get_config_int("editor", "snap_mode", 0);
 	if((eof_snap_mode < 0) || (eof_snap_mode > EOF_SNAP_CUSTOM))
 	{
@@ -398,21 +409,41 @@ void eof_load_config(char * fn)
 	if((eof_waveform_renderscale < 10) || (eof_waveform_renderscale > 999))
 		eof_waveform_renderscale = 100;	//Bounds check
 
+	/* read heatmap colors */
+	eof_color_heatmap_hot_raw = get_config_hex("colors", "eof_color_heatmap_hot", 0xFF0000);			//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_heatmap_cold_raw = get_config_hex("colors", "eof_color_heatmap_cold", 0x0000FF);			//The RGB equivalent of makecol(0, 0, 255) (blue)
+
 	/* read notes panel colors */
-	eof_notes_panel_error_bg_color = get_config_hex("colors", "eof_notes_panel_error_bg_color", 0xFF0000);			//The RGB equivalent of makecol(255, 0, 0) (red)
-	eof_notes_panel_error_fg_color = get_config_hex("colors", "eof_notes_panel_error_fg_color", 0xFFFFFF);			//The RGB equivalent of makecol(255, 255, 255) (white)
-	eof_notes_panel_warning_bg_color = get_config_hex("colors", "eof_notes_panel_warning_bg_color", 0xFFFF00);	//The RGB equivalent of makecol(255, 255, 0) (yellow)
-	eof_notes_panel_warning_fg_color = get_config_hex("colors", "eof_notes_panel_warning_fg_color", 0x000000);	//The RGB equivalent of makecol(0, 0, 0) (black)
-	eof_notes_panel_success_bg_color = get_config_hex("colors", "eof_notes_panel_success_bg_color", 0x00FF00);		//The RGB equivalent of makecol(0, 255, 0) (green)
-	eof_notes_panel_success_fg_color = get_config_hex("colors", "eof_notes_panel_success_fg_color", 0x000000);		//The RGB equivalent of makecol(0, 0, 0) (black)
-	eof_notes_panel_alert_bg_color = get_config_hex("colors", "eof_notes_panel_alert_bg_color", 0x0000FF);			//The RGB equivalent of makecol(0, 0, 255) (blue)
-	eof_notes_panel_alert_fg_color = get_config_hex("colors", "eof_notes_panel_alert_fg_color", 0xFFFF00);			//The RGB equivalent of makecol(255, 255, 0) (yellow)
-	eof_notes_panel_info_bg_color = -1;																//Used by Allegro to designate transparency
-	eof_notes_panel_info_fg_color = get_config_hex("colors", "eof_notes_panel_info_fg_color", 0xFFFFFF);			//The RGB equivalent of makecol(255, 255, 255) (white)
+	eof_color_notes_panel_error_bg_raw = get_config_hex("colors", "eof_color_notes_panel_error_bg", 0xFF0000);			//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_notes_panel_error_fg_raw = get_config_hex("colors", "eof_color_notes_panel_error_fg", 0xFFFFFF);			//The RGB equivalent of makecol(255, 255, 255) (white)
+	eof_color_notes_panel_warning_bg_raw = get_config_hex("colors", "eof_color_notes_panel_warning_bg", 0xFFFF00);	//The RGB equivalent of makecol(255, 255, 0) (yellow)
+	eof_color_notes_panel_warning_fg_raw = get_config_hex("colors", "eof_color_notes_panel_warning_fg", 0x000000);		//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_notes_panel_success_bg_raw = get_config_hex("colors", "eof_color_notes_panel_success_bg", 0x00FF00);		//The RGB equivalent of makecol(0, 255, 0) (green)
+	eof_color_notes_panel_success_fg_raw = get_config_hex("colors", "eof_color_notes_panel_success_fg", 0x000000);		//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_notes_panel_alert_bg_raw = get_config_hex("colors", "eof_color_notes_panel_alert_bg", 0x0000FF);			//The RGB equivalent of makecol(0, 0, 255) (blue)
+	eof_color_notes_panel_alert_fg_raw = get_config_hex("colors", "eof_color_notes_panel_alert_fg", 0xFFFF00);			//The RGB equivalent of makecol(255, 255, 0) (yellow)
+	eof_color_notes_panel_info_bg_raw = get_config_hex("colors", "eof_color_notes_panel_info_bg", -1);				//-1 is used by Allegro to designate transparency
+	eof_color_notes_panel_info_fg_raw = get_config_hex("colors", "eof_color_notes_panel_info_fg", 0xFFFFFF);			//The RGB equivalent of makecol(255, 255, 255) (white)
 
 	/* read highlight colors */
 	eof_color_highlight1_raw = get_config_hex("colors", "eof_color_highlight1", 0xFFFF00UL);	//The RGB equivalent of makecol(255, 255, 0), AKA yellow
 	eof_color_highlight2_raw = get_config_hex("colors", "eof_color_highlight2", 0x00FFFFUL);	//The RGB equivalent of makecol(0, 255, 255), AKA cyan
+	eof_color_highlight3_raw = get_config_hex("colors", "eof_color_highlight3", 0xD891EFUL);	//The RGB equivalent of makecol(216, 145, 239), AKA lilac
+
+	/* other colors */
+	eof_color_tab_notation_bg_raw = get_config_hex("colors", "eof_color_tab_notation_bg", 0x000000);			//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_tab_notation_fg_raw = get_config_hex("colors", "eof_color_tab_notation_fg", 0xFF0000);			//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_fhp_marker_raw = get_config_hex("colors", "eof_color_fhp_marker", 0xFF0000);					//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_fhp_number_fg_raw = get_config_hex("colors", "eof_color_fhp_number_fg", 0xFF0000);			//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_fhp_number_bg_raw = get_config_hex("colors", "eof_color_fhp_number_bg", 0x000000);			//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_fill_raw = get_config_hex("colors", "eof_color_fill", 0x404040);								//The RGB equivalent of makecol(64, 64, 64) (gray)
+	eof_color_fill_accent_raw = get_config_hex("colors", "eof_color_fill_accent", 0xE0E0E0);					//The RGB equivalent of makecol(224, 224, 224) (light gray)
+	eof_color_piano_roll_raw = get_config_hex("colors", "eof_color_piano_roll", 0x000000);					//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_beat_1_raw = get_config_hex("colors", "eof_color_beat_1", 0xFFFFFF);							//The RGB equivalent of makecol(255, 255, 255) (white)
+	eof_color_beat_2_raw = get_config_hex("colors", "eof_color_beat_2", 0xA0A0A0);						//The RGB equivalent of makecol(160, 160, 160) (dark silver)
+	eof_color_beat_3_raw = get_config_hex("colors", "eof_color_beat_3", 0x404040);							//The RGB equivalent of makecol(64, 64, 64) (gray)
+	eof_color_seek_line_raw = get_config_hex("colors", "eof_color_seek_line", 0x00FF00);						//The RGB equivalent of makecol(0, 255, 0) (green)
+	eof_color_lane_line_raw = get_config_hex("colors", "eof_color_lane_line", 0xFFFFFF);						//The RGB equivalent of makecol(255, 255, 255) (white)
 
 	if(exists(fn))
 	{	//Only try to load the controller buttons if the config file exists, otherwise the defaults will be erased
@@ -434,14 +465,14 @@ void eof_load_config(char * fn)
 	eof_6_fret_range = get_config_int("other", "eof_6_fret_range", 0);
 
 	/* grid lines */
-	eof_color_grid_lines = get_config_hex("colors", "eof_color_grid_lines", 0xFFFF00);		//The RGB equivalent of makecol(255, 255, 0);
+	eof_color_grid_lines_raw = get_config_hex("colors", "eof_color_grid_lines", 0xFFFF00);		//The RGB equivalent of makecol(255, 255, 0);
 	eof_grid_line_opacity = get_config_int("other", "eof_grid_line_opacity", 100);
 	if((eof_grid_line_opacity < 1) || (eof_grid_line_opacity > 100))
 		eof_grid_line_opacity = 100;
 	eof_grid_line_solid = get_config_int("other", "eof_grid_line_solid", 0);
 	eof_grid_line_gap = get_config_int("other", "eof_grid_line_gap", 0);
 
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_1", "35,36"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_1", "35,36"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_1, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {35,36,0};
@@ -451,7 +482,7 @@ void eof_load_config(char * fn)
 		memcpy(gp_drum_import_lane_1, default_mapping, sizeof(default_mapping));
 	}
 
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_2", "38,40"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_2", "38,40"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_2, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {38,40,0};
@@ -460,7 +491,7 @@ void eof_load_config(char * fn)
 		allegro_message("%s", eof_log_string);
 		memcpy(gp_drum_import_lane_2, default_mapping, sizeof(default_mapping));
 	}
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_2_rimshot", "37"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_2_rimshot", "37"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_2_rimshot, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {37,0};
@@ -470,7 +501,7 @@ void eof_load_config(char * fn)
 		memcpy(gp_drum_import_lane_2_rimshot, default_mapping, sizeof(default_mapping));
 	}
 
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_3", "47,50"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_3", "47,50"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_3, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {47,50,0};
@@ -479,7 +510,7 @@ void eof_load_config(char * fn)
 		allegro_message("%s", eof_log_string);
 		memcpy(gp_drum_import_lane_3, default_mapping, sizeof(default_mapping));
 	}
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_3_cymbal", "42,54,92"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_3_cymbal", "42,54,92"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_3_cymbal, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {42,54,92,0};
@@ -488,7 +519,7 @@ void eof_load_config(char * fn)
 		allegro_message("%s", eof_log_string);
 		memcpy(gp_drum_import_lane_3_cymbal, default_mapping, sizeof(default_mapping));
 	}
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_3_hi_hat_pedal", "44"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_3_hi_hat_pedal", "44"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_3_hi_hat_pedal, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {44,0};
@@ -497,7 +528,7 @@ void eof_load_config(char * fn)
 		allegro_message("%s", eof_log_string);
 		memcpy(gp_drum_import_lane_3_hi_hat_pedal, default_mapping, sizeof(default_mapping));
 	}
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_3_hi_hat_open", "46"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_3_hi_hat_open", "46"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_3_hi_hat_open, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {46,0};
@@ -507,7 +538,7 @@ void eof_load_config(char * fn)
 		memcpy(gp_drum_import_lane_3_hi_hat_open, default_mapping, sizeof(default_mapping));
 	}
 
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_4", "45,48"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_4", "45,48"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_4, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {45,48,0};
@@ -516,7 +547,7 @@ void eof_load_config(char * fn)
 		allegro_message("%s", eof_log_string);
 		memcpy(gp_drum_import_lane_4, default_mapping, sizeof(default_mapping));
 	}
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_4_cymbal", "51,53,56,59"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_4_cymbal", "51,53,56,59"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_4_cymbal, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {51,53,56,59,0};
@@ -526,7 +557,7 @@ void eof_load_config(char * fn)
 		memcpy(gp_drum_import_lane_4_cymbal, default_mapping, sizeof(default_mapping));
 	}
 
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_5", "41,43"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_5", "41,43"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_5, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {41,43,0};
@@ -535,7 +566,7 @@ void eof_load_config(char * fn)
 		allegro_message("%s", eof_log_string);
 		memcpy(gp_drum_import_lane_5, default_mapping, sizeof(default_mapping));
 	}
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_5_cymbal", "49,52,55,57"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_5_cymbal", "49,52,55,57"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_5_cymbal, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {49,52,55,57,0};
@@ -545,7 +576,7 @@ void eof_load_config(char * fn)
 		memcpy(gp_drum_import_lane_5_cymbal, default_mapping, sizeof(default_mapping));
 	}
 
-	(void) ustrcpy(gp_drum_mappings, get_config_string("other", "gp_drum_import_lane_6", "0"));
+	(void) ustrzcpy(gp_drum_mappings, sizeof(gp_drum_mappings), get_config_string("other", "gp_drum_import_lane_6", "0"));
 	if(!eof_parse_gp_drum_mappings(gp_drum_import_lane_6, gp_drum_mappings, EOF_GP_DRUM_MAPPING_COUNT))
 	{	//If the drum mappings couldn't be parsed and stored
 		unsigned char default_mapping[] = {0};
@@ -565,6 +596,7 @@ void eof_load_config(char * fn)
 
 	eof_song_folder_prompt = get_config_int("other", "eof_song_folder_prompt", 0);
 
+	//Drums Rock lane remapping
 	drums_rock_remap_lane_1 = get_config_int("other", "drums_rock_remap_lane_1", 4);
 	if(drums_rock_remap_lane_1 > 6)
 		drums_rock_remap_lane_1 = 4;	//If the defined value is invalid, reset to default
@@ -593,6 +625,56 @@ void eof_load_config(char * fn)
 	if(drums_rock_remap_lane_6 > 6)
 		drums_rock_remap_lane_6 = 2;	//If the defined value is invalid, reset to default
 
+	//Musical MIDI drum mappings
+	mm_drum_export_bass = get_config_int("other", "mm_drum_export_bass", 36);
+	if(mm_drum_export_bass > 127)
+		mm_drum_export_bass = 36;	//If the defined value is invalid, reset to default
+	mm_drum_export_snare = get_config_int("other", "mm_drum_export_snare", 38);
+	if(mm_drum_export_snare > 127)
+		mm_drum_export_snare = 38;	//If the defined value is invalid, reset to default
+	mm_drum_export_snare_rim_shot = get_config_int("other", "mm_drum_export_snare_rim_shot", 40);
+	if(mm_drum_export_snare_rim_shot > 127)
+		mm_drum_export_snare_rim_shot = 40;	//If the defined value is invalid, reset to default
+	mm_drum_export_yellow_tom = get_config_int("other", "mm_drum_export_yellow_tom", 41);
+	if(mm_drum_export_yellow_tom > 127)
+		mm_drum_export_yellow_tom = 41;	//If the defined value is invalid, reset to default
+	mm_drum_export_hi_hat = get_config_int("other", "mm_drum_export_hi_hat", 42);
+	if(mm_drum_export_hi_hat > 127)
+		mm_drum_export_hi_hat = 42;	//If the defined value is invalid, reset to default
+	mm_drum_export_hi_hat_pedal = get_config_int("other", "mm_drum_export_hi_hat_pedal", 44);
+	if(mm_drum_export_hi_hat_pedal > 127)
+		mm_drum_export_hi_hat_pedal = 44;	//If the defined value is invalid, reset to default
+	mm_drum_export_hi_hat_open = get_config_int("other", "mm_drum_export_hi_hat_open", 46);
+	if(mm_drum_export_hi_hat_open > 127)
+		mm_drum_export_hi_hat_open = 46;	//If the defined value is invalid, reset to default
+	mm_drum_export_blue_tom = get_config_int("other", "mm_drum_export_blue_tom", 47);
+	if(mm_drum_export_blue_tom > 127)
+		mm_drum_export_blue_tom = 47;	//If the defined value is invalid, reset to default
+	mm_drum_export_blue_cymbal = get_config_int("other", "mm_drum_export_blue_cymbal", 55);
+	if(mm_drum_export_blue_cymbal > 127)
+		mm_drum_export_blue_cymbal = 55;	//If the defined value is invalid, reset to default
+	mm_drum_export_green_tom = get_config_int("other", "mm_drum_export_green_tom", 50);
+	if(mm_drum_export_green_tom > 127)
+		mm_drum_export_green_tom = 50;	//If the defined value is invalid, reset to default
+	mm_drum_export_green_cymbal = get_config_int("other", "mm_drum_export_green_cymbal", 49);
+	if(mm_drum_export_green_cymbal > 127)
+		mm_drum_export_green_cymbal = 49;	//If the defined value is invalid, reset to default
+	mm_drum_export_purple_tom = get_config_int("other", "mm_drum_export_purple_tom", 48);
+	if(mm_drum_export_purple_tom > 127)
+		mm_drum_export_purple_tom = 48;	//If the defined value is invalid, reset to default
+	mm_drum_export_cross_stick = get_config_int("other", "mm_drum_export_cross_stick", 37);
+	if(mm_drum_export_cross_stick > 127)
+		mm_drum_export_cross_stick = 37;	//If the defined value is invalid, reset to default
+	mm_drum_export_ride_cymbal = get_config_int("other", "mm_drum_export_ride_cymbal", 0);	///These last three are currently unused
+	if(mm_drum_export_ride_cymbal > 127)
+		mm_drum_export_ride_cymbal = 0;	//If the defined value is invalid, reset to default
+	mm_drum_export_china_cymbal = get_config_int("other", "mm_drum_export_china_cymbal", 0);
+	if(mm_drum_export_china_cymbal > 127)
+		mm_drum_export_china_cymbal = 0;	//If the defined value is invalid, reset to default
+	mm_drum_export_ride_bell = get_config_int("other", "mm_drum_export_ride_bell", 0);
+	if(mm_drum_export_ride_bell > 127)
+		mm_drum_export_ride_bell = 0;	//If the defined value is invalid, reset to default
+
 	//Convert MIDI tones to zero numbering
 	if(eof_midi_synth_instrument_guitar > 0)
 		eof_midi_synth_instrument_guitar--;
@@ -610,6 +692,13 @@ void eof_load_config(char * fn)
 	eof_parse_number_list(eof_drum_ghost_velocities, velocity_string, 6);
 	(void) ustrncpy(velocity_string, get_config_string("other", "eof_drum_accent_velocities", "127,127,127,127,127,127"), sizeof(velocity_string) - 1);
 	eof_parse_number_list(eof_drum_accent_velocities, velocity_string, 6);
+
+	//Read last set arrangement types
+	(void) ustrzcpy(eof_last_part_real_bass_arr_type, sizeof(eof_last_part_real_bass_arr_type), get_config_string("other", "eof_last_part_real_bass_arr_type", ""));
+	(void) ustrzcpy(eof_last_part_real_guitar_arr_type, sizeof(eof_last_part_real_guitar_arr_type), get_config_string("other", "eof_last_part_real_guitar_arr_type", ""));
+	(void) ustrzcpy(eof_last_part_real_bass_22_arr_type, sizeof(eof_last_part_real_bass_22_arr_type), get_config_string("other", "eof_last_part_real_bass_22_arr_type", ""));
+	(void) ustrzcpy(eof_last_part_real_guitar_22_arr_type, sizeof(eof_last_part_real_guitar_22_arr_type), get_config_string("other", "eof_last_part_real_guitar_22_arr_type", ""));
+	(void) ustrzcpy(eof_last_part_real_guitar_bonus_arr_type, sizeof(eof_last_part_real_guitar_bonus_arr_type), get_config_string("other", "eof_last_part_real_guitar_bonus_arr_type", ""));
 
 	//Read default INI settings
 	num_default_settings = list_config_entries("default_ini_settings", &default_settings);
@@ -680,6 +769,8 @@ void eof_save_config(char * fn)
 	set_config_int("preferences", "eof_zoom", eof_zoom);
 	set_config_int("preferences", "eof_selected_track", eof_selected_track);
 	set_config_int("preferences", "eof_note_type", eof_note_type);
+	set_config_int("preferences", "eof_note_type_i", eof_note_type_i);
+	set_config_int("preferences", "eof_note_type_v", eof_note_type_v);
 	set_config_int("preferences", "hide_drum_tails", eof_hide_drum_tails);
 	set_config_int("preferences", "eof_hide_note_names", eof_hide_note_names);
 	set_config_int("preferences", "eof_disable_sound_processing", eof_disable_sound_processing);
@@ -752,6 +843,12 @@ void eof_save_config(char * fn)
 	set_config_int("preferences", "eof_note_tails_clickable", eof_note_tails_clickable);
 	set_config_int("preferences", "eof_lyric_tails_clickable", eof_lyric_tails_clickable);
 	set_config_int("preferences", "eof_ctrl_tab_skip_empty_tracks", eof_ctrl_tab_skip_empty_tracks);
+	set_config_int("preferences", "eof_dont_check_for_updates", eof_dont_check_for_updates);
+	set_config_int("preferences", "eof_last_new_event_track_specific_status", eof_last_new_event_track_specific_status);
+	set_config_int("preferences", "eof_convert_measure_note_gap", eof_convert_measure_note_gap);
+	set_config_int("preferences", "eof_auto_show_waveform", eof_auto_show_waveform);
+	set_config_int("preferences", "eof_rocksmith_focus", eof_rocksmith_focus);
+	set_config_int("preferences", "eof_render_2_lyric_preview_lines", eof_render_2_lyric_preview_lines);
 	set_config_int("preferences", "eof_render_grid_lines", eof_render_grid_lines);
 	set_config_int("preferences", "eof_auto_complete_fingering", eof_auto_complete_fingering);
 	set_config_int("preferences", "eof_rbn_export_slider_hopo", eof_rbn_export_slider_hopo);
@@ -762,12 +859,13 @@ void eof_save_config(char * fn)
 	set_config_int("preferences", "eof_rs_import_all_handshapes", eof_rs_import_all_handshapes);
 	set_config_int("preferences", "eof_rs2_export_version_8", eof_rs2_export_version_8);
 	set_config_int("preferences", "eof_rs_export_suppress_tempo_warning", eof_rs_export_suppress_tempo_warning);
+	set_config_int("preferences", "eof_gp_import_discard_single_note_fingering", eof_gp_import_discard_single_note_fingering);
 	set_config_int("preferences", "eof_midi_export_enhanced_open_marker", eof_midi_export_enhanced_open_marker);
 	set_config_int("preferences", "eof_gp_import_remove_accent_from_staccato", eof_gp_import_remove_accent_from_staccato);
 	set_config_int("preferences", "eof_gp_import_track_specific_events", eof_gp_import_track_specific_events);
 	set_config_int("preferences", "eof_gp_import_keep_ghost_guitar_status", eof_gp_import_keep_ghost_guitar_status);
 	set_config_int("preferences", "eof_db_import_suppress_5nc_conversion", eof_db_import_suppress_5nc_conversion);
-	set_config_int("preferences", "eof_dont_auto_name_double_stops", eof_dont_auto_name_double_stops);
+	set_config_int("preferences", "eof_dont_auto_name_double_stops_2", eof_dont_auto_name_double_stops);	//Config variable eof_dont_auto_name_double_stops was deprecated to ensure that the new default value of on by default would apply to existing configuration files
 	set_config_int("preferences", "eof_section_auto_adjust", eof_section_auto_adjust);
 	set_config_int("preferences", "eof_technote_auto_adjust", eof_technote_auto_adjust);
 	set_config_int("preferences", "eof_top_of_2d_pane_cycle_count_2", eof_top_of_2d_pane_cycle_count_2);
@@ -812,6 +910,7 @@ void eof_save_config(char * fn)
 	set_config_string("paths", "sonic_visualiser_path", eof_last_sonic_visualiser_path);
 	set_config_string("paths", "bf_path", eof_last_bf_path);
 	set_config_string("paths", "eof_last_browsed_notes_panel_path", eof_last_browsed_notes_panel_path);
+	set_config_string("paths", "eof_last_browsed_theme_path", eof_last_browsed_theme_path);
 	set_config_string("paths", "eof_current_notes_panel_path", eof_current_notes_panel_path);
 
 	/* write editor settings */
@@ -822,11 +921,6 @@ void eof_save_config(char * fn)
 	set_config_int("editor", "preview_speed", eof_zoom_3d);
 	set_config_int("editor", "hopo_view", eof_hopo_view);
 
-	/* write waveform graph colors (raw format to avoid color corruption on subsequent launches of EOF) */
-	set_config_hex("colors", "eof_color_waveform_trough", eof_color_waveform_trough_raw);
-	set_config_hex("colors", "eof_color_waveform_peak", eof_color_waveform_peak_raw);
-	set_config_hex("colors", "eof_color_waveform_rms", eof_color_waveform_rms_raw);
-
 	/* write waveform graph settings */
 	set_config_int("waveform", "eof_waveform_renderlocation", eof_waveform_renderlocation);
 	set_config_int("waveform", "eof_waveform_renderleftchannel", eof_waveform_renderleftchannel);
@@ -834,22 +928,10 @@ void eof_save_config(char * fn)
 	set_config_int("waveform", "eof_waveform_renderscale_enabled", eof_waveform_renderscale_enabled);
 	set_config_int("waveform", "eof_waveform_renderscale", eof_waveform_renderscale);
 
-	/* write notes panel colors */
-	set_config_hex("colors", "eof_notes_panel_error_bg_color", eof_notes_panel_error_bg_color);
-	set_config_hex("colors", "eof_notes_panel_error_fg_color", eof_notes_panel_error_fg_color);
-	set_config_hex("colors", "eof_notes_panel_warning_bg_color", eof_notes_panel_warning_bg_color);
-	set_config_hex("colors", "eof_notes_panel_warning_fg_color", eof_notes_panel_warning_fg_color);
-	set_config_hex("colors", "eof_notes_panel_success_bg_color", eof_notes_panel_success_bg_color);
-	set_config_hex("colors", "eof_notes_panel_success_fg_color", eof_notes_panel_success_fg_color	);
-	set_config_hex("colors", "eof_notes_panel_alert_bg_color", eof_notes_panel_alert_bg_color);
-	set_config_hex("colors", "eof_notes_panel_alert_fg_color", eof_notes_panel_alert_fg_color);
-	set_config_hex("colors", "eof_notes_panel_info_bg_color", eof_notes_panel_info_bg_color);
-	set_config_hex("colors", "eof_notes_panel_info_fg_color", eof_notes_panel_info_fg_color);
+	/* write color settings */
+	eof_save_color_config();
 
-	/* write highlight colors (raw format to avoid color corruption on subsequent launches of EOF) */
-	set_config_hex("colors", "eof_color_highlight1", eof_color_highlight1_raw);
-	set_config_hex("colors", "eof_color_highlight2", eof_color_highlight2_raw);
-
+	/* write controller settings */
 	eof_log("\tSaving controller configs", 3);
 	eof_controller_save_config(&eof_guitar, "guitar");
 	eof_controller_save_config(&eof_drums, "drums");
@@ -861,7 +943,7 @@ void eof_save_config(char * fn)
 	set_config_int("other", "eof_6_fret_range", eof_6_fret_range);
 
 	/* Write grid line settings */
-	set_config_hex("colors", "eof_color_grid_lines", eof_color_grid_lines);
+	set_config_hex("colors", "eof_color_grid_lines", eof_color_grid_lines_raw);
 	set_config_int("other", "eof_grid_line_opacity", eof_grid_line_opacity);
 	set_config_int("other", "eof_grid_line_solid", eof_grid_line_solid);
 	set_config_int("other", "eof_grid_line_gap", eof_grid_line_gap);
@@ -892,6 +974,23 @@ void eof_save_config(char * fn)
 	eof_build_gp_drum_mapping_string(gp_drum_mappings, sizeof(gp_drum_mappings) - 1, gp_drum_import_lane_6);
 	set_config_string("other", "gp_drum_import_lane_6", gp_drum_mappings);
 
+	set_config_int("other", "mm_drum_export_bass", mm_drum_export_bass);
+	set_config_int("other", "mm_drum_export_snare", mm_drum_export_snare);
+	set_config_int("other", "mm_drum_export_snare_rim_shot", mm_drum_export_snare_rim_shot);
+	set_config_int("other", "mm_drum_export_yellow_tom", mm_drum_export_yellow_tom);
+	set_config_int("other", "mm_drum_export_hi_hat", mm_drum_export_hi_hat);
+	set_config_int("other", "mm_drum_export_hi_hat_pedal", mm_drum_export_hi_hat_pedal);
+	set_config_int("other", "mm_drum_export_hi_hat_open", mm_drum_export_hi_hat_open);
+	set_config_int("other", "mm_drum_export_blue_tom", mm_drum_export_blue_tom);
+	set_config_int("other", "mm_drum_export_blue_cymbal", mm_drum_export_blue_cymbal);
+	set_config_int("other", "mm_drum_export_green_tom", mm_drum_export_green_tom);
+	set_config_int("other", "mm_drum_export_green_cymbal", mm_drum_export_green_cymbal);
+	set_config_int("other", "mm_drum_export_purple_tom", mm_drum_export_purple_tom);
+	set_config_int("other", "mm_drum_export_cross_stick", mm_drum_export_cross_stick);
+	set_config_int("other", "mm_drum_export_ride_cymbal", mm_drum_export_ride_cymbal);
+	set_config_int("other", "mm_drum_export_china_cymbal", mm_drum_export_china_cymbal);
+	set_config_int("other", "mm_drum_export_ride_bell", mm_drum_export_ride_bell);
+
 	set_config_string("other", "eof_lyric_gap_multiplier", eof_lyric_gap_multiplier_string);
 	set_config_int("other", "eof_song_folder_prompt", eof_song_folder_prompt);
 
@@ -911,6 +1010,13 @@ void eof_save_config(char * fn)
 	set_config_string("other", "eof_drum_ghost_velocities", velocity_string);
 	snprintf(velocity_string, sizeof(velocity_string) - 1, "%u,%u,%u,%u,%u,%u", eof_drum_accent_velocities[0], eof_drum_accent_velocities[1], eof_drum_accent_velocities[2], eof_drum_accent_velocities[3], eof_drum_accent_velocities[4], eof_drum_accent_velocities[5]);
 	set_config_string("other", "eof_drum_accent_velocities", velocity_string);
+
+	//Write last set arrangement types
+	set_config_string("other", "eof_last_part_real_bass_arr_type", eof_last_part_real_bass_arr_type);
+	set_config_string("other", "eof_last_part_real_guitar_arr_type", eof_last_part_real_guitar_arr_type);
+	set_config_string("other", "eof_last_part_real_bass_22_arr_type", eof_last_part_real_bass_22_arr_type);
+	set_config_string("other", "eof_last_part_real_guitar_22_arr_type", eof_last_part_real_guitar_22_arr_type);
+	set_config_string("other", "eof_last_part_real_guitar_bonus_arr_type", eof_last_part_real_guitar_bonus_arr_type);
 
 	//Delete existing default INI settings from config file
 	eof_log("\tRewriting default INI settings", 3);
@@ -1205,4 +1311,263 @@ int eof_default_ini_add(const char *entry, int silent)
 	eof_default_ini_settings++;
 
 	return 0;	//Return success
+}
+
+void eof_save_color_config(void)
+{
+	/* write waveform graph colors (raw format to avoid color corruption on subsequent launches of EOF) */
+	set_config_hex("colors", "eof_color_waveform_trough", eof_color_waveform_trough_raw);
+	set_config_hex("colors", "eof_color_waveform_peak", eof_color_waveform_peak_raw);
+	set_config_hex("colors", "eof_color_waveform_rms", eof_color_waveform_rms_raw);
+
+	/* write heatmap colors */
+	set_config_hex("colors", "eof_color_heatmap_hot", eof_color_heatmap_hot_raw);
+	set_config_hex("colors", "eof_color_heatmap_cold", eof_color_heatmap_cold_raw);
+
+	/* write notes panel colors */
+	set_config_hex("colors", "eof_color_notes_panel_error_bg", eof_color_notes_panel_error_bg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_error_fg", eof_color_notes_panel_error_fg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_warning_bg", eof_color_notes_panel_warning_bg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_warning_fg", eof_color_notes_panel_warning_fg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_success_bg", eof_color_notes_panel_success_bg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_success_fg", eof_color_notes_panel_success_fg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_alert_bg", eof_color_notes_panel_alert_bg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_alert_fg", eof_color_notes_panel_alert_fg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_info_bg", eof_color_notes_panel_info_bg_raw);
+	set_config_hex("colors", "eof_color_notes_panel_info_fg", eof_color_notes_panel_info_fg_raw);
+
+	/* write highlight colors (raw format to avoid color corruption on subsequent launches of EOF) */
+	set_config_hex("colors", "eof_color_highlight1", eof_color_highlight1_raw);
+	set_config_hex("colors", "eof_color_highlight2", eof_color_highlight2_raw);
+	set_config_hex("colors", "eof_color_highlight3", eof_color_highlight3_raw);
+
+	/* write other colors */
+	set_config_hex("colors", "eof_color_tab_notation_bg", eof_color_tab_notation_bg_raw);
+	set_config_hex("colors", "eof_color_tab_notation_fg", eof_color_tab_notation_fg_raw);
+	set_config_hex("colors", "eof_color_fhp_marker", eof_color_fhp_marker_raw);
+	set_config_hex("colors", "eof_color_fhp_number_fg", eof_color_fhp_number_fg_raw);
+	set_config_hex("colors", "eof_color_fhp_number_bg", eof_color_fhp_number_bg_raw);
+	set_config_hex("colors", "eof_color_fill", eof_color_fill_raw);
+	set_config_hex("colors", "eof_color_fill_accent", eof_color_fill_accent_raw);
+	set_config_hex("colors", "eof_color_piano_roll", eof_color_piano_roll_raw);
+	set_config_hex("colors", "eof_color_beat_1", eof_color_beat_1_raw);
+	set_config_hex("colors", "eof_color_beat_2", eof_color_beat_2_raw);
+	set_config_hex("colors", "eof_color_beat_3", eof_color_beat_3_raw);
+	set_config_hex("colors", "eof_color_seek_line", eof_color_seek_line_raw);
+	set_config_hex("colors", "eof_color_lane_line", eof_color_lane_line_raw);
+}
+
+void eof_remake_all_colors(void)
+{
+	//Recreate the colors read from the config file to ensure they are in the correct color system
+	//The original RRGGBB hex values need to be retained to write to config file upon exit
+	eof_color_waveform_trough = eof_remake_color(eof_color_waveform_trough_raw);
+	eof_color_waveform_peak = eof_remake_color(eof_color_waveform_peak_raw);
+	eof_color_waveform_rms = eof_remake_color(eof_color_waveform_rms_raw);
+	eof_color_heatmap_hot = eof_remake_color(eof_color_heatmap_hot_raw);
+	eof_color_heatmap_cold = eof_remake_color(eof_color_heatmap_cold_raw);
+	eof_color_highlight1 = eof_remake_color(eof_color_highlight1_raw);
+	eof_color_highlight2 = eof_remake_color(eof_color_highlight2_raw);
+	eof_color_highlight3 = eof_remake_color(eof_color_highlight3_raw);
+	eof_color_notes_panel_error_bg = eof_remake_color(eof_color_notes_panel_error_bg_raw);
+	eof_color_notes_panel_error_fg = eof_remake_color(eof_color_notes_panel_error_fg_raw);
+	eof_color_notes_panel_warning_bg = eof_remake_color(eof_color_notes_panel_warning_bg_raw);
+	eof_color_notes_panel_warning_fg = eof_remake_color(eof_color_notes_panel_warning_fg_raw);
+	eof_color_notes_panel_success_bg = eof_remake_color(eof_color_notes_panel_success_bg_raw);
+	eof_color_notes_panel_success_fg = eof_remake_color(eof_color_notes_panel_success_fg_raw);
+	eof_color_notes_panel_alert_bg = eof_remake_color(eof_color_notes_panel_alert_bg_raw);
+	eof_color_notes_panel_alert_fg = eof_remake_color(eof_color_notes_panel_alert_fg_raw);
+	eof_color_notes_panel_info_bg = eof_remake_color(eof_color_notes_panel_info_bg_raw);
+	eof_color_notes_panel_info_fg = eof_remake_color(eof_color_notes_panel_info_fg_raw);
+	eof_color_tab_notation_bg = eof_remake_color(eof_color_tab_notation_bg_raw);
+	eof_color_tab_notation_fg = eof_remake_color(eof_color_tab_notation_fg_raw);
+	eof_color_fhp_marker = eof_remake_color(eof_color_fhp_marker_raw);
+	eof_color_fhp_number_fg = eof_remake_color(eof_color_fhp_number_fg_raw);
+	eof_color_fhp_number_bg = eof_remake_color(eof_color_fhp_number_bg_raw);
+	eof_color_fill = eof_remake_color(eof_color_fill_raw);
+	eof_color_fill_accent = eof_remake_color(eof_color_fill_accent_raw);
+	eof_color_piano_roll = eof_remake_color(eof_color_piano_roll_raw);
+	eof_color_beat_1 = eof_remake_color(eof_color_beat_1_raw);
+	eof_color_beat_2 = eof_remake_color(eof_color_beat_2_raw);
+	eof_color_beat_3 = eof_remake_color(eof_color_beat_3_raw);
+	eof_color_seek_line = eof_remake_color(eof_color_seek_line_raw);
+	eof_color_lane_line = eof_remake_color(eof_color_lane_line_raw);
+	eof_color_grid_lines = eof_remake_color(eof_color_grid_lines_raw);
+}
+
+int eof_load_default_theme(void)
+{
+	/* waveform graph colors */
+	eof_color_waveform_trough_raw = 0x007C00;	//The RGB equivalent of makecol(0, 124, 0)
+	eof_color_waveform_peak_raw = 0x00BE00;		//The RGB equivalent of makecol(0, 190, 0)
+	eof_color_waveform_rms_raw = 0xBE0000;		//The RGB equivalent of makecol(190, 0, 0)
+
+	/* heatmap colors */
+	eof_color_heatmap_hot_raw = 0xFF0000;		//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_heatmap_cold_raw = 0x0000FF;		//The RGB equivalent of makecol(0, 0, 255) (blue)
+
+	/* notes panel colors */
+	eof_color_notes_panel_error_bg_raw = 0xFF0000;		//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_notes_panel_error_fg_raw = 0xFFFFFF;		//The RGB equivalent of makecol(255, 255, 255) (white)
+	eof_color_notes_panel_warning_bg_raw = 0xFFFF00;	//The RGB equivalent of makecol(255, 255, 0) (yellow)
+	eof_color_notes_panel_warning_fg_raw = 0x000000;	//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_notes_panel_success_bg_raw = 0x00FF00;	//The RGB equivalent of makecol(0, 255, 0) (green)
+	eof_color_notes_panel_success_fg_raw = 0x000000;	//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_notes_panel_alert_bg_raw = 0x0000FF;		//The RGB equivalent of makecol(0, 0, 255) (blue)
+	eof_color_notes_panel_alert_fg_raw = 0xFFFF00;		//The RGB equivalent of makecol(255, 255, 0) (yellow)
+	eof_color_notes_panel_info_bg_raw = -1;			//-1 is used by Allegro to designate transparency
+	eof_color_notes_panel_info_fg_raw = 0xFFFFFF;		//The RGB equivalent of makecol(255, 255, 255) (white)
+
+	/* highlight colors */
+	eof_color_highlight1_raw = 0xFFFF00UL;		//The RGB equivalent of makecol(255, 255, 0), AKA yellow
+	eof_color_highlight2_raw = 0x00FFFFUL;		//The RGB equivalent of makecol(0, 255, 255), AKA cyan
+	eof_color_highlight3_raw = 0xD891EFUL;		//The RGB equivalent of makecol(216, 145, 239), AKA lilac
+
+	/* other colors */
+	eof_color_tab_notation_bg_raw = 0x000000;	//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_tab_notation_fg_raw = 0xFF0000;	//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_fhp_marker_raw = 0xFF0000;		//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_fhp_number_fg_raw = 0xFF0000;		//The RGB equivalent of makecol(255, 0, 0) (red)
+	eof_color_fhp_number_bg_raw = 0x000000;		//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_fill_raw = 0x404040;			//The RGB equivalent of makecol(64, 64, 64) (gray)
+	eof_color_fill_accent_raw = 0xE0E0E0;		//The RGB equivalent of makecol(224, 224, 224) (light gray)
+	eof_color_piano_roll_raw = 0x000000;		//The RGB equivalent of makecol(0, 0, 0) (black)
+	eof_color_beat_1_raw = 0xFFFFFF;		//The RGB equivalent of makecol(255, 255, 255) (white)
+	eof_color_beat_2_raw = 0xA0A0A0;		//The RGB equivalent of makecol(160, 160, 160) (dark silver)
+	eof_color_beat_3_raw = 0x404040;		//The RGB equivalent of makecol(64, 64, 64) (gray)
+	eof_color_seek_line_raw = 0x00FF00;		//The RGB equivalent of makecol(0, 255, 0) (green)
+	eof_color_lane_line_raw = 0xFFFFFF;		//The RGB equivalent of makecol(255, 255, 255) (white)
+	eof_color_grid_lines_raw = 0xFFFF00;		//The RGB equivalent of makecol(255, 255, 0) (yellow)
+
+	eof_remake_all_colors();	//Apply all loaded colors
+	return 1;
+}
+
+int eof_load_random_theme(void)
+{
+	/* waveform graph colors */
+	eof_color_waveform_trough_raw = eof_random_hex();
+	eof_color_waveform_peak_raw = eof_random_hex();
+	eof_color_waveform_rms_raw = eof_random_hex();
+
+	/* read heatmap colors */
+	eof_color_heatmap_hot_raw = eof_random_hex();
+	eof_color_heatmap_cold_raw = eof_random_hex();
+
+	/* notes panel colors */
+	eof_color_notes_panel_error_bg_raw = eof_random_hex();
+	eof_color_notes_panel_error_fg_raw = eof_random_hex();
+	eof_color_notes_panel_warning_bg_raw =eof_random_hex();
+	eof_color_notes_panel_warning_fg_raw = eof_random_hex();
+	eof_color_notes_panel_success_bg_raw = eof_random_hex();
+	eof_color_notes_panel_success_fg_raw = eof_random_hex();
+	eof_color_notes_panel_alert_bg_raw = eof_random_hex();
+	eof_color_notes_panel_alert_fg_raw = eof_random_hex();
+	eof_color_notes_panel_info_fg_raw = eof_random_hex();
+
+	/* read highlight colors */
+	eof_color_highlight1_raw = eof_random_hex();
+	eof_color_highlight2_raw = eof_random_hex();
+	eof_color_highlight3_raw = eof_random_hex();
+
+	/* other colors */
+	eof_color_tab_notation_bg_raw = eof_random_hex();
+	eof_color_tab_notation_fg_raw = eof_random_hex();
+	eof_color_fhp_marker_raw = eof_random_hex();
+	eof_color_fhp_number_fg_raw = eof_random_hex();
+	eof_color_fhp_number_bg_raw = eof_random_hex();
+	eof_color_fill_raw = eof_random_hex();
+	eof_color_fill_accent_raw = eof_random_hex();
+	eof_color_piano_roll_raw = eof_random_hex();
+	eof_color_beat_1_raw = eof_random_hex();
+	eof_color_beat_2_raw = eof_random_hex();
+	eof_color_beat_3_raw = eof_random_hex();
+	eof_color_seek_line_raw = eof_random_hex();
+	eof_color_lane_line_raw = eof_random_hex();
+
+	/* grid lines */
+	eof_color_grid_lines_raw = eof_random_hex();
+
+	eof_remake_all_colors();	//Apply all loaded colors
+	return 1;
+}
+
+void eof_load_theme(char *fn)
+{
+	int numsections;
+	const char **sections = NULL;
+	char *buffer;
+	PACKFILE *fp;
+
+	if(!fn)
+		return;	//Invalid parameter
+	if(!exists(fn))
+		return;	//Folder doesn't exist
+
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "Loading theme from file:  %s", fn);
+	eof_log(eof_log_string, 1);
+	set_config_file(fn);
+
+	//Check if the file couldn't be parsed as a config file (which will happen if the file has a byte order mark
+	numsections = list_config_sections(&sections);	//Look for any sections
+	free_config_entries(&sections);
+	if(!numsections)
+	{	//No data was read
+		eof_log("! Could not read config file.  Rebuilding and discarding byte order mark, if any", 1);
+		buffer = (char *)eof_buffer_file(fn, 1, 1);	//Buffer the file into memory, adding a NULL terminator at the end of the buffer and discarding any byte order mark
+		if(buffer)
+		{	//The file was buffered into memory
+			fp = pack_fopen(fn, "wb");	//Open the file for writing in binary, to ensure the OS doesn't just add another BOM
+			pack_fwrite(buffer, ustrlen(buffer), fp);	//Flush the entire buffer to file
+			pack_fclose(fp);
+			free(buffer);
+			set_config_file(fn);	//Prepare to parse data from the rebuilt config file
+		}
+	}
+
+	/* read waveform graph colors */
+	eof_get_config_hex_conditional("colors", "eof_color_waveform_trough", &eof_color_waveform_trough_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_waveform_peak", &eof_color_waveform_peak_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_waveform_rms", &eof_color_waveform_rms_raw);
+
+	/* read heatmap colors */
+	eof_get_config_hex_conditional("colors", "eof_color_heatmap_hot", &eof_color_heatmap_hot_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_heatmap_cold", &eof_color_heatmap_cold_raw);
+
+	/* read notes panel colors */
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_error_bg", &eof_color_notes_panel_error_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_error_fg", &eof_color_notes_panel_error_fg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_warning_bg", &eof_color_notes_panel_warning_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_warning_fg", &eof_color_notes_panel_warning_fg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_success_bg", &eof_color_notes_panel_success_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_success_fg", &eof_color_notes_panel_success_fg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_alert_bg", &eof_color_notes_panel_alert_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_alert_fg", &eof_color_notes_panel_alert_fg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_info_bg", &eof_color_notes_panel_info_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_notes_panel_info_fg", &eof_color_notes_panel_info_fg_raw);
+
+	/* read highlight colors */
+	eof_get_config_hex_conditional("colors", "eof_color_highlight1", &eof_color_highlight1_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_highlight2", &eof_color_highlight2_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_highlight3", &eof_color_highlight3_raw);
+
+	/* other colors */
+	eof_get_config_hex_conditional("colors", "eof_color_tab_notation_bg", &eof_color_tab_notation_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_tab_notation_fg", &eof_color_tab_notation_fg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_fhp_marker", &eof_color_fhp_marker_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_fhp_number_fg", &eof_color_fhp_number_fg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_fhp_number_bg", &eof_color_fhp_number_bg_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_fill", &eof_color_fill_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_fill_accent", &eof_color_fill_accent_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_piano_roll", &eof_color_piano_roll_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_beat_1", &eof_color_beat_1_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_beat_2", &eof_color_beat_2_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_beat_3", &eof_color_beat_3_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_seek_line", &eof_color_seek_line_raw);
+	eof_get_config_hex_conditional("colors", "eof_color_lane_line", &eof_color_lane_line_raw);
+
+	/* grid lines */
+	eof_get_config_hex_conditional("colors", "eof_color_grid_lines", &eof_color_grid_lines_raw);
+
+	eof_remake_all_colors();	//Apply all loaded colors
 }

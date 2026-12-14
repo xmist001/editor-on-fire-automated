@@ -10,7 +10,7 @@
 #define EOF_NAME_LENGTH             30
 #define EOF_SECTION_NAME_LENGTH     50
 #define EOF_MAX_BEATS            32768
-#define EOF_MAX_PHRASES           1000
+#define EOF_MAX_PHRASES           2000
 #define EOF_MAX_OGGS                 8
 #define EOF_OLD_MAX_NOTES        65536
 
@@ -67,7 +67,7 @@
 #define EOF_DRUM_NOTE_FLAG_Y_CYMBAL         32		//This flag represents a yellow drum note charted as a RB3 Pro style cymbal (lane 3)
 #define EOF_DRUM_NOTE_FLAG_B_CYMBAL         64		//This flag represents a blue drum note charted as a RB3 Pro style cymbal (lane 4)
 #define EOF_DRUM_NOTE_FLAG_G_CYMBAL         128		//This flag represents a green drum note charted as a RB3 Pro style cymbal (lane 5)
-#define EOF_DRUM_NOTE_FLAG_DBASS            256		//This flag will represent Expert+ bass drum for the drum track (lane 1)
+#define EOF_DRUM_NOTE_FLAG_DBASS                 256	//This flag will represent Expert+ bass drum for the drum track (lane 1)
 #define EOF_DRUM_NOTE_FLAG_Y_HI_HAT_OPEN	512		//This flag means the yellow cymbal will be displayed in Phase Shift as an open hi hat (lane 3)
 #define EOF_DRUM_NOTE_FLAG_Y_HI_HAT_PEDAL	1024	//This flag means the yellow cymbal will be displayed in Phase Shift as a pedal controlled hi hat (lane 3)
 #define EOF_DRUM_NOTE_FLAG_R_RIMSHOT		2048	//This flag means the red drum note will be displayed in Phase Shift as a rim shot (lane 2)
@@ -75,7 +75,9 @@
 #define EOF_DRUM_NOTE_FLAG_Y_COMBO          8192	//This flag means the yellow drum note is treated as both a cymbal gem and a tom gem (for use in the Phase Shift drum track)
 #define EOF_DRUM_NOTE_FLAG_B_COMBO         16384	//This flag means the blue drum note is treated as both a cymbal gem and a tom gem (for use in the Phase Shift drum track)
 #define EOF_DRUM_NOTE_FLAG_G_COMBO         32768	//This flag means the green drum note is treated as both a cymbal gem and a tom gem (for use in the Phase Shift drum track)
-#define EOF_DRUM_NOTE_FLAG_FLAM           262144	//This flag means the drum note is a flam
+#define EOF_DRUM_NOTE_FLAG_FLAM              262144	//This flag means the drum note is a generic flam (old flam status that applied to the entire note)
+#define EOF_DRUM_NOTE_FLAG_FLAT_FLAM     524288	//This flag means the drum note has lane-specific flam gems that are part of a flat flam instead of a normal flam
+#define EOF_DRUM_NOTE_FLAG_IS_KICK_LANE 1048576	//This flag will be set by eof_determine_phrase_status() if the note is in a slider section
 
 //The following flags pertain to legacy guitar notes
 #define EOF_GUITAR_NOTE_FLAG_IS_SLIDER	512		//This flag will be set by eof_determine_phrase_status() if the note is in a slider section
@@ -103,14 +105,14 @@
 #define EOF_NOTE_TFLAG_ARP              4	//This flag will represent a note that is within an arpeggio, for RS export of arpeggio/handshape phrases as handshape tags
 #define EOF_NOTE_TFLAG_HAND             8	//This flag will represent a note that is within a handshape phrase, which is treated as a variation of an arpeggio, affecting export to RS2 XML
 #define EOF_NOTE_TFLAG_ARP_FIRST       16	//This flag will represent a note that is the first note within its arpeggio phrase
-#define EOF_NOTE_TFLAG_SORT            32	//This flag is applied to selected notes by eof_track_sort_notes() to allow it to recreate the note selection after sorting
+#define EOF_NOTE_TFLAG_SELECTED         32	//This flag is applied to selected notes by eof_track_sort_notes() to allow it to recreate the note selection after sorting
 #define EOF_NOTE_TFLAG_GHOST_HS        64	//This flag will represent a note that is added during RS2 export that is observed during the chord list building and handshape exports, but ignored otherwise
 #define EOF_NOTE_TFLAG_TWIN           128	//This flag will represent a note that is either the original or ghost gem-less clone of a partial ghosted chord that is created during RS2 export
 #define EOF_NOTE_TFLAG_COMBINE        256	//This flag will represent a note that was marked as ignored because its sustain is to be combined with that of a chordnote during RS2 export
 #define EOF_NOTE_TFLAG_NO_LN          512	//This flag will indicate that the linknext status of the affected note is to be interpreted to be not set, due to how chordnotes and linked single notes can be combined, during RS2 export
 #define EOF_NOTE_TFLAG_CCHANGE       1024	//This flag will indicate that a note is a chord change from RS import's perspective (for determining manually defined handshape phrases)
-#define EOF_NOTE_TFLAG_HIGHLIGHT     2048	//This flag will represent a note that is highlighted (in cyan by default, instead of the yellow used for static highlighting) in the editor window (non permanent, such as for toggleable highlighting options)
-#define EOF_NOTE_TFLAG_MINLENGTH     4096	//This flag will indicate that a temporary ignored note added for the chordnote mechanism needs to RS2 export with a minimum length of 1ms
+#define EOF_NOTE_TFLAG_HIGHLIGHT     2048	//This flag will represent a note that is temporarily highlighted (in cyan by default, instead of the yellow used for static highlighting), in the editor window when the option to highlight notes that are not grid snapped is enabled
+#define EOF_NOTE_TFLAG_HIGHLIGHT2     4096	//This flag will represent a note that is temporarily highlighted (in cyan by default, instead of the yellow used for static highlighting), in the editor window when the option to highlight notes that are within arpeggio phrases is enabled
 #define EOF_NOTE_TFLAG_LN            8192	//This flag will indicate that the affected chord has chordify status and the chord tag should RS2 export with the linknext tag overridden to be enabled, which will cause the chord to link to the temporary single notes written for the chord
 #define EOF_NOTE_TFLAG_HD           16384	//This flag will indicate that the affected chord should export with high density regardless of the value of the regular high density flag
 #define EOF_NOTE_TFLAG_GHL_W3       32768	//This flag will indicate that the affected note is a "N 2 #" white 3 note being imported from a Feedback file instead of "N 5 #" toggle HOPO notation, since they are both stored as a lane 6 bitmask
@@ -118,10 +120,11 @@
 #define EOF_NOTE_TFLAG_SPLIT_CHORD 131072	//This flag will represent a note that was created during RS2 export due to a chord that was broken up into single notes by effect of the linknext or split statuses
 #define EOF_NOTE_TFLAG_SOLO_NOTE   262144	//This flag will be set by eof_determine_phrase_status() if the note is in a solo section
 #define EOF_NOTE_TFLAG_GENERIC2    524288	//This flag is reserved for generic purposes
-#define EOF_NOTE_TFLAG_SP_END      524288	//	Such as marking which notes are the last in a star power phrase during star power pathing
 #define EOF_NOTE_TFLAG_SLIDE_IN	524288	//	Such as tracking which notes have a slide in from above/below status during GP import
 #define EOF_NOTE_TFLAG_GRACE      1048576	//This flag will indicate that the note was defined in an imported guitar pro file as a before the beat grace note, which can be converted to flam notes in the case of a percussion track
 #define EOF_NOTE_TFLAG_OPEN_STRUM 2097152	//This flag will indicate that the note was imported via MIDI as a Sysex marked open strum marker, which will need to have its note mask converted to discard the lane 1 gem (a limitation of this Sysex notation is that it can't denote an open chord of just a lane 1 gem)
+#define EOF_NOTE_TFLAG_DONT_TRUNCATE 4194304	//This flag will indicate that the note was not targeted to be truncated due to the "GP import truncates short notes/chords" preferences, since the handling for tied notes requires this preference handling to be performed at the end of import
+#define EOF_NOTE_TFLAG_MINLENGTH       8388608	//This flag will indicate that a temporary ignored note added for the chordnote mechanism needs to RS2 export with a minimum length of 1ms
 
 
 ///Extended note flags
@@ -142,7 +145,6 @@
 									///Experimentally, allow tech notes to use this status to more easily define statuses on a per string basis without having to place them at different timestamps to avoid being merged by the fixup logic
 
 //The following extended flags are not specific to a track format
-#define EOF_NOTE_EFLAG_SP_DEPLOY 1073741824		//This flag specifies that star power is to be deployed at the affected note, for predicting scoring in a particular game
 #define EOF_NOTE_EFLAG_EXTENDED 2147483648UL	//The MSB will be set if an additional extended flag variable is present for the note in the project file
 												//This flag will only be used during project save/load to determine whether another flags variable is written/read
 
@@ -165,6 +167,8 @@
 #define EOF_LYRIC_LINE_FLAG_OVERDRIVE 1
 #define EOF_RS_ARP_HANDSHAPE               2	//A modifier for arpeggio sections that will cause the section to export to XML without "-arp" appended to the chord template name
 										//It will also not force notes within the phrase to have crazy status or for chords to split into single notes
+#define EOF_PHRASE_FLAG_GENERIC           4	//Used for generic purposes such as to track whether an FHP is selected in the multi-selection fret hand positions list dialog, which FHPs have been transposed during a tuning change, etc
+										//Each function using this value is responsible for clearing it from FHPs before applying it to FHPs and testing for it
 
 
 typedef struct
@@ -173,7 +177,12 @@ typedef struct
 	unsigned char type;		//Stores the note's difficulty
 	unsigned char note;		//Stores the note's fret values
 	unsigned char accent;		//Stores the note's accent bitmask (for drums) or mine bitmask (for dance)
-	unsigned char ghost;		//Stores the note's ghost bitmask (for drums)
+	unsigned char ghost;		//Stores the note's ghost bitmask (for drums) or roll bitmask (for dance)
+	unsigned char flam;		//Stores the note's flam bitmask (for drums)
+	unsigned char rimshot;		//Stores the note's rimshot bitmask (for drums)
+	unsigned char crossstick;	//Stores the note's cross stick bitmask (for drums)
+	unsigned char bellzone;		//Stores the note's bell hit zone bitmask (for drums)
+	unsigned char edgezone;	//Stores the note's edge hit zone bitmask (for drums)
 	unsigned long midi_pos;
 	unsigned long midi_length;
 	unsigned long pos;
@@ -181,7 +190,6 @@ typedef struct
 	unsigned long flags;		//Stores various note statuses
 	unsigned long eflags;		//Stores extended note statuses
 	unsigned long tflags;		//Stores various temporary statuses
-	unsigned char sp_deploy;	//If the note's EOF_NOTE_EFLAG_SP_DEPLOY flag is set, used to track for which games the star power deployment is being predicted (ie. bit 1 for Clone Hero)
 
 } EOF_NOTE;
 
@@ -227,11 +235,15 @@ typedef struct
 	unsigned char frets[8];
 	unsigned char finger[8];
 	unsigned char ghost;		//Stores the legacy or pro guitar note's ghost bitmask
+	unsigned char flam;		//Stores the legacy note's flam bitmask
+	unsigned char rimshot;		//Stores the legacy note's rimshot bitmask
+	unsigned char crossstick;	//Stores the legacy note's cross stick bitmask
+	unsigned char bellzone;		//Stores the legacy note's bell hit zone bitmask
+	unsigned char edgezone;	//Stores the legacy note's edge hit zone bitmask
 	unsigned char bendstrength;
 	unsigned char slideend;
 	unsigned char unpitchend;
 	unsigned long phrasenum;	//The arpeggio/handshape/lyric phrase number this note is part of at the time of the copy, not necessarily at the time of paste (or 0xFFFFFFFF if not applicable)
-	unsigned char sp_deploy;	//If the note's EOF_NOTE_EFLAG_SP_DEPLOY flag is set, used to track for which games the star power deployment is being predicted (ie. bit 1 for Clone Hero)
 
 } EOF_EXTENDED_NOTE;
 
@@ -299,8 +311,7 @@ typedef struct
 #define EOF_TRACK_DRUM_PS		13
 #define EOF_TRACK_PRO_GUITAR_B	14
 #define EOF_TRACK_PRO_KEYS		0
-#define EOF_TRACK_HARM          0
-	//Leave the harmonics and pro keys macro defined to 0 to ensure MIDI import knows they're not supported tracks
+	//Leave the pro keys macro defined to 0 to ensure MIDI import knows it's not a supported track type
 
 
 ///Section/phrase numbers
@@ -324,7 +335,8 @@ typedef struct
 #define EOF_RS_TONE_CHANGE                18
 #define EOF_HANDSHAPE_SECTION          19	//Almost the same as EOF_ARPEGGIO_SECTION, but with a status flag
 #define EOF_HAND_MODE_CHANGE         20
-#define EOF_NUM_SECTION_TYPES           20
+#define EOF_KICK_DRUM_LANE                 21
+#define EOF_NUM_SECTION_TYPES           21
 extern char *eof_section_type_names[EOF_NUM_SECTION_TYPES + 1];
 
 
@@ -363,11 +375,14 @@ extern char *eof_section_type_names[EOF_NUM_SECTION_TYPES + 1];
 #define EOF_NOTE_AMAZING     3
 #define EOF_NOTE_SPECIAL     4
 #define EOF_NOTE_CHALLENGE   4
+#define EOF_NOTE_VOCALS  0
+#define EOF_NOTE_HARM1   1
+#define EOF_NOTE_HARM2   2
+#define EOF_NOTE_HARM3   3
 #define EOF_MAX_DIFFICULTIES 5
 	//Note: EOF_NOTE_SPECIAL references the same difficulty that the dance track uses for "Challenge" difficulty
 
 
-#define EOF_TRACK_NAME_SIZE		31
 typedef struct
 {
 	char track_format;						//Specifies which track format this is, using one of the macros above
@@ -410,6 +425,9 @@ typedef struct
 	EOF_PHRASE_SECTION slider[EOF_MAX_PHRASES];
 	unsigned long sliders;
 
+	/* kick drum lanes */
+	EOF_PHRASE_SECTION kickdrumlane[EOF_MAX_PHRASES];
+	unsigned long kickdrumlanes;
 } EOF_LEGACY_TRACK;
 
 #define EOF_VOCAL_TRACKS_MAX		1
@@ -502,7 +520,7 @@ typedef struct
 	unsigned long midi_pos;
 	unsigned long pos;
 	unsigned long flags;	//If the EOF_BEAT_FLAG_CUSTOM_TS flag is set, this variable's MSB is the TS's numerator (value 1 is stored as all bits 0), the 2nd MSB is the TS's denominator (value 1 is stored as all bits 0)
-	char key;	//If negative, the value defines the number of flats present, ie. -2 is Bb.  If positive, the value defines the number of sharps present, ie. 4 is E
+	char key;				//If the beat's EOF_BEAT_FLAG_KEY_SIG flag is set, this defines a change in key signature:  If negative, the value defines the number of flats present, ie. -2 is Bb.  If positive, the value defines the number of sharps present, ie. 4 is E
 	double fpos;
 
 	//These variables, set with eof_process_beat_statistics(), track various properties of the beat to relieve various functions of related processing
@@ -725,6 +743,11 @@ unsigned long eof_get_note_eflags(EOF_SONG *sp, unsigned long track, unsigned lo
 void eof_set_note_eflags(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned long eflags);	//Sets the extended flags of the specified pro guitar or legacy note
 unsigned char eof_get_note_note(EOF_SONG *sp, unsigned long track, unsigned long note);		//Returns the note bitflag of the specified track's note/lyric, or 0 on error
 unsigned char eof_get_note_ghost(EOF_SONG *sp, unsigned long track, unsigned long note);	//Returns the ghost bitmask of the specified legacy or pro guitar note, or 0 on error
+unsigned char eof_get_note_flam(EOF_SONG *sp, unsigned long track, unsigned long note);		//Returns the flam bitmask of the speficied legacy note, or 0 on error
+unsigned char eof_get_note_rimshot(EOF_SONG *sp, unsigned long track, unsigned long note);	//Returns the rimshot status of the specified legacy note, or 0 on error
+unsigned char eof_get_note_crossstick(EOF_SONG *sp, unsigned long track, unsigned long note);	//Returns the cross stick status of the specified legacy note, or 0 on error
+unsigned char eof_get_note_bellzone(EOF_SONG *sp, unsigned long track, unsigned long note);		//Returns the bell hit zone bitmask of the specified legacy note, or 0 on error
+unsigned char eof_get_note_edgezone(EOF_SONG *sp, unsigned long track, unsigned long note);	//Returns the edge hit zone bitmask of the specified legacy note, or 0 on error
 unsigned char eof_get_note_roll(EOF_SONG *sp, unsigned long track, unsigned long note);		//Returns the roll status (stored in the ghost bitmask variable) of the specified dance note, or 0 on error or if the track isn't a dance track
 void eof_set_note_note(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);
 	//Sets the note value of the specified track's note/lyric
@@ -734,9 +757,12 @@ unsigned char eof_get_note_mine(EOF_SONG *sp, unsigned long track, unsigned long
 void eof_set_note_accent(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the accent bitmask value of the specified note
 void eof_set_note_mine(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the mine status (stored in the accent bitmask variable) of the specified dance note (or does nothing for other tracks)
 void eof_set_note_ghost(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the ghost bitmask value of the specified legacy or pro guitar note
+void eof_set_note_flam(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the flam bitmask of the specified legacy note
+void eof_set_note_rimshot(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the rimshot bitmask of the specified legacy note
+void eof_set_note_crossstick(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the cross stick bitmask of the specified legacy note
+void eof_set_note_bellzone(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the bell hit zone bitmask of the specified legacy note
+void eof_set_note_edgezone(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the edge hit zone bitmask of the specified legacy note
 void eof_set_note_roll(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the roll status (stored in the ghost bitmask variable) of the specified dance note (or does nothing for other tracks)
-unsigned char eof_get_note_sp_deploy(EOF_SONG *sp, unsigned long track, unsigned long note);	//Returns the SP deploy bitmask of the specified note, or 0 on error
-void eof_set_note_sp_deploy(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char value);	//Sets the SP deploy bitmask of the specified note
 char *eof_get_note_name(EOF_SONG *sp, unsigned long track, unsigned long note);				//Returns a pointer to the note's statically allocated name array, or a lyric's text array, or NULL on error
 void eof_set_note_name(EOF_SONG *sp, unsigned long track, unsigned long note, char *name);	//Copies the string into the note's statically allocated name array, or a lyric's text array
 void *eof_track_add_create_note(EOF_SONG *sp, unsigned long track, unsigned char note, unsigned long pos, long length, char type, char *text);
@@ -744,9 +770,16 @@ void *eof_track_add_create_note(EOF_SONG *sp, unsigned long track, unsigned char
 	///The notes are not automatically sorted, the calling function can assume that the last note in the array is the newly-added note
 	//Automatic flags will be applied appropriately (ie. crazy status for all notes in PART KEYS)
 	//text is used to initialize the note name or lyric text, and may be NULL
+unsigned long eof_backup_note_selection(void);
+	//For each note in the track referenced by eof_selection.track, sets or clears the EOF_NOTE_TFLAG_SELECTED temporary flag to reflect which notes are currently selected
+	//Returns the number of notes found to be selected, or 0 upon error
+unsigned long eof_restore_note_selection(void);
+	//For each note in the track referenced by eof_selection.track, sets or clears the note's status in eof_selection.multi[] to reflect which notes have the EOF_NOTE_TFLAG_SELECTED temporary flag set
+	//The EOF_NOTE_TFLAG_SELECTED temporary flag is NOT cleared from all notes in the target track, so that the notes being sorted multiple times doesn't invalidate the temporary flag
+	//Returns the number of notes found to be selected, or 0 upon error
 void eof_track_sort_notes(EOF_SONG *sp, unsigned long track);
-	//Calls the appropriate sort function for the specified track.  eof_selection.multi[] is preserved before the sort and recreated afterward, since sorting invalidates
-	// the selection array due to note numbering being changed
+	//Calls the appropriate sort function for the specified track.  eof_selection.multi[] is preserved before the sort and recreated afterward if the specified track
+	// is the one containing selected notes, since sorting invalidates the selection array due to note numbering being changed
 	//Functions that depend on notes being sorted should be able to expect that notes are sorted primarily by timestamp (ascending order) and secondarily by difficulty number (ascending order)
 int eof_song_qsort_phrase_sections(const void * e1, const void * e2);	//A generic qsort comparitor that will sort phrase sections into chronological order by start position only
 long eof_track_fixup_previous_note(EOF_SONG *sp, unsigned long track, unsigned long note);	//Returns the note/lyric one before the specified note/lyric number that is in the same difficulty, or -1 if there is none
@@ -755,7 +788,7 @@ long eof_track_fixup_next_note_applicable_to_diff(EOF_SONG *sp, unsigned long tr
 void eof_track_fixup_notes(EOF_SONG *sp, unsigned long track, int sel);
 	//Calls the appropriate fixup function for the specified track.  If sel is zero, the currently selected note is deselected automatically
 	///Assumes notes are sorted
-	//Dynamic highlighting for the track's active note set is also updated
+	//Dynamic highlighting for the track's active note set is also updated.  If the specified track is the active track, eof_detect_difficulties() is also used to refresh the population/highlight status arrays
 void eof_sanitize_phrase_names(EOF_SONG *sp, unsigned long track);	//Empties the name string of any EOF_PHRASE_SECTION items in the track that have non-printable characters (ie. uninitialized data)
 void eof_track_find_crazy_notes(EOF_SONG *sp, unsigned long track, int option);
 	//Used during MIDI and GP imports to mark a note as "crazy" if it overlaps with the next note in the same difficulty
@@ -764,7 +797,9 @@ void eof_track_find_crazy_notes(EOF_SONG *sp, unsigned long track, int option);
 void eof_track_find_disjointed_notes(EOF_SONG *sp, unsigned long track);
 	//Used during Feedback and Stepmania imports to mark notes as disjointed if they begin at the same timestamp but have different lengths
 	//Requires that the target track's notes are already sorted
-int eof_track_add_star_power_path(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos);	//Adds a star power phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
+int eof_track_add_star_power_path(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos);
+	//Adds a star power phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
+	//In the case of adding star power to the vocal track, it is added to the vocal set indicated by eof_note_type_v
 void eof_track_delete_star_power_path(EOF_SONG *sp, unsigned long track, unsigned long pathnum);	//Deletes the specified star power phrase and moves all phrases that follow back in the array one position
 int eof_track_add_solo(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos);	//Adds a solo phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
 void eof_track_delete_solo(EOF_SONG *sp, unsigned long track, unsigned long pathnum);	//Deletes the specified solo phrase and moves all phrases that follow back in the array one position
@@ -792,15 +827,23 @@ int eof_track_add_section(EOF_SONG * sp, unsigned long track, unsigned long sect
 	//For applicable section types, name may point to a section name string in which case it will be copied to the section's name array, or NULL in which case it will be ignored
 	//The difficulty field is used for catalog, arpeggio and tremolo (if Rocksmith numbered difficulties are in effect) sections and fret hand positions
 	//Returns zero on error
+void eof_track_delete_section(EOF_SONG *sp, unsigned long track, unsigned long sectiontype, unsigned long index);
+	//Deletes the specified instance of the specified section type and moves all phrases that follow back in the array one position
+int eof_menu_copy_lyric_lines_from_vocal_set(EOF_SONG *sp, unsigned char source_set, unsigned char dest_set);
+	//Repalces all lyric lines in the destination vocal set with those from the source set
+	//Returns zero on error or user cancellation
+int eof_menu_copy_sections_from_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack, unsigned long sectiontype);
+	//Replaces all instances of the specified section type in the destination track with those from the specified source track, prompting the user before removal of any existing instances
+	//Returns zero on error or user cancellation
 int eof_menu_section_mark(unsigned long section_type);
 	//Performs the logic to mark/re-mark sections that is common among solo, star power, etc. sections
 void eof_enforce_midi_section_endings(int silent);
 	//Examines all sections in all tracks and for those that export to MIDI, ensures that each section ends at least 1ms after all notes beginning within the section's start and end positions
-	//This is to ensure that Clone Hero processes the section as expected
+	//This is to ensure that Clone Hero and YARG process the section as expected where within EOF, any note starting during the section (start and end timestamps being inclusive) is within the section's scope
 	//If a section would have been extended by 1ms but couldn't because it would then include a note that wasn't originally in the section, that note is highlighted
 	//If silent is zero, a dialog message is displayed to the user explaining the outcome of this function
 
-unsigned long eof_count_track_lanes(EOF_SONG *sp, unsigned long track);		//Returns the number of lanes in the specified track, or the default of 5.  The value returned is expected to be less than EOF_MAX_FRETS
+unsigned long eof_count_track_lanes(EOF_SONG *sp, unsigned long track);		//Returns the number of lanes in the specified legacy or pro guitar track, otherwise the default value of 5.  The value returned is expected to be less than EOF_MAX_FRETS
 int eof_track_add_trill(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos);	//Adds a trill phrase at the specified start and stop timestamp
 unsigned long eof_get_num_trills(EOF_SONG *sp, unsigned long track);		//Returns the number of trill phrases in the specified track, or 0 on error
 EOF_PHRASE_SECTION *eof_get_trill(EOF_SONG *sp, unsigned long track, unsigned long index);		//Returns a pointer to the specified trill phrase, or NULL on error
@@ -816,9 +859,13 @@ unsigned long eof_get_num_sliders(EOF_SONG *sp, unsigned long track);		//Returns
 EOF_PHRASE_SECTION *eof_get_slider(EOF_SONG *sp, unsigned long track, unsigned long index);	//Returns a pointer to the specified slider phrase, or NULL on error
 void eof_set_num_sliders(EOF_SONG *sp, unsigned long track, unsigned long number);	//Sets the number of slider phrases in the specified track
 int eof_track_add_slider(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos);	//Adds a slider phrase at the specified start and stop timestamp
-unsigned long eof_get_num_arpeggios(EOF_SONG *sp, unsigned long track);		//Returns the number of arpeggio phrases in the specified track, or 0 on error
-EOF_PHRASE_SECTION *eof_get_arpeggio(EOF_SONG *sp, unsigned long track, unsigned long index);	//Returns a pointer to the specified arpeggio phrase, or NULL on error
-void eof_set_num_arpeggios(EOF_SONG *sp, unsigned long track, unsigned long number);	//Sets the number of arpeggio phrases in the specified track
+int eof_track_add_kick_drum_lane(EOF_SONG *sp, unsigned long track, unsigned long start_pos, unsigned long end_pos);	//Adds a kick drum lane phrase at the specified start and stop timestamp
+unsigned long eof_get_num_kick_drum_lanes(EOF_SONG *sp, unsigned long track);	//Returnst he number of kick drum lanes in the specified track, or 0 on error
+EOF_PHRASE_SECTION *eof_get_kick_drum_lane(EOF_SONG *sp, unsigned long track, unsigned long index);	//Returns a pointer to the specified kick drum lane phrase, or NULL on error
+void eof_set_num_kick_drum_lanes(EOF_SONG *sp, unsigned long track, unsigned long number);	//Sets the number of kick drum lane phrasese in the specifeid track
+unsigned long eof_get_num_arpeggios(EOF_SONG *sp, unsigned long track);		//Returns the number of arpeggio/handshape phrases in the specified track, or 0 on error
+EOF_PHRASE_SECTION *eof_get_arpeggio(EOF_SONG *sp, unsigned long track, unsigned long index);	//Returns a pointer to the specified arpeggio/handshape phrase, or NULL on error
+void eof_set_num_arpeggios(EOF_SONG *sp, unsigned long track, unsigned long number);	//Sets the number of arpeggio/handshape phrases in the specified track
 unsigned long eof_get_num_popup_messages(EOF_SONG *sp, unsigned long track);			//Returns the number of popup messages in the specified track, or 0 on error
 unsigned long eof_get_num_tone_changes(EOF_SONG *sp, unsigned long track);				//Returns the number of tone changes in the specified track, or 0 on error
 unsigned long eof_get_num_fret_hand_positions(EOF_SONG *sp, unsigned long track);			//Returns the number of fret hand psoitions in the specified track, or 0 on error
@@ -826,6 +873,7 @@ void eof_track_delete_trill(EOF_SONG *sp, unsigned long track, unsigned long ind
 void eof_track_delete_tremolo(EOF_SONG *sp, unsigned long track, unsigned long index);	//Deletes the specified tremolo phrase and moves all phrases that follow back in the array one position
 void eof_track_delete_arpeggio(EOF_SONG *sp, unsigned long track, unsigned long index);	//Deletes the specified arpeggio phrase and moves all phrases that follow back in the array one position
 void eof_track_delete_slider(EOF_SONG *sp, unsigned long track, unsigned long index);	//Deletes the specified slider phrase and moves all phrases that follow back in the array one position
+void eof_track_delete_kick_drum_lane(EOF_SONG *sp, unsigned long track, unsigned long index);	//Deletes the specified kick drum lane phrase and moves all phrases that follow back in the array one position
 unsigned long eof_get_num_lyric_sections(EOF_SONG *sp, unsigned long track);	//Returns the number of lyric sections in the specified track, or 0 on error
 EOF_PHRASE_SECTION *eof_get_lyric_section(EOF_SONG *sp, unsigned long track, unsigned long sectionnum);	//Returns a pointer to the specified lyric section, or NULL on error.  This is an index into the vocal_track[] array and is not limited to the vocal track's current lyric line count
 void *eof_copy_note(EOF_SONG *ssp, unsigned long sourcetrack, unsigned long sourcenote, EOF_SONG *dsp, unsigned long desttrack, unsigned long pos, long length, char type);
@@ -838,18 +886,20 @@ void *eof_copy_note_simple(EOF_SONG *sp, unsigned long sourcetrack, unsigned lon
 	//Uses eof_copy_note() using the specified song structure as both the source and destination
 long eof_get_prev_note_type_num(EOF_SONG *sp, unsigned long track, unsigned long note);
 	//Returns the note immediately before the specified one that is in the same difficulty, provided that the notes are sorted chronologically, or -1 if no such note exists
-void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long amount, int dir);
+void eof_adjust_note_length(EOF_SONG * sp, unsigned long track, unsigned long amount, int dir, int halve);
 	//If dir is >= 0, increases all selected notes in the active instrument difficulty by the specified amount
 	//If dir is < 0, decreases all selected notes in the active instrument difficulty by the specified amount
 	//If amount is 0, then the notes are adjusted by the current grid snap value
+	//If halve is nonzero, and amount is 0, notes are adjusted by HALF of the current grid snap value
 	//An undo state is only created if at least one note's length is altered
-long eof_get_note_max_length(EOF_SONG *sp, unsigned long track, unsigned long note, char enforcegap);
+long eof_get_note_max_length(EOF_SONG *sp, unsigned long track, unsigned long note, char enforcegap, char forcelinknext);
 	//Determines the maximum valid length for the specified note by comparing its position to the next note that marks the threshold,
 	//minus the configured minimum distance between notes (if enforcegap is nonzero).  If the specified note is a crazy note, the threshold
 	//is based on the position of the next note in the same track difficulty that uses any gems on the same lane, otherwise it's based on
 	//that of the next note in the track difficulty.
 	///Assumes that notes are sorted
 	//enforcegap should be given as nonzero unless the note has linknext status, which forces a mandatory distance between notes to be ignored
+	//forcelinknext should be given as nonzero if the calling function determined the pro guitar note has linknext status through tech notes, since this function doesn't check tech notes
 	//0 is returned on error, LONG_MAX is returned if there is no note that follows (indicating the note's length is only limited by its variable capacity)
 unsigned long eof_get_effective_minimum_note_distance(EOF_SONG *sp, unsigned long track, unsigned long notenum);
 	//Examines the specified note and determines the effective minimum note distance between this note and the next,
@@ -887,18 +937,20 @@ void eof_legacy_track_delete_trill(EOF_LEGACY_TRACK * tp, unsigned long index);	
 int eof_legacy_track_add_tremolo(EOF_LEGACY_TRACK * tp, unsigned long start_pos, unsigned long end_pos);	//Adds a tremolo phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
 void eof_legacy_track_delete_tremolo(EOF_LEGACY_TRACK * tp, unsigned long index);	//Deletes the specified tremolo phrase and moves all phrases that follow back in the array one position
 int eof_legacy_track_add_slider(EOF_LEGACY_TRACK * tp, unsigned long start_pos, unsigned long end_pos);	//Adds a slider phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
+int eof_legacy_track_add_kick_drum_lane(EOF_LEGACY_TRACK * tp, unsigned long start_pos, unsigned long end_pos);	//Adds a kick drum lane phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
 
 EOF_LYRIC * eof_vocal_track_add_lyric(EOF_VOCAL_TRACK * tp);	//Allocates, initializes and stores a new EOF_LYRIC structure into the lyrics array.  Returns the newly allocated structure or NULL upon error
 void eof_vocal_track_delete_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric);	//Removes and frees the specified lyric from the lyrics array.  All lyrics after the deleted lyric are moved back in the array one position
 void eof_vocal_track_sort_lyrics(EOF_VOCAL_TRACK * tp);		//Performs a quicksort of the lyrics array by timestamp
 int eof_song_qsort_lyrics(const void * e1, const void * e2);	//The comparitor function used to quicksort the lyrics array
-long eof_fixup_previous_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric);	//Returns the previous lyric, or -1 if there is none
-long eof_fixup_next_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric);	//Returns the next lyric, or -1 if there is none
+long eof_fixup_previous_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric);	//Returns the lyric one before the specific lyric number that is in the same vocal part, or -1 if there is none
+long eof_fixup_next_lyric(EOF_VOCAL_TRACK * tp, unsigned long lyric);	//Returns the lyric one after the specified lyric that is in the same vocal part, or -1 if there is none
 void eof_vocal_track_fixup_lyrics(EOF_SONG *sp, unsigned long track, int sel);	//Performs cleanup of the specified lyric track (based on the currently loaded audio and chart).  If sel is zero, the currently selected note is deselected automatically.
-int eof_vocal_track_add_star_power(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos);	//Marks all lyric phrases within the specified time span for overdrive.  Returns nonzero on success
-int eof_vocal_track_add_line(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos, unsigned long flags, unsigned char difficulty);
+int eof_vocal_track_add_star_power(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos, unsigned char difficulty);	//Marks all lyric phrases within the specified time span of the specified vocal set for overdrive.  Returns nonzero on success
+int eof_vocal_track_add_line(EOF_VOCAL_TRACK * tp, unsigned long start_pos, unsigned long end_pos, unsigned long flags, unsigned char difficulty, char suppress_sort);
 	//Adds a lyric phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
 	//The difficulty level at this time is typically going to just be 0xFF to indicate it applies to the entire track
+	//suppress_sort can be specified as non-zero to avoid the lyric lines array from being immediately sorted after the line is added (ie. when "copy from" must copy lyric lines from a source vocal set without interference)
 void eof_vocal_track_delete_line(EOF_VOCAL_TRACK * tp, unsigned long index);	//Deletes the specified lyric phrase and moves all phrases that follow back in the array one position
 
 EOF_PRO_GUITAR_NOTE *eof_pro_guitar_track_add_note(EOF_PRO_GUITAR_TRACK *tp);
@@ -931,12 +983,18 @@ int eof_pro_guitar_track_add_tremolo(EOF_PRO_GUITAR_TRACK * tp, unsigned long st
 	//Adds a tremolo phrase at the specified start and stop timestamp for the specified track.  Returns nonzero on success
 	//If diff is not 0xFF, the tremolo phrase will apply to the specified track difficulty only
 void eof_pro_guitar_track_delete_tremolo(EOF_PRO_GUITAR_TRACK * tp, unsigned long index);	//Deletes the specified tremolo phrase and moves all phrases that follow back in the array one position
+int eof_adjust_note_slide(EOF_PRO_GUITAR_TRACK *tp, unsigned long notenum, int fret_diff);
+	//If the specified pro guitar note has a pitched or unpitched slide, adjust the end position by the specified difference
+	//Returns -1 if either slide type failed to be adjusted (ie. would bring the end position to 0 or higher than the track's fret count), which will also cause the note in question to be highlighted
+	//Returns 0 if no adjustments are applicable (ie. not a slide note or fret_diff is zero)
+	//Returns 1 if adjustments were made
 void eof_set_pro_guitar_fret_or_finger_number(char function, unsigned long value);
 	//If fingering view is NOT in effect, alters each selected pro guitar note's fret values on used strings (that match the eof_pro_guitar_fret_bitmask bitmask) based on the parameters:
 	//If function is 0, the applicable strings' fret values are set to the specified value
 	//If function is 1, the applicable strings' fret values are incremented
 	//If function is 2, the applicable strings' fret values are decremented
 	//If fingering view is in effect, the selected notes' finger values on used strings (that match the eof_pro_guitar_fret_bitmask bitmask) are set instead
+	//For notes that directly (not through tech notes) have a defined pitched or unpitched slide end position, that end position is also transposed if possible, or otherwise the note is highlighted if the slide ending cannot be transposed
 int eof_detect_string_gem_conflicts(EOF_PRO_GUITAR_TRACK *tp, unsigned long newnumstrings);
 	//If there are any gems on a string higher than the specified number of strings for the specified track, the highest used string number is returned
 	//0 is returned if there are no conflicts
@@ -953,7 +1011,8 @@ unsigned char eof_detect_difficulties(EOF_SONG * sp, unsigned long track);
 	//Sets the populated status indicator for the specified track's difficulty names by prefixing each populated difficulty name in the current track (stored in eof_note_type_name[], eof_vocal_tab_name[], eof_dance_tab_name[] and eof_beatable_tab_name[]) with an asterisk
 	//eof_track_diff_populated_status[] is updated so that each populated difficulty results in the corresponding element number being nonzero
 	//eof_track_diff_populated_tech_note_status[] is also updated if the specified track is a pro guitar track, so that each difficulty with at least one tech note results in the corresponding element number being nonzero
-	//eof_track_diff_highlighted_status[] and eof_track_diff_highlighted_tech_note_status[] are also updated
+	//If track is the active track, also updates the difficulty-specific highlight status arrays for the active track (which are just used when rendering difficulty tabs):
+	//	eof_track_diff_highlighted_status[] and eof_track_diff_highlighted_tech_note_status[] are also updated
 	//Returns the number of difficulties present in the specified track (ie. if the highest used difficulty is 9, 10 is returned because the numbering begins with 0), or 0 is returned upon error or empty track
 	//If the specified track is also the active track, the program window title is redrawn to reflect the current populated status of the active track difficulty
 	//This function updates the technotes and pgnotes counters to ensure that if used after a deletion operation, those values are correct in the event that subsequent operations refer to them
@@ -1058,8 +1117,12 @@ char eof_track_has_ghost(EOF_SONG *sp, unsigned long track);
 	//Returns nonzero if the specified legacy track has any gems that are ghosted
 char eof_track_has_highlighting(EOF_SONG *sp, unsigned long track);
 	//Returns nonzero if any of the specified track's notes are highlighted
+int eof_track_is_legacy_track(EOF_SONG *sp, unsigned long track);
+	//Returns nonzero if the specified track is a legacy track
 int eof_track_is_legacy_guitar(EOF_SONG *sp, unsigned long track);
 	//Returns nonzero if the specified track is a legacy guitar track
+int eof_track_is_drum(EOF_SONG *sp, unsigned long track);
+	//Returns nonzero if the specified track is a legacy track with drum behavior
 int eof_track_is_ghl_mode(EOF_SONG *sp, unsigned long track);
 	//Returns nonzero if the specified track has GHL mode enabled
 int eof_track_is_drums_rock_mode(EOF_SONG *sp, unsigned long track);
@@ -1070,6 +1133,8 @@ int eof_pro_guitar_track_diff_has_fingering(EOF_SONG *sp, unsigned long track, u
 	//Returns nonzero if ANY of the normal notes in the specified pro guitar track have any finger values defined
 int eof_track_is_pro_guitar_track(EOF_SONG *sp, unsigned long track);
 	//Returns nonzero if the specified track is a pro guitar track
+int eof_track_is_vocal_track(EOF_SONG *sp, unsigned long track);
+	//Returns nonzero if the specified track is a vocal track
 int eof_track_is_rock_band_3_compatible(EOF_SONG *sp, unsigned long track);
 	//Returns nonzero if the specified track is compatible with Rock Band 3
 
@@ -1103,7 +1168,7 @@ unsigned long eof_get_highest_clipboard_lane(char *clipboardfile);
 	//Parses the notes in the clipboard file, returning the highest used lane among them (or 0 if all such notes have no gems, ie. corrupted clipboard)
 unsigned long eof_get_pro_guitar_note_lowest_fret_value(EOF_PRO_GUITAR_NOTE *np);
 	//Returns the lowest used fret in the specified pro guitar note
-	//If the parameters are invalid or the specific pro guitar note's gems are all muted with no fret specified, 0 is returned
+	//If the parameters are invalid or the specific pro guitar note's gems are all open notes or muted with no fret specified, 0 is returned
 unsigned long eof_get_lowest_fret_value(EOF_SONG *sp, unsigned long track, unsigned long note);
 	//Calls eof_get_pro_guitar_note_lowest_fret_value() on the specified note
 unsigned long eof_get_pro_guitar_note_highest_fret_value(EOF_PRO_GUITAR_NOTE *np);
@@ -1150,11 +1215,13 @@ void eof_unflatten_difficulties(EOF_SONG *sp, unsigned long track);
 
 void eof_hightlight_all_notes_above_fret_number(EOF_SONG *sp, unsigned long track, unsigned char fretnum);
 	//Sets the highlight status on all notes in the specified track that use any fret higher than the specified number, using eof_note_get_highest_fret() to check all normal and tech notes
-void eof_track_remove_highlighting(EOF_SONG *sp, unsigned long track, char function);
+void eof_track_remove_highlighting(EOF_SONG *sp, unsigned long track, unsigned char function);
 	//Removes the highlight status on all notes (and tech notes if applicable) in the specified track
-	//If function is 0, the permanent highlight flag (EOF_NOTE_FLAG_HIGHLIGHT) is removed from the notes
-	//If function is 1, the temporary highlight flag (EOF_NOTE_TFLAG_HIGHLIGHT) is removed from the notes
-	//If function is any other value, both highlight flags are removed from the notes
+	//If track is the active track, also clears the the difficulty-specific highlight status arrays (eof_track_diff_highlighted_status[] and eof_track_diff_highlighted_tech_note_status[] which would need to be rebuilt by eof_detect_difficulties() later)
+	//function is a bitmask specifying which highlighting flags to clear:
+	//	If function & 1 is nonzero, the permanent highlight flag (EOF_NOTE_FLAG_HIGHLIGHT) is removed from the notes
+	//	If function & 2 is nonzero, the non grid-snapped temporary highlight flag (EOF_NOTE_TFLAG_HIGHLIGHT) is removed from the notes
+	//	If function & 4 is nonzero, the in-arpeggio temporary highlight flag (EOF_NOTE_TFLAG_HIGHLIGHT2) is removed from the notes
 
 extern SAMPLE *eof_export_audio_time_range_sample;
 void eof_export_audio_time_range(ALOGG_OGG * ogg, double start_time, double end_time, const char * fn);
@@ -1295,11 +1362,15 @@ int eof_pro_guitar_note_derive_string_fingering(EOF_SONG *sp, unsigned long trac
 	//Returns a status value reporting the validity of the determined fingering:
 	//Returns 3 if the fingering is not defined but can be derived from the active FHP (ie. is within 3 frets of the FHP, which can imply use of index, middle, ring or pinky)
 	//Returns 2 if the fingering is not defined but can be derived from the active arpeggio/handshape
-	//Returns 1 if the fingering is explicitly defined and does not conflict with any arpeggio/handshape or FHP in effect at the note's start position
+	//Returns 1 if the fingering is explicitly defined (and does not conflict with any arpeggio/handshape or FHP in effect at the note's start position) or if it is not defined and that is permissible (open note or muted note)
 	//Returns 0 if no fingering can be defined or derived
+	//Returns -1 if the note is supposed to be played open but has a defined fingering
+	//Returns -2 if the note conflicts with the active FHP (ie. has defined fretting/fingering that contradicts the active FHP by going below the FHP or defines use of the index finger at a fret higher than the FHP)
+	//Returns -3 if the note conflicts with the active arpeggio/handshape by having a gem that isn't in the base chord
+	//Returns -4 if the note conflicts with the active arpeggio/handshape by having a gem with a fret that differs from the base chord's fret for that string
+	//Returns -5 if the note conflicts with the active arpeggio/handshape by having a gem with a fingering that differs from the base chord's fingering for that string
+
 	//Returns -1 if the note conflicts with the active arpeggio/handshape (ie. has defined fingering that contradicts the base chord's fingering for the string, or has no defined fingering but has a fret that contradicts the base chord's fret for the string)
-	//Returns -2 if the note conflicts with the active FHP (ie. has defined fingering that contradicts the active FHP by going below the FHP)
-	//Returns -3 if the note is supposed to be played open but has a defined fingering
 	//The order of priority for the positive return values is 1, 2 and lastly 3 (ie. using an arpeggio's defined fingering is preferred over using a fret hand position)
 
 int eof_paste_from_catalog_entry_number(unsigned long entrynum);
@@ -1311,6 +1382,7 @@ void eof_song_reapply_all_dynamic_highlighting(void);
 
 unsigned long eof_find_note_at_pos(EOF_SONG *sp, unsigned long track, unsigned char diff, unsigned long pos);
 	//Checks each note in the specified track difficulty and returns the index of the first one that is at the specified timestamp
+	//If diff is 0xFF, the index of the first note found at the specified position in ANY difficulty is returned
 	//ULONG_MAX is returned if there is no matching note or upon error
 unsigned long eof_find_note_before_pos(EOF_SONG *sp, unsigned long track, unsigned char diff, unsigned long pos);
 	//Checks each note in the specified track difficulty and returns the index of the last note immdiately before the specified timestamp
@@ -1324,7 +1396,10 @@ unsigned long eof_get_pos_num_notes_after_timestamp(EOF_SONG *sp, unsigned long 
 	//By design of the moveR mechanism, if a note is at the same timestamp as the moveR phrase, that note is the first note in the scope of the mechanism
 	//If the track has dynamic difficulty enabled, only the highest difficulty level note at each timestamp is considered in this process
 	//If the track has static difficulties, only the active difficulty's notes are considered
-	//This is to find the target position of a "moveR" phrase, which repositions itself and any section at the same timestamp a specified number of notes after the phrase's position
+	//This is to find the target position of a "moveR" phrase, which repositions itself and any RS section/phrase at the same timestamp a specified number of notes after the phrase's position
 	//Returns 0 on error or if there is no such position that can be calculated
+
+unsigned long eof_get_pro_guitar_track_arrangement_type(EOF_SONG *sp, unsigned long track);
+	//Returns the specified pro guitar track's defined arrangement type, or ULONG_MAX upon error
 
 #endif

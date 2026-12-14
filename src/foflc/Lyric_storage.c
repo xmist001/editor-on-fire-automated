@@ -138,6 +138,7 @@ void InitLyrics(void)
 	Lyrics.nofstyle=0;
 	Lyrics.plain=0;
 	Lyrics.message=0;
+	Lyrics.writeutf8bom=0;
 }
 
 void CreateLyricLine(void)
@@ -375,7 +376,7 @@ void AddLyricPiece(char *str,unsigned long start,unsigned long end,unsigned char
 			printf("\tProcessing lyric piece '%s':\tdur=%lu\tpit=%u\t",str,end-start,pitch);
 	}
 #ifdef EOF_BUILD
-(void) snprintf(eof_log_string, EOF_LOG_STRING_SIZE - 1, "\tProcessing lyric piece '%s':\tdur=%lu\tpit=%u\t", str, end - start, pitch);
+(void) snprintf(eof_log_string, EOF_LOG_STRING_SIZE - 1, "\tProcessing lyric piece '%s':\tpos=%lu\tdur=%lu\tpit=%u\t", str, start, end - start, pitch);
 eof_log(eof_log_string, 2);
 #endif
 
@@ -891,8 +892,14 @@ char *DuplicateString(const char *str)
 
 	size=strlen(str);
 	ptr=malloc_err(size+1);
-
 	strcpy(ptr,str);
+
+///DEBUG
+///static unsigned long call_counter = 0;
+///call_counter++;
+///(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "!DEBUG:  DuplicateString() call #%lu allocated pointer %X", call_counter, (unsigned)ptr);
+///eof_log(eof_log_string, 1);
+
 	return ptr;
 }
 
@@ -1843,6 +1850,11 @@ void ReleaseMemory(char release_all)
 		free(Lyrics.OffsetStringID);
 		Lyrics.OffsetStringID=NULL;
 	}
+	if(Lyrics.YearStringID != NULL)
+	{
+		free(Lyrics.YearStringID);
+		Lyrics.YearStringID=NULL;
+	}
 	if(Lyrics.Offset && !Lyrics.offsetoverride)	//If the offset was not defined by command line
 	{
 		free(Lyrics.Offset);
@@ -2718,4 +2730,15 @@ char *RemoveLeadingZeroes(char *str)	//Allocate and return a string representing
 	temp=malloc_err(size+1);		//Allocate enough room to store truncated string AND a NULL terminator
 	strcpy(temp,&(str[ctr]));	//Copy input string, starting from past the leading zeroes
 	return temp;	//Return new string
+}
+
+void WriteUTF8BOM(FILE *outf)
+{
+//Validate parameters
+	assert_wrapper(outf != NULL);
+
+//Write UTF-8 byte order sequence
+	fputc_err(0xEF, outf);
+	fputc_err(0xBB, outf);
+	fputc_err(0xBF, outf);
 }

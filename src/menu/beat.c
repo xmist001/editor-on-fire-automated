@@ -43,7 +43,7 @@ MENU eof_beat_time_signature_menu[] =
 MENU eof_beat_key_signature_menu[] =
 {
 	{eof_ks_menu_off_text, eof_menu_beat_ks_off, NULL, D_USER, NULL},
-	{"B , g# (7 flats)", eof_menu_beat_ks_7_flats, NULL, D_USER, NULL},
+	{"Cb , ab (7 flats)", eof_menu_beat_ks_7_flats, NULL, D_USER, NULL},
 	{"Gb , eb (6 flats)", eof_menu_beat_ks_6_flats, NULL, D_USER, NULL},
 	{"Db , bb (5 flats)", eof_menu_beat_ks_5_flats, NULL, D_USER, NULL},
 	{"Ab , f (4 flats)", eof_menu_beat_ks_4_flats, NULL, D_USER, NULL},
@@ -56,8 +56,8 @@ MENU eof_beat_key_signature_menu[] =
 	{"A , f# (3 sharps)", eof_menu_beat_ks_3_sharps, NULL, D_USER, NULL},
 	{"E , c# (4 sharps)", eof_menu_beat_ks_4_sharps, NULL, D_USER, NULL},
 	{"B , g# (5 sharps)", eof_menu_beat_ks_5_sharps, NULL, D_USER, NULL},
-	{"Gb , eb (6 sharps)", eof_menu_beat_ks_6_sharps, NULL, D_USER, NULL},
-	{"Db , bb (7 sharps)", eof_menu_beat_ks_7_sharps, NULL, D_USER, NULL},
+	{"F# , d# (6 sharps)", eof_menu_beat_ks_6_sharps, NULL, D_USER, NULL},
+	{"C# , a# (7 sharps)", eof_menu_beat_ks_7_sharps, NULL, D_USER, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -86,17 +86,17 @@ MENU eof_beat_halve_bpm_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
-char *eof_beat_events_menu_place_section_text_non_pg = "Place &Section\tShift+E";
-char *eof_beat_events_menu_place_section_text_pg = "Place &Section";
+char *eof_beat_events_menu_place_section_text_non_pg = "&Place section\tShift+E";
+char *eof_beat_events_menu_place_section_text_pg = "&Place section";
 MENU eof_beat_events_menu[] =
 {
 	{"All E&vents", eof_menu_beat_all_events, NULL, 0, NULL},
 	{"&Events", eof_menu_beat_events, NULL, 0, NULL},
 	{"Clear all events", eof_menu_beat_clear_events, NULL, 0, NULL},
-	{"Place &Section", eof_menu_beat_add_section, NULL, 0, NULL},
 	{"&Copy events\t" CTRL_NAME "+Shift+C", eof_menu_beat_copy_events, NULL, 0, NULL},
 	{"&Paste events\t" CTRL_NAME "+Shift+V", eof_menu_beat_paste_events, NULL, 0, NULL},
 	{"Copy &From", NULL, eof_menu_beat_events_copy_menu, 0, NULL},
+	{"Place &Trainer event", eof_menu_beat_trainer_event, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -104,7 +104,7 @@ MENU eof_beat_bpm_menu[] =
 {
 	{"&BPM Change", eof_menu_beat_bpm_change, NULL, 0, NULL},
 	{"&Reset BPM", eof_menu_beat_reset_bpm, NULL, 0, NULL},
-	{"&Calculate BPM", eof_menu_beat_calculate_bpm, NULL, 0, NULL},
+	{"C&Alculate BPM", eof_menu_beat_calculate_bpm, NULL, 0, NULL},
 	{"&Estimate BPM", eof_menu_beat_estimate_bpm, NULL, 0, NULL},
 	{"&Fix tempo for RBN", eof_menu_beat_set_RBN_tempos, NULL, 0, NULL},
 	{"&Double BPM", NULL, eof_beat_double_bpm_menu, 0, NULL},
@@ -113,32 +113,48 @@ MENU eof_beat_bpm_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_beat_tempo_map_menu[] =
+{
+	{"&Copy tempo map", eof_menu_beat_copy_tempo_map, NULL, 0, NULL},
+	{"&Paste tempo map", eof_menu_beat_paste_tempo_map, NULL, 0, NULL},
+	{"&Validate tempo map", eof_menu_beat_validate_tempo_map, NULL, 0, NULL},
+	{"&Export beat timings", eof_menu_beat_export_beat_timings, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_beat_push_offset_menu[] =
+{
+	{"&Back beat", eof_menu_beat_push_offset_back_menu, NULL, 0, NULL},
+	{"B&Ack several beats", eof_menu_beat_push_offset_back_several_beats, NULL, 0, NULL},
+	{"Back &Measure", eof_menu_beat_push_offset_back_measure, NULL, 0, NULL},
+	{"&Up beat", eof_menu_beat_push_offset_up, NULL, 0, NULL},
+	{"U&P several beats", eof_menu_beat_push_offset_up_several_beats, NULL, 0, NULL},
+	{"Up measur&E", eof_menu_beat_push_offset_up_measure, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_beat_menu[] =
 {
 	{"&BPM", NULL, eof_beat_bpm_menu, 0, NULL},
 	{"Time &Signature", NULL, eof_beat_time_signature_menu, 0, NULL},
 	{"&Key Signature", NULL, eof_beat_key_signature_menu, 0, NULL},
+	{"&Tempo map", NULL, eof_beat_tempo_map_menu, 0, NULL},
+	{"Push &Offset", NULL, eof_beat_push_offset_menu, 0, NULL},
 	{"", NULL, NULL, 0, NULL},
 	{"&Add\t" CTRL_NAME "+Ins", eof_menu_beat_add, NULL, 0, NULL},
 	{"Delete\t" CTRL_NAME "+Del", eof_menu_beat_delete, NULL, 0, NULL},
-	{"Push Offset Back", eof_menu_beat_push_offset_back_menu, NULL, 0, NULL},
-	{"Push Offset Up", eof_menu_beat_push_offset_up, NULL, 0, NULL},
 	{"Reset Offset to Zero", eof_menu_beat_reset_offset, NULL, 0, NULL},
 	{"Anchor Beat\tShift+A", eof_menu_beat_anchor, NULL, 0, NULL},
 	{"Toggle Anchor\tA", eof_menu_beat_toggle_anchor, NULL, 0, NULL},
 	{"De&Lete Anchor", eof_menu_beat_delete_anchor, NULL, 0, NULL},
 	{"Anchor measures", eof_menu_beat_anchor_measures, NULL, 0, NULL},
-	{"&Copy tempo map", eof_menu_beat_copy_tempo_map, NULL, 0, NULL},
-	{"&Paste tempo map", eof_menu_beat_paste_tempo_map, NULL, 0, NULL},
-	{"&Validate tempo map", eof_menu_beat_validate_tempo_map, NULL, 0, NULL},
 	{"Lock tempo map", eof_menu_beat_lock_tempo_map, NULL, 0, NULL},
 	{"Remove mid-beat status", eof_menu_beat_remove_mid_beat_status, NULL, 0, NULL},
 	{"Move to seek pos", eof_menu_beat_move_to_seek_pos, NULL, 0, NULL},
-	{"Export beat timings", eof_menu_beat_export_beat_timings, NULL, 0, NULL},
 	{"", NULL, NULL, 0, NULL},
 	{"&Events", NULL, eof_beat_events_menu, 0, NULL},
 	{"&Rocksmith", NULL, eof_beat_rocksmith_menu, 0, NULL},
-	{"Place &Trainer event", eof_menu_beat_trainer_event, NULL, 0, NULL},
+	{"&Place section", eof_menu_beat_add_section, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -328,22 +344,39 @@ DIALOG eof_export_beat_timings_dialog[]=
 
 void eof_prepare_beat_menu(void)
 {
-	unsigned long i;
+	unsigned long i, beat_length;
+	unsigned num = 4, den = 4;
 
 	if(eof_song && eof_song_loaded)
 	{	//If a song is loaded
+		if(eof_rocksmith_focus)
+		{	//If non Rocksmith related menu items are to be hidden
+			eof_beat_events_menu[5].child = eof_rs_focus_menu_beat_events_copy_menu;		//Replace Beat>Events>Copy from with just the pro guitar tracks
+			eof_beat_menu[19].flags = D_DISABLED | D_HIDDEN;							//Hide "Beat>Place section"
+		}
+		else
+		{
+			eof_beat_events_menu[5].child = eof_menu_beat_events_copy_menu;				//Restore the complete Beat>Events>Copy from menu
+			eof_beat_menu[19].flags = 0;
+		}
+
 		//Several beat menu items are disabled below if the tempo map is locked.  Clear those items' flags in case the lock was removed
-		eof_beat_menu[4].flags = 0;		//Add
-		eof_beat_menu[5].flags = 0;		//Delete
-		eof_beat_menu[6].flags = 0;		//Push offset back
-		eof_beat_menu[7].flags = 0;		//Push offset up
+		eof_beat_menu[6].flags = 0;		//Add
+		eof_beat_menu[7].flags = 0;		//Delete
 		eof_beat_menu[8].flags = 0;		//Reset offset to zero
 		eof_beat_menu[9].flags = 0;		//Anchor
-		eof_beat_menu[10].flags = 0;	//Toggle anchor
-		eof_beat_menu[11].flags = 0;	//Delete anchor
-		eof_beat_menu[12].flags = 0;	//Anchor measures
-		eof_beat_menu[14].flags = 0;	//Paste tempo map
-		eof_beat_menu[18].flags = 0;	//Move to seek pos
+		eof_beat_menu[10].flags = 0;		//Toggle anchor
+		eof_beat_menu[11].flags = 0;		//Delete anchor
+		eof_beat_menu[12].flags = 0;		//Anchor measures
+		eof_beat_menu[15].flags = 0;		//Move to seek pos
+		eof_beat_tempo_map_menu[1].flags = 0;	//Tempo Map>Paste tempo map
+		eof_beat_menu[4].flags = 0;				//Push Offset>
+		eof_beat_push_offset_menu[0].flags = 0;	//Push Offset>Back Beat
+		eof_beat_push_offset_menu[1].flags = 0;	//Push Offset>Back several beats
+		eof_beat_push_offset_menu[2].flags = 0;	//Push Offset>Back Measure
+		eof_beat_push_offset_menu[3].flags = 0;	//Push Offset>Up Beat
+		eof_beat_push_offset_menu[4].flags = 0;	//Push Offset>Up several beats
+		eof_beat_push_offset_menu[5].flags = 0;	//Push Offset>Up Measure
 
 		eof_beat_bpm_menu[0].flags = 0;	//BPM>BPM change
 		eof_beat_bpm_menu[1].flags = 0;	//BPM>Reset BPM
@@ -366,34 +399,35 @@ void eof_prepare_beat_menu(void)
 //Beat>Add and Delete validation
 		if(!eof_beat_num_valid(eof_song, eof_find_next_anchor(eof_song, eof_selected_beat)))
 		{	//If there are no anchors after the selected beat, disable Beat>Add and Delete, as they'd have no effect
-			eof_beat_menu[4].flags = D_DISABLED;
-			eof_beat_menu[5].flags = D_DISABLED;
+			eof_beat_menu[6].flags = D_DISABLED;
+			eof_beat_menu[7].flags = D_DISABLED;
 		}
 		else
 		{
-			eof_beat_menu[4].flags = 0;	//Add
-			eof_beat_menu[5].flags = 0;	//Delete
+			eof_beat_menu[6].flags = 0;	//Add
+			eof_beat_menu[7].flags = 0;	//Delete
 		}
 		if(eof_selected_beat == 0)
 		{	//If the first beat marker is selected, disable Beat>Delete, as this beat is not allowed to be deleted
-			eof_beat_menu[5].flags = D_DISABLED;
-		}
-//Beat>Push Offset Up and Push Offset Back validation
-		if(eof_song->beat[0]->pos >= eof_song->beat[1]->pos - eof_song->beat[0]->pos)
-		{	//If the current MIDI delay is at least as long as the first beat's length, enable Beat>Push Offset Back
-			eof_beat_menu[6].flags = 0;	//Push offset back
-		}
-		else
-		{
-			eof_beat_menu[6].flags = D_DISABLED;
-		}
-		if(eof_song->beats > 1)
-		{	//If the chart has at least two beat markers, enable Beat>Push Offset Up
-			eof_beat_menu[7].flags = 0;	//Push offset up
-		}
-		else
-		{
 			eof_beat_menu[7].flags = D_DISABLED;
+		}
+//Beat>Push Offset>Up Beat and Back Beat validation
+		beat_length = eof_song->beat[1]->pos - eof_song->beat[0]->pos;	//The length of the first beat
+		if(eof_song->beat[0]->pos < beat_length)
+		{	//If the current MIDI delay is not at least as long as the first beat's length, disable Beat>Push Offset>Back Beat and Back several beats
+			eof_beat_push_offset_menu[0].flags = D_DISABLED;	//Push Offset>Back Beat
+			eof_beat_push_offset_menu[1].flags = D_DISABLED;	//Push Offset>Back several beats
+		}
+		(void) eof_get_ts(eof_song, &num, &den, 0);	//Get the time signature in effect on the first beat, or assume 4/4 if none is defined
+		if(eof_song->beat[0]->pos < (num * beat_length))
+		{	//If the current MIDI delay is not at least as long as one measure, disable Beat>Push Offset>Back Measure
+			eof_beat_push_offset_menu[2].flags = D_DISABLED;	//Push Offset>Back>Back Measure
+		}
+		if(eof_song->beats < 2)
+		{	//If the chart does not have at least two beat markers, disable Beat>Push Offset>Up Beat, Up Measure and up several beats
+			eof_beat_push_offset_menu[3].flags = D_DISABLED;	//Push Offset>Up Beat
+			eof_beat_push_offset_menu[4].flags = D_DISABLED;	//Push Offset>Up several beats
+			eof_beat_push_offset_menu[5].flags = D_DISABLED;	//Push Offset>Up Measure
 		}
 //Beat>Reset offset to zero validation
 		if(eof_song->beat[0]->pos > 0)
@@ -405,14 +439,6 @@ void eof_prepare_beat_menu(void)
 			eof_beat_menu[8].flags = D_DISABLED;
 		}
 //Beat>Anchor Beat and Toggle Anchor validation
-		if(eof_beat_is_mandatory_anchor(eof_song, eof_selected_beat))
-		{	//If the selected beat is required to be an anchor
-			eof_beat_menu[10].flags = D_DISABLED;	//Toggle anchor
-		}
-		else
-		{
-			eof_beat_menu[10].flags = 0;
-		}
 		if(eof_selected_beat != 0)
 		{	//If the first beat marker is not selected, enable Beat>Anchor Beat and Toggle Anchor
 			eof_beat_menu[9].flags = 0;		//Anchor beat
@@ -420,6 +446,14 @@ void eof_prepare_beat_menu(void)
 		else
 		{
 			eof_beat_menu[9].flags = D_DISABLED;
+		}
+		if(eof_beat_is_mandatory_anchor(eof_song, eof_selected_beat))
+		{	//If the selected beat is required to be an anchor
+			eof_beat_menu[10].flags = D_DISABLED;	//Toggle anchor
+		}
+		else
+		{
+			eof_beat_menu[10].flags = 0;
 		}
 //Beat>Delete Anchor validation
 		if((eof_song->beat[eof_selected_beat]->flags & EOF_BEAT_FLAG_ANCHOR) && (eof_selected_beat != 0))
@@ -476,41 +510,41 @@ void eof_prepare_beat_menu(void)
 		/* lock tempo map */
 		if(eof_song->tags->tempo_map_locked)
 		{
-			eof_beat_menu[16].flags = D_SELECTED;	//Beat>Lock tempo map
+			eof_beat_menu[13].flags = D_SELECTED;	//Beat>Lock tempo map
 		}
 		else
 		{
-			eof_beat_menu[16].flags = 0;
+			eof_beat_menu[13].flags = 0;
 		}
 
 		/* remove mid beat status */
 		if(eof_song->beat[eof_selected_beat]->flags & EOF_BEAT_FLAG_MIDBEAT)
 		{	//If the selected beat has the mid beat flag set
-			eof_beat_menu[17].flags = 0;	//Remove mid-beat status
+			eof_beat_menu[14].flags = 0;	//Remove mid-beat status
 		}
 		else
 		{
-			eof_beat_menu[17].flags = D_DISABLED;
+			eof_beat_menu[14].flags = D_DISABLED;
 		}
 
 		if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
 		{	//If a pro guitar/bass track is active
-			eof_beat_menu[22].flags = 0;	//Beat>Rocksmith>
-			eof_beat_events_menu[3].text = eof_beat_events_menu_place_section_text_pg;	//Show this menu function without the SHIFT+E shortcut, since it's used for placing Rocksmith Events if a pro guitar track is active
+			eof_beat_menu[18].flags = 0;	//Beat>Rocksmith>
+			eof_beat_menu[19].text = eof_beat_events_menu_place_section_text_pg;	//Show the "place section" menu function without the SHIFT+E shortcut, since it's used for placing Rocksmith Events if a pro guitar track is active
 			if(eof_selected_track == EOF_TRACK_PRO_GUITAR_B)
 			{	//The trainer event system is not compatible with the bonus track
-				eof_beat_menu[23].flags = D_DISABLED;
+				eof_beat_events_menu[6].flags = D_DISABLED;
 			}
 			else
 			{
-				eof_beat_menu[23].flags = 0;	//Place Trainer Event
+				eof_beat_events_menu[6].flags = 0;	//Place Trainer Event
 			}
 		}
 		else
 		{
-			eof_beat_events_menu[3].text = eof_beat_events_menu_place_section_text_non_pg;	//In a non pro guitar track, SHIFT+E will invoke the "Place section" function
-			eof_beat_menu[22].flags = D_DISABLED | D_HIDDEN;
-			eof_beat_menu[23].flags = D_DISABLED | D_HIDDEN;
+			eof_beat_menu[18].flags = D_DISABLED | D_HIDDEN;
+			eof_beat_menu[19].text = eof_beat_events_menu_place_section_text_non_pg;	//In a non pro guitar track, SHIFT+E will invoke the "Place section" function
+			eof_beat_events_menu[6].flags = D_DISABLED | D_HIDDEN;
 		}
 //Re-flag the active Time Signature for the selected beat
 		if(eof_song->beat[eof_selected_beat]->flags & EOF_BEAT_FLAG_START_4_4)
@@ -546,13 +580,13 @@ void eof_prepare_beat_menu(void)
 		{
 			if((eof_song->beat[i]->flags & EOF_BEAT_FLAG_START_4_4) || (eof_song->beat[i]->flags & EOF_BEAT_FLAG_START_3_4) || (eof_song->beat[i]->flags & EOF_BEAT_FLAG_START_5_4) || (eof_song->beat[i]->flags & EOF_BEAT_FLAG_START_6_4) || (eof_song->beat[i]->flags & EOF_BEAT_FLAG_CUSTOM_TS))
 			{
-				(void) ustrcpy(eof_ts_menu_off_text, "No Change");
+				(void) ustrzcpy(eof_ts_menu_off_text, sizeof(eof_ts_menu_off_text), "No Change");
 				break;
 			}
 		}
 		if(i == eof_selected_beat)
 		{
-			(void) ustrcpy(eof_ts_menu_off_text, "&Off");
+			(void) ustrzcpy(eof_ts_menu_off_text, sizeof(eof_ts_menu_off_text), "&Off");
 		}
 //Re-flag the active Key Signature for the selected beat
 		for(i = 0; i < 16; i++)
@@ -579,13 +613,13 @@ void eof_prepare_beat_menu(void)
 		{
 			if(eof_song->beat[i]->flags & EOF_BEAT_FLAG_KEY_SIG)
 			{
-				(void) ustrcpy(eof_ks_menu_off_text, "No Change");
+				(void) ustrzcpy(eof_ks_menu_off_text, sizeof(eof_ks_menu_off_text), "No Change");
 				break;
 			}
 		}
 		if(i == eof_selected_beat)
 		{
-			(void) ustrcpy(eof_ks_menu_off_text, "&Off");
+			(void) ustrzcpy(eof_ks_menu_off_text, sizeof(eof_ks_menu_off_text), "&Off");
 		}
 
 		if((eof_selected_beat + 1 < eof_song->beats) && (eof_song->beat[eof_selected_beat + 1]->ppqn != eof_song->beat[eof_selected_beat]->ppqn))
@@ -597,24 +631,23 @@ void eof_prepare_beat_menu(void)
 			eof_beat_halve_bpm_menu[0].flags = 0;
 		}
 
-		if(eof_check_for_anchors_between_selected_beat_and_seek_pos() || (eof_song->beat[eof_selected_beat]->pos == eof_music_pos.value - eof_av_delay))
+		if(eof_check_for_anchors_between_selected_beat_and_seek_pos() || (eof_song->beat[eof_selected_beat]->pos == EOF_SEEK_POS))
 		{	//If there are anchors between the selected beat and seek position, or the selected beat is at the seek position already
-			eof_beat_menu[18].flags = D_DISABLED;	//Move to seek pos
+			eof_beat_menu[15].flags = D_DISABLED;	//Move to seek pos
 		}
 
 		if(eof_song->tags->tempo_map_locked)
 		{	//If the chart's tempo map is locked, disable various beat operations
-			eof_beat_menu[4].flags = D_DISABLED;	//Add
-			eof_beat_menu[5].flags = D_DISABLED;	//Delete
-			eof_beat_menu[6].flags = D_DISABLED;	//Push offset back
-			eof_beat_menu[7].flags = D_DISABLED;	//Push offset up
-			eof_beat_menu[8].flags = D_DISABLED;	//Reset offset to zero
-			eof_beat_menu[9].flags = D_DISABLED;	//Anchor
+			eof_beat_menu[6].flags = D_DISABLED;		//Add
+			eof_beat_menu[7].flags = D_DISABLED;		//Delete
+			eof_beat_menu[8].flags = D_DISABLED;		//Reset offset to zero
+			eof_beat_menu[9].flags = D_DISABLED;		//Anchor
 			eof_beat_menu[10].flags = D_DISABLED;	//Toggle anchor
 			eof_beat_menu[11].flags = D_DISABLED;	//Delete anchor
 			eof_beat_menu[12].flags = D_DISABLED;	//Anchor measures
-			eof_beat_menu[14].flags = D_DISABLED;	//Paste tempo map
-			eof_beat_menu[18].flags = D_DISABLED;	//Move to seek pos
+			eof_beat_menu[15].flags = D_DISABLED;	//Move to seek pos
+			eof_beat_tempo_map_menu[1].flags = D_DISABLED;	//Tempo Map>Paste tempo map
+			eof_beat_menu[4].flags = D_DISABLED;		//Push Offset>
 
 			eof_beat_bpm_menu[0].flags = D_DISABLED;	//BPM>BPM change
 			eof_beat_bpm_menu[1].flags = D_DISABLED;	//BPM>Reset BPM
@@ -664,6 +697,12 @@ void eof_prepare_beat_menu(void)
 				eof_menu_beat_events_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		//For the Rocksmith focus Beat>Events>Copy from menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_beat_events_copy_menu[0].flags = eof_menu_beat_events_copy_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_beat_events_copy_menu[1].flags = eof_menu_beat_events_copy_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_beat_events_copy_menu[2].flags = eof_menu_beat_events_copy_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_beat_events_copy_menu[3].flags = eof_menu_beat_events_copy_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_beat_events_copy_menu[4].flags = eof_menu_beat_events_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
 	}//If a song is loaded
 }
 
@@ -1074,6 +1113,109 @@ int eof_menu_beat_push_offset_back_menu(void)
 	return eof_menu_beat_push_offset_back(&undo_made);
 }
 
+int eof_menu_beat_push_offset_back_number_beats(unsigned long number)
+{
+	unsigned ctr;
+	char undo_made = 0;
+	int success = 1;
+	unsigned long beat_length;
+
+	if(!eof_song)
+		return 0;
+	if(eof_song->tags->tempo_map_locked)	//If the chart's tempo map is locked
+		return 0;							//Return without making changes
+	if(eof_song->beats < 2)
+		return 0;	//Error condition
+
+	beat_length = eof_song->beat[1]->pos - eof_song->beat[0]->pos;	//The length of the first beat
+
+	if(eof_song->beat[0]->pos >= (number * beat_length))
+	{	//If there is enough time before the first beat to insert the specified number of beats
+		for(ctr = 0; ctr < number; ctr++)
+		{	//For each of the beats that need to be added
+			if(!eof_menu_beat_push_offset_back(&undo_made))
+			{	//If the beat was not sucessfully prepended to the beginning of the chart
+				allegro_message("Failed to add beats");
+				success = 0;
+				break;
+			}
+			eof_song->beat[1]->flags &= ~EOF_BEAT_FLAG_ANCHOR;	//Remove the anchor from the former first beat
+		}
+		eof_beat_stats_cached = 0;					//Mark the cached beat stats as not current
+		return success;	//Return success or error status appropriately
+	}
+	return 0;	//Error
+}
+
+int eof_menu_beat_push_offset_back_measure(void)
+{
+	unsigned num = 4, den = 4;
+	unsigned long selected_beat_backup;
+
+	(void) eof_get_ts(eof_song, &num, &den, 0);	//Get the time signature in effect on the first beat, or assume 4/4 if none is defined
+
+	if(eof_menu_beat_push_offset_back_number_beats(num))
+	{	//If one measure's worth of beats were able to be added (an undo state will have been made)
+		selected_beat_backup = eof_selected_beat;			//Remember the original selected beat
+		eof_selected_beat = 0;							//Ensure the time signature is applied to the new first beat
+		eof_menu_beat_apply_ts_logic(num, den, 1, 0);		//Apply that time signature, don't make another undo state
+		eof_selected_beat = num;						//Ensure the time signature is removed from the original first beat
+		eof_menu_beat_ts_off_logic(0);					//Remove that time signature, don't make another undo state
+		eof_selected_beat = selected_beat_backup + num;	//Restore the original selected beat, taking the new number of beats into account
+	}
+	return 1;
+}
+
+char eof_push_beat_dialog_string[60] = {0};
+DIALOG eof_push_several_beat_dialog[] =
+{
+	/* (proc)                           (x) (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)           (dp2)    (dp3) */
+	{ eof_window_proc,          0,  48,  300, 106, 2,   23,  0,    0,      0,   0,   eof_push_beat_dialog_string, NULL, NULL },
+	{ d_agup_text_proc,        12,  84,    64,  8,   2,   23,  0,    0,      0,   0,   "This number of beats:",    NULL, NULL },
+	{ eof_verified_edit_proc,154, 80,    26,  20,  2,   23,  0,    0,      2,   0,   eof_etext,              "0123456789", NULL },
+	{ d_agup_button_proc,    12, 112,  84,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                   NULL, NULL },
+	{ d_agup_button_proc,   111,112,  78,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Cancel",               NULL, NULL },
+	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL },
+};
+
+int eof_menu_beat_push_offset_back_several_beats(void)
+{
+	long count = 0;
+	unsigned long beat_length, max;
+
+	if(!eof_song || !eof_song_loaded)
+		return 1;
+	if(eof_song->tags->tempo_map_locked)	//If the chart's tempo map is locked
+		return 1;							//Return without making changes
+
+	eof_cursor_visible = 0;
+	eof_render();
+	eof_color_dialog(eof_push_several_beat_dialog, gui_fg_color, gui_bg_color);
+	eof_conditionally_center_dialog(eof_push_several_beat_dialog);
+
+	beat_length = eof_song->beat[1]->pos - eof_song->beat[0]->pos;	//The length of the first beat
+	max = eof_song->beat[0]->pos / beat_length;	//The most number of beats that can be inserted before the current first beat's position
+	snprintf(eof_push_beat_dialog_string, sizeof(eof_push_beat_dialog_string) - 1, "Push offset back (%lu max)", max);
+	eof_etext[0] = '\0';	//Empty the input field
+	if(eof_popup_dialog(eof_push_several_beat_dialog, 2) == 3)	//User hit OK
+	{
+		count = atol(eof_etext);
+
+		if((count <= 0) || (count > max))
+		{	//An invalid number was specified
+			allegro_message("Invalid number of beats");
+		}
+		else
+		{
+			(void) eof_menu_beat_push_offset_back_number_beats(count);
+		}
+	}
+	eof_cursor_visible = 1;
+	eof_pen_visible = 1;
+	eof_show_mouse(screen);
+	return 1;
+}
+
 void eof_menu_beat_push_offset_up_logic(void)
 {
 	unsigned long i;
@@ -1084,6 +1226,7 @@ void eof_menu_beat_push_offset_up_logic(void)
 	}
 	eof_song_delete_beat(eof_song, eof_song->beats - 1);
 	eof_song->tags->ogg[0].midi_offset = eof_song->beat[0]->pos;
+	eof_song->beat[0]->flags |= EOF_BEAT_FLAG_ANCHOR;	//Ensure the first beat is anchored
 	eof_move_text_events(eof_song, 0, 1, -1);
 	eof_beat_stats_cached = 0;	//Mark the cached beat stats as not current
 	eof_fixup_notes(eof_song);
@@ -1098,6 +1241,151 @@ int eof_menu_beat_push_offset_up(void)
 
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 	eof_menu_beat_push_offset_up_logic();
+	eof_fixup_notes(eof_song);
+	return 1;
+}
+
+int eof_menu_beat_push_offset_up_number_beats(unsigned long number)
+{
+	int success = 1;
+	unsigned long beat_count, ctr;
+
+	if(!eof_song)
+		return 1;
+	if(eof_song->tags->tempo_map_locked)	//If the chart's tempo map is locked
+		return 1;							//Return without making changes
+	if(eof_song->beats < 3)
+		return 0;		//Don't allow removing any beats unless there would be at least two left
+
+	if(number <= eof_song->beats - 2)
+	{	//If there are enough beats to remove the specified number of beats
+		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+		for(ctr = 0; ctr < number; ctr++)
+		{	//For each of the beats that need to be removed
+			beat_count = eof_song->beats;		//Remember how many beats there were before removing one
+			eof_menu_beat_push_offset_up_logic();
+			if(beat_count <= eof_song->beats)
+			{	//If eof_menu_beat_push_offset_up_logic() did not remove one beat
+				allegro_message("Failed to remove beats");
+				success = 0;
+				break;
+			}
+		}
+
+		eof_beat_stats_cached = 0;		//Mark the cached beat stats as not current
+		eof_fixup_notes(eof_song);
+
+		return success;	//Return success or error status appropriately
+	}
+	return 0;	//Error
+}
+
+int eof_menu_beat_push_offset_up_measure(void)
+{
+	unsigned num = 4, den = 4;
+	unsigned long selected_beat_backup;
+
+	if(!eof_song)
+		return 1;
+	if(eof_song->tags->tempo_map_locked)	//If the chart's tempo map is locked
+		return 1;							//Return without making changes
+
+	selected_beat_backup = eof_selected_beat;		//Remember the original selected beat
+	(void) eof_get_ts(eof_song, &num, &den, 0);		//Get the time signature in effect on the first beat, or assume 4/4 if none is defined
+
+	if(eof_menu_beat_push_offset_up_number_beats(num))
+	{	//If one measure's worth of beats were able to be removed (an undo state will have been made)
+		eof_selected_beat = 0;						//Ensure the time signature is applied to the new first beat
+		eof_menu_beat_apply_ts_logic(num, den, 1, 0);	//Apply that time signature, don't make another undo state
+		if(selected_beat_backup < num)
+		{	//If the beat that was selected has been removed
+			eof_selected_beat = 0;	//Select the now first beat
+		}
+		else
+		{
+			eof_selected_beat = selected_beat_backup - num;	//Otherwise re-select the originally selected beat taking into account the new numbering
+		}
+	}
+
+	return 1;
+}
+
+int eof_menu_beat_push_offset_up_several_beats(void)
+{
+	long count = 0;
+	EOF_PRO_GUITAR_TRACK *tp;
+	unsigned long max, first_note_pos = ULONG_MAX, ctr, notepos, first_populated_beat = ULONG_MAX;
+
+	if(!eof_song || !eof_song_loaded)
+		return 1;
+	if(eof_song->tags->tempo_map_locked)	//If the chart's tempo map is locked
+		return 1;							//Return without making changes
+	if(eof_song->beats < 3)
+		return 0;		//Don't allow removing any beats unless there would be at least two left
+
+	eof_cursor_visible = 0;
+	eof_render();
+	eof_color_dialog(eof_push_several_beat_dialog, gui_fg_color, gui_bg_color);
+	eof_conditionally_center_dialog(eof_push_several_beat_dialog);
+
+	//Find the earliest note in the project, and which beat that is in
+	eof_sort_notes(eof_song);
+	for(ctr = 1; ctr < eof_song->tracks; ctr++)
+	{	//For each track
+		if(eof_get_track_size(eof_song, ctr))
+		{	//If there are any notes in this track
+			if(eof_track_is_pro_guitar_track(eof_song, ctr))
+			{	//If this is a pro guitar track
+				tp = eof_song->pro_guitar_track[eof_song->track[ctr]->tracknum];
+				notepos = ULONG_MAX;	//Allow for the possibility of a track with a tech note but no normal note
+				if(tp->pgnotes)
+				{	//If there are any normal notes in the track
+					notepos = tp->pgnote[0]->pos;		//Get the position of the first one
+				}
+				if(tp->technotes && (tp->technote[0]->pos < notepos))
+				{	//If there are any tech notes in the track
+					notepos = tp->technote[0]->pos;		//If the first tech note is earlier, or there are no normal notes, use its position
+				}
+			}
+			else
+			{	//This is not a pro guitar track
+				notepos = eof_get_note_pos(eof_song, ctr, 0);	//Get the position of the first note in the track
+			}
+			if(notepos < first_note_pos)
+				first_note_pos = notepos;	//Track the earliest of all the tracks' notes
+		}
+	}
+	if(first_note_pos < ULONG_MAX)
+	{	//If there is any note in the project
+		first_populated_beat = eof_get_beat(eof_song, first_note_pos);	//Find the beat containing the earliest note
+	}
+
+	max = eof_song->beats - 2;
+	if(first_populated_beat != ULONG_MAX)
+	{	//If there are notes that could get truncated from the project
+		snprintf(eof_push_beat_dialog_string, sizeof(eof_push_beat_dialog_string) - 1, "Push offset up (%lu max, %lu until losing notes)", max, first_populated_beat);
+	}
+	else
+	{
+		snprintf(eof_push_beat_dialog_string, sizeof(eof_push_beat_dialog_string) - 1, "Push offset up (%lu max)", max);
+	}
+	eof_etext[0] = '\0';	//Empty the input field
+	if(eof_popup_dialog(eof_push_several_beat_dialog, 2) == 3)	//User hit OK
+	{
+		count = atol(eof_etext);
+
+		if(count <= 0)
+		{	//An invalid number was specified
+			allegro_message("Invalid number of beats");
+		}
+		else
+		{
+			(void) eof_menu_beat_push_offset_up_number_beats(count);
+		}
+	}
+	eof_cursor_visible = 1;
+	eof_pen_visible = 1;
+	eof_show_mouse(screen);
 	return 1;
 }
 
@@ -1285,7 +1573,7 @@ int eof_menu_beat_move_to_seek_pos(void)
 		return 1;							//Return without making changes
 	if(!eof_beat_num_valid(eof_song, eof_selected_beat))
 		return 1;							//Logic error
-	if(eof_song->beat[eof_selected_beat]->pos == eof_music_pos.value - eof_av_delay)
+	if(eof_song->beat[eof_selected_beat]->pos == EOF_SEEK_POS)
 		return 1;							//The seek position is at the selected beat's position already
 	if(eof_check_for_anchors_between_selected_beat_and_seek_pos())
 		return 1;							//Don't allow this function to move the selected beat through an anchor
@@ -1293,12 +1581,12 @@ int eof_menu_beat_move_to_seek_pos(void)
 	if(eof_note_auto_adjust)
 		(void) eof_menu_edit_cut(0, 1);	//Save auto-adjust data for the entire chart
 
-	diff = eof_music_pos.value - eof_av_delay - eof_song->beat[eof_selected_beat]->fpos;	//The additive time differential between the beat's original and new positions
+	diff = EOF_SEEK_POS - eof_song->beat[eof_selected_beat]->fpos;	//The additive time differential between the beat's original and new positions
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	eof_song->beat[eof_selected_beat]->pos = eof_song->beat[eof_selected_beat]->fpos = eof_music_pos.value - eof_av_delay;	//Update the selected beat's position
+	eof_song->beat[eof_selected_beat]->pos = eof_song->beat[eof_selected_beat]->fpos = EOF_SEEK_POS;	//Update the selected beat's position
 	if(eof_selected_beat == 0)
 	{	//If it was the first beat marker that was altered
-		eof_song->tags->ogg[0].midi_offset = eof_music_pos.value - eof_av_delay;	//Update the chart delay
+		eof_song->tags->ogg[0].midi_offset = EOF_SEEK_POS;	//Update the chart delay
 		for(i = 1; i < eof_song->beats; i++)
 		{	//For each of the remaining beats
 			eof_song->beat[i]->fpos += diff;	//Move them by the same amount the first beat was moved
@@ -1621,7 +1909,7 @@ int eof_menu_beat_all_events(void)
 	eof_all_events_dialog[1].d1 = 0;
 	for(ctr = 0, count = 0; ctr < eof_song->text_events; ctr++)
 	{	//For each text event in the project
-		if(eof_get_text_event_pos(eof_song, ctr) > eof_music_pos.value - eof_av_delay)
+		if(eof_get_text_event_pos(eof_song, ctr) > EOF_SEEK_POS)
 			break;	//If this text event and all subsequent ones occur after the seek position, stop processing text events
 
 		if(eof_event_is_not_filtered_from_listing(ctr))
@@ -1725,6 +2013,11 @@ int eof_menu_beat_all_events(void)
 
 int eof_menu_beat_events(void)
 {
+	unsigned long i, count = 0;
+
+	if(!eof_song)
+		return 1;	//Error
+
 	eof_cursor_visible = 0;
 	eof_render();
 	eof_color_dialog(eof_events_dialog, gui_fg_color, gui_bg_color);
@@ -1737,6 +2030,20 @@ int eof_menu_beat_events(void)
 	{
 		eof_events_dialog[5].dp = no_notice;	//Otherwise remove the warning
 	}
+
+	//Pre-select the first event on the selected beat that is in the active track, if any
+	for(i = 0; i < eof_song->text_events; i++)
+	{
+		if((eof_song->text_event[i]->flags & EOF_EVENT_FLAG_FLOATING_POS) || (eof_song->text_event[i]->pos != eof_selected_beat))
+			continue;	//If this text event has a floating position or isn't on the selected beat, skip it
+		if(eof_song->text_event[i]->track == eof_selected_track)
+		{	//If this event is in the active track
+			eof_events_dialog[1].d1 = count;	//Select this event in the list
+			break;
+		}
+		count++;
+	}
+
 	if(eof_popup_dialog(eof_events_dialog, 0) == 4)
 	{
 	}
@@ -2216,12 +2523,15 @@ void eof_add_or_edit_text_event(EOF_TEXT_EVENT *ptr, unsigned long flags, char *
 	EOF_TEXT_EVENT temp = {{0}, 0, 0, 0, 0, 0};
 	unsigned long newflags = 0;
 	unsigned long newtrack = 0;
+	char addnew = 0;
 
 	if(!ptr)
 	{	//If a new event is to be added
 		ptr = &temp;
 		ptr->flags = flags;
 		eof_events_add_dialog[0].dp = eof_events_add_dialog_string1;	//Update the dialog window title to reflect that a new event is being added
+		addnew = 1;	//Remember that a new event is being added
+		eof_events_add_dialog[3].flags = (eof_last_new_event_track_specific_status ? D_SELECTED : 0);	//Initialize the "specific to track" checkbox to the state it was last in when an event was added
 	}
 	else
 	{	//An existing event is being edited
@@ -2286,7 +2596,7 @@ void eof_add_or_edit_text_event(EOF_TEXT_EVENT *ptr, unsigned long flags, char *
 	{	//Otherwise clear it
 		eof_events_add_dialog[7].flags = 0;
 	}
-	(void) ustrcpy(eof_etext, ptr->text);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), ptr->text);
 
 	//Run and process the dialog results
 	eof_color_dialog(eof_events_add_dialog, gui_fg_color, gui_bg_color);
@@ -2334,6 +2644,10 @@ void eof_add_or_edit_text_event(EOF_TEXT_EVENT *ptr, unsigned long flags, char *
 			}
 			newtrack = eof_selected_track;
 		}
+		if(addnew)
+		{	//If a new event was added
+			eof_last_new_event_track_specific_status = ((eof_events_add_dialog[3].flags == D_SELECTED) ? 1 : 0);	//Remember whether the "specific to track" option was used
+		}
 
 		if(eof_check_string(eof_etext) && (ustrcmp(ptr->text, eof_etext) || (newtrack != ptr->track) || (newflags != ptr->flags)))
 		{	//If the user entered any nonspace characters, and (in the case of editing an existing event) any of the fields were altered
@@ -2349,7 +2663,7 @@ void eof_add_or_edit_text_event(EOF_TEXT_EVENT *ptr, unsigned long flags, char *
 			}
 			else
 			{	//Otherwise edit the existing event
-				(void) ustrcpy(ptr->text, effective_text);
+				(void) ustrzcpy(ptr->text, sizeof(ptr->text), effective_text);
 				ptr->track = newtrack;
 				ptr->flags = newflags;
 			}
@@ -2372,6 +2686,7 @@ void eof_add_or_edit_floating_text_event_at_timestamp(EOF_TEXT_EVENT *ptr, unsig
 {
 	EOF_TEXT_EVENT temp = {{0}, 0, 0, 0, 0, 0};
 	unsigned long newtrack = 0, newpos = 0;
+	char addnew = 0;
 
 	if(!ptr)
 	{	//If a new event is to be added
@@ -2413,8 +2728,10 @@ void eof_add_or_edit_floating_text_event_at_timestamp(EOF_TEXT_EVENT *ptr, unsig
 	else
 	{
 		(void) snprintf(eof_etext2, sizeof(eof_etext2) - 1, "%lu", timestamp);	//Initialize the event's time field with the specified position
+		addnew = 1;	//Remember that a new event is being added
+		eof_floating_events_add_dialog[5].flags = (eof_last_new_event_track_specific_status ? D_SELECTED : 0);	//Initialize the "specific to track" checkbox to the state it was last in when an event was added
 	}
-	(void) ustrcpy(eof_etext, ptr->text);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), ptr->text);
 
 	//Run and process the dialog results
 	eof_color_dialog(eof_floating_events_add_dialog, gui_fg_color, gui_bg_color);
@@ -2426,6 +2743,10 @@ void eof_add_or_edit_floating_text_event_at_timestamp(EOF_TEXT_EVENT *ptr, unsig
 		if(eof_floating_events_add_dialog[5].flags & D_SELECTED)
 		{	//User opted to make this a track specific event
 			newtrack = eof_selected_track;
+		}
+		if(addnew)
+		{	//If a new event was added
+			eof_last_new_event_track_specific_status = ((eof_floating_events_add_dialog[5].flags == D_SELECTED) ? 1 : 0);	//Remember whether the "specific to track" option was used
 		}
 		newpos = atol(eof_etext2);
 
@@ -2443,7 +2764,7 @@ void eof_add_or_edit_floating_text_event_at_timestamp(EOF_TEXT_EVENT *ptr, unsig
 			}
 			else
 			{	//Otherwise edit the existing event
-				(void) ustrcpy(ptr->text, effective_text);
+				(void) ustrzcpy(ptr->text, sizeof(ptr->text), effective_text);
 				ptr->pos = newpos;
 				ptr->track = newtrack;
 			}
@@ -2454,7 +2775,7 @@ void eof_add_or_edit_floating_text_event_at_timestamp(EOF_TEXT_EVENT *ptr, unsig
 
 void eof_add_or_edit_floating_text_event(EOF_TEXT_EVENT *ptr, unsigned long flags, char *undo_made)
 {
-	eof_add_or_edit_floating_text_event_at_timestamp(ptr, eof_music_pos.value - eof_av_delay, flags, undo_made);
+	eof_add_or_edit_floating_text_event_at_timestamp(ptr, EOF_SEEK_POS, flags, undo_made);
 }
 
 unsigned long eof_events_dialog_delete_events_count(void)
@@ -2934,7 +3255,7 @@ int eof_menu_beat_adjust_bpm(double amount)
 	if(eof_song->tags->tempo_map_locked)
 		return 1;	//Return without changing anything if the chart's tempo map is locked
 
-	targetbeat = eof_get_beat(eof_song, eof_music_pos.value - eof_av_delay);	//Identify the beat at or before the seek position
+	targetbeat = eof_get_beat(eof_song, EOF_SEEK_POS);	//Identify the beat at or before the seek position
 	if(!eof_beat_num_valid(eof_song, targetbeat))
 	{	//If the seek position is outside the scope of the chart
 		targetbeat = 0;	//Identify the first beat as the target
@@ -3133,7 +3454,7 @@ int eof_rocksmith_section_dialog_add(void)
 	unsigned long flags = 0, newflags = 0, ctr;
 	unsigned char track = 0, newtrack = 0;	//By default, new sections won't be track specific
 	char *emptystring = "";
-	char *string = emptystring, *newstring;
+	char *string = emptystring, *newstring, addnew = 0;
 	EOF_TEXT_EVENT *ptr = NULL;
 
 	eof_cursor_visible = 0;
@@ -3178,6 +3499,8 @@ int eof_rocksmith_section_dialog_add(void)
 	else
 	{	//Otherwise update the dialog window title to reflect that a new section is being added
 		eof_rocksmith_section_dialog[0].dp = eof_rocksmith_section_dialog_string1;
+		addnew = 1;	//Remember that a new event is being added
+		eof_rocksmith_section_dialog[3].flags = (eof_last_new_event_track_specific_status ? D_SELECTED : 0);	//Initialize the "specific to track" checkbox to the state it was last in when an event was added
 	}
 
 	if(eof_popup_dialog(eof_rocksmith_section_dialog, 0) == 4)
@@ -3187,6 +3510,10 @@ int eof_rocksmith_section_dialog_add(void)
 		if(eof_rocksmith_section_dialog[2].flags == D_SELECTED)
 		{	//If the user also opted to add it as a RS phrase
 			newflags |= EOF_EVENT_FLAG_RS_PHRASE;	//The event will be both a RS phrase and a RS section
+		}
+		if(addnew)
+		{	//If a new event was added
+			eof_last_new_event_track_specific_status = ((eof_rocksmith_section_dialog[3].flags == D_SELECTED) ? 1 : 0);	//Remember whether the "specific to track" option was used
 		}
 		if(eof_rocksmith_section_dialog[3].flags == D_SELECTED)
 		{	//If the user also opted to make it specific to the active track
@@ -3198,7 +3525,7 @@ int eof_rocksmith_section_dialog_add(void)
 			eof_prepare_undo(EOF_UNDO_TYPE_NONE);	//Make an undo state
 			if(ptr)
 			{	//If an existing RS section is being edited
-				(void) ustrcpy(ptr->text, newstring);
+				(void) ustrzcpy(ptr->text, sizeof(ptr->text), newstring);
 				ptr->flags = newflags;
 				ptr->track = newtrack;
 			}
@@ -3229,13 +3556,16 @@ int eof_rocksmith_event_dialog_add(void)
 	eof_conditionally_center_dialog(eof_rocksmith_event_dialog);
 
 	(void) snprintf(eof_events_add_dialog_string, sizeof(eof_events_add_dialog_string) - 1, "Specific to %s", eof_song->track[eof_selected_track]->name);
+	eof_rocksmith_event_dialog[2].flags = (eof_last_new_event_track_specific_status ? D_SELECTED : 0);	//Initialize the "specific to track" checkbox to the state it was last in when an event was added
 
 	if(eof_popup_dialog(eof_rocksmith_event_dialog, 0) == 3)
 	{	//User clicked OK
-		eof_prepare_undo(EOF_UNDO_TYPE_NONE);	//Make an undo state
+		eof_prepare_undo(EOF_UNDO_TYPE_NONE);		//Make an undo state
+		eof_last_new_event_track_specific_status = 0;	//Reset this status
 		if(eof_rocksmith_event_dialog[2].flags == D_SELECTED)
 		{	//If the user also opted to make it specific to the active track
 			track = eof_selected_track;
+			eof_last_new_event_track_specific_status = 1;	//Remember that the "specific to track" option was used to add the last event
 		}
 		(void) eof_song_add_text_event(eof_song, eof_selected_beat, eof_rs_predefined_events[eof_rocksmith_event_dialog[1].d1].string, track, EOF_EVENT_FLAG_RS_EVENT, 0);
 		eof_sort_events(eof_song);
@@ -3263,6 +3593,7 @@ int eof_rocksmith_mover_dialog_add(void)
 
 	eof_etext[0] = '\0';
 	(void) snprintf(eof_events_add_dialog_string, sizeof(eof_events_add_dialog_string) - 1, "Specific to %s", eof_song->track[eof_selected_track]->name);
+	eof_mover_add_dialog[3].flags = (eof_last_new_event_track_specific_status ? D_SELECTED : 0);	//Initialize the "specific to track" checkbox to the state it was last in when an event was added
 
 	if(eof_popup_dialog(eof_mover_add_dialog, 2) == 4)
 	{	//User clicked OK
@@ -3274,9 +3605,11 @@ int eof_rocksmith_mover_dialog_add(void)
 		}
 
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);	//Make an undo state
+		eof_last_new_event_track_specific_status = 0;	//Reset this status
 		if(eof_mover_add_dialog[3].flags == D_SELECTED)
 		{	//If the user also opted to make it specific to the active track
 			track = eof_selected_track;
+			eof_last_new_event_track_specific_status = 1;	//Remember that the "specific to track" option was used to add the last event
 		}
 		(void) snprintf(str, sizeof(str) - 1, "moveR%u", number);
 		(void) eof_song_add_text_event(eof_song, eof_selected_beat, str, track, EOF_EVENT_FLAG_RS_PHRASE, 0);
@@ -3594,7 +3927,7 @@ int eof_menu_beat_estimate_bpm(void)
 		eof_log(eof_log_string, 1);
 
 		result = eof_estimate_bpm(eof_music_track, start, end);
-		eof_fix_window_title();
+		eof_window_title_dirty = 1;
 
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tMiniBPM processed %lu samples and determined a tempo of %fBPM", eof_bpm_estimator_sample_count, result);
 		eof_log(eof_log_string, 1);
@@ -3625,7 +3958,7 @@ int eof_menu_beat_estimate_bpm(void)
 		eof_log("Estimating tempo of entire song", 1);
 
 		result = eof_estimate_bpm(eof_music_track, 0, 0);
-		eof_fix_window_title();
+		eof_window_title_dirty = 1;
 
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tMiniBPM processed %lu samples and determined a tempo of %fBPM", eof_bpm_estimator_sample_count, result);
 		eof_log(eof_log_string, 1);
@@ -3634,15 +3967,19 @@ int eof_menu_beat_estimate_bpm(void)
 		eof_clear_input();
 		if(eof_song->tags->tempo_map_locked || (alert(NULL, "Would you like to apply this tempo to the first beat?", NULL, "&Yes", "&No", 'y', 'n') != 1))
 			return D_O_K;	//If the tempo map is locked or the user does not opt to apply the estimated tempo, return immediately
-
-		startbeat = 0;		//The tempo will apply starting with the first beat marker
 	}
 
 	//Apply the detected tempo to the applicable beat and all subsequent beats until the next anchor is found
+	if(eof_note_auto_adjust)
+	{	//If the note auto-adjust preference is enabled
+		(void) eof_menu_edit_cut(0, 1);	//Save auto-adjust data for the entire chart
+	}
+
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 	if(result < DBL_EPSILON)
 		result = DBL_EPSILON;	//Bounds check result to be a positive, nonzero double float value
 	ppqn = 60000000.0 / result;
+	startbeat = 0;		//The tempo will apply starting with the first beat marker
 	eof_song->beat[startbeat]->ppqn = ppqn;	//Apply the tempo to the first beat in the applicable range of beats
 	for(ctr = startbeat + 1; ctr < eof_song->beats; ctr++)
 	{	//For the remaining beats in the project
@@ -3654,6 +3991,12 @@ int eof_menu_beat_estimate_bpm(void)
 	}
 	eof_calculate_beats(eof_song);
 	eof_beat_stats_cached = 0;	//Mark the cached beat stats as not current
+
+	if(eof_note_auto_adjust)
+	{	//If the note auto-adjust preference is enabled
+		(void) eof_menu_edit_cut_paste(0, 1);	//Apply auto-adjust data for the entire chart
+	}
+	eof_fixup_notes(eof_song);
 
 	return D_O_K;
 }
@@ -3828,7 +4171,7 @@ int eof_menu_beat_lock_tempo_map(void)
 {
 	if(eof_song)
 		eof_song->tags->tempo_map_locked ^= 1;	//Toggle this boolean variable
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
@@ -3888,7 +4231,7 @@ int eof_menu_beat_export_beat_timings(void)
 
 	if(eof_popup_dialog(eof_export_beat_timings_dialog, 2) == 5)
 	{	//User clicked OK
-		(void) replace_filename(buffer, eof_song_path, "timings.txt", 1024);	//Obtain the destination filename
+		(void) replace_filename(buffer, eof_song_path, "timings.txt", sizeof(buffer));	//Obtain the destination filename
 		fp = pack_fopen(buffer, "w");
 		if(!fp)
 		{
@@ -4012,6 +4355,16 @@ MENU eof_menu_beat_events_copy_menu[EOF_TRACKS_MAX] =
 	{eof_menu_track_names[10], eof_menu_beat_copy_events_track_11, NULL, 0, NULL},
 	{eof_menu_track_names[11], eof_menu_beat_copy_events_track_12, NULL, 0, NULL},
 	{eof_menu_track_names[12], eof_menu_beat_copy_events_track_13, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_beat_copy_events_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_rs_focus_menu_beat_events_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_beat_copy_events_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_beat_copy_events_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_beat_copy_events_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_beat_copy_events_track_12, NULL, 0, NULL},
 	{eof_menu_track_names[13], eof_menu_beat_copy_events_track_14, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };

@@ -1,5 +1,6 @@
 #include <allegro.h>
 #include "../agup/agup.h"
+#include "../modules/g-idle.h"
 #include "../config.h"
 #include "../main.h"
 #include "../dialog.h"
@@ -18,6 +19,7 @@ MENU eof_help_menu[] =
 	{"&Vocals Tutorial", eof_menu_help_vocals_tutorial, NULL, 0, NULL},
 	{"&Pro Guitar Tutorial", eof_menu_help_pro_guitar_tutorial, NULL, 0, NULL},
 	{"&IMMERROCK Tutorial", eof_menu_help_immerrock_tutorial, NULL, 0, NULL},
+	{"&Smash Drums Tutorial", eof_menu_help_smash_drums_tutorial, NULL, 0, NULL},
 	{"", NULL, NULL, 0, NULL},
 	{"Reset &Display\tShift+F5", eof_reset_display, NULL, 0, NULL},
 	{"Reset audi&O", eof_reset_audio, NULL, 0, NULL},
@@ -213,6 +215,27 @@ int eof_menu_help_immerrock_tutorial(void)
 	return 1;
 }
 
+int eof_menu_help_smash_drums_tutorial(void)
+{
+	if(eof_validate_temp_folder())
+	{	//Ensure the correct working directory and presence of the temporary folder
+		eof_log("\tCould not validate working directory and temp folder", 1);
+		eof_log_cwd();
+		return 1;
+	}
+
+	#ifdef ALLEGRO_WINDOWS
+		(void) eof_system("start smashdrumstutorial\\index.htm");
+	#else
+		#ifdef ALLEGRO_MACOSX
+			(void) eof_system("open smashdrumstutorial/index.htm");
+		#else
+			(void) eof_system("xdg-open smashdrumstutorial/index.htm");
+		#endif
+	#endif
+	return 1;
+}
+
 int eof_menu_help_about(void)
 {
 	eof_cursor_visible = 0;
@@ -228,6 +251,8 @@ int eof_menu_help_about(void)
 
 int eof_reset_display(void)
 {
+	unsigned retry = 5;
+
 	(void) eof_set_display_mode(eof_screen_width, eof_screen_height);
 
 	//Update coordinate related items
@@ -245,6 +270,19 @@ int eof_reset_display(void)
 	{
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 		(void) eof_display_notes_panel();
+	}
+
+	//Re-create the mouse in case it is broken
+	remove_mouse();
+	while(install_mouse() < 0)
+	{	//Try to install the mouse up to 5 times
+		retry--;
+		if(!retry)
+		{
+			allegro_message("Can't set up mouse!  Error: %s",allegro_error);
+			return D_O_K;
+		}
+		Idle(1);	//Brief wait before retry
 	}
 
 	eof_render();
@@ -277,8 +315,24 @@ int eof_reset_audio(void)
 
 int eof_reload_config(void)
 {
+	unsigned current_track = eof_selected_track;
+	unsigned current_diff = eof_note_type;
+
 	eof_default_ini_settings = 0;	//Erase any loaded default INI settings, they will be reloaded
-	eof_load_config("eof.cfg");
+	#ifdef ALLEGRO_LEGACY
+		ALLEGRO_PATH * path = al_get_standard_path(ALLEGRO_USER_SETTINGS_PATH);
+		if(path)
+		{
+			al_set_path_filename(path, "eof.cfg");
+			eof_load_config(al_path_cstr(path, '/'));
+			al_destroy_path(path);
+		}
+	#else
+		eof_load_config("eof.cfg");
+	#endif
+
+	eof_selected_track = current_track;	//Restore the track difficulty that was in effect
+	eof_note_type = current_diff;
 
 	eof_close_menu = 1;			//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
 	return D_O_K;

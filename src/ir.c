@@ -133,7 +133,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 	unsigned long timedivision = EOF_DEFAULT_TIME_DIVISION;	//Unless the project is storing a tempo track, EOF's default time division will be used
 	struct Tempo_change *anchorlist=NULL;	//Linked list containing tempo changes
 	PACKFILE * fp;
-	unsigned long i, j, stringnum, bitmask, deltapos, deltalength, channelctr;
+	unsigned long i, j, stringnum, bitmask, deltapos, deltalength, channelctr, arpeg_pos, arpeg_length;
 	unsigned long delta = 0, nextdeltapos;
 	int channel;
 	int technique_vel[6] = {1, 6, 11, 16, 21, 26};	//Technique markers denote the affected string based on the velocity (ie. low E techniques are written with velocity 1)
@@ -144,7 +144,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 	EOF_MIDI_KS_LIST *kslist;
 	char notetempname[25] = {0};	//The temporary file created to store the binary content for the note MIDI track
 	char tempotempname[30];
-	unsigned char pitchmask, pitches[6] = {0};
+	unsigned char pitchmask, pitches[6] = {0}, arpeg_pitches[6] = {0};
 	char notename[EOF_NAME_LENGTH+1] = {0};
 	char *arrangement_name;
 	char has_stored_tempo;		//Will be set to nonzero if the project contains a stored tempo track, which will affect timing conversion
@@ -203,7 +203,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 	(void) snprintf(tempotempname, sizeof(tempotempname) - 1, "%stempo.tmp", eof_temp_path_s);
 	(void) snprintf(notetempname, sizeof(notetempname) - 1, "%seofnote.tmp", eof_temp_path_s);
 
-	eof_sort_notes(sp);
+	eof_track_sort_notes(sp, track);
 	eof_sort_events(sp);
 	eof_clear_midi_events();
 	memset(eof_midi_note_status,0,sizeof(eof_midi_note_status));	//Clear note status array
@@ -224,7 +224,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 
 		//Look for the next note that will export
 		for(j = i + 1, nextflags = 0; j < eof_get_track_size(sp, track); j++)
-		{	//For each reamining note in the track
+		{	//For each remaining note in the track
 			if(eof_note_applies_to_diff(sp, track, j, diff))
 			{	//If the note is in the target difficulty (static or dynamic as applicable)
 				nextflags = eof_get_note_flags(sp, track, j);	//Get that note's flags
@@ -264,7 +264,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 		{	//If the note being exported is shorter than 1/64
 			if(!nextdeltapos || (nextdeltapos > deltapos + pad))
 			{	//If there is no next note or there is one and it is far away enough
-				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tPadding note #%lu (pos = %lu, deltapos = %lu, length = %lu, delta length = %lu) to %lu delta ticks", i, pos, deltapos, length, deltalength, pad);
+				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tPadding note #%lu (pos = %lu, deltapos = %lu, length = %lu, delta length = %lu) to %lu delta ticks", i, pos, deltapos, length, deltalength, pad);
 				eof_log(eof_log_string, 2);
 				deltalength = pad;
 			}
@@ -284,9 +284,37 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 		{	//For each of the 6 usable strings
 			if((note & bitmask) && !(eof_get_note_ghost(sp, track, i) & bitmask))
 			{	//If this string is used and is not a ghost note
+				(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting string %lu fret %u (pitch %u)", stringnum, tp->note[i]->frets[stringnum], pitches[stringnum]);
+				eof_log(eof_log_string, 2);
 				channel = stringnum;	//IMMERROCK uses channel 0 for the thickest string
-				eof_add_midi_event(deltapos, 0x90, pitches[stringnum], 79, channel);				//Velocity 79 indicates a note pitch definition
+				eof_add_midi_event(deltapos, 0x90, pitches[stringnum], 79, channel);				//Channel 0, channel 1, channel 2, channel 3, channel 4 or channel 5 with velocity 79 indicates a note pitch definition
 				eof_add_midi_event(deltapos + deltalength, 0x80, pitches[stringnum], 79, channel);
+			}
+		}
+
+		//Write arpeggio markers
+		for(j = 0; j < tp->arpeggios; j++)
+		{	//For each arpeggio/handshape phrase in the track
+			if((diff == 0xFF) || (tp->arpeggio[j].difficulty == diff))
+			{	//If all dynamic difficulties are being exported or if the arpeggio is applicable to the track difficulty being exported
+				if(tp->arpeggio[j].start_pos == pos)
+				{	//If the arpeggio begins at the same position as the note being exported
+					arpeg_pos = eof_ConvertToDeltaTime(pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
+					arpeg_length = eof_ConvertToDeltaTime(tp->arpeggio[j].end_pos, anchorlist, tslist, timedivision, 0, has_stored_tempo) - arpeg_pos;	//Get the MIDI timings for this arpeggio
+					(void) eof_get_midi_pitches(sp, track, i, arpeg_pitches, 1);	//Re-detect the pitches for the gems in the note, including those for ghosted gems
+					for(stringnum = 0, bitmask = 1; stringnum < 6; stringnum++, bitmask <<= 1)
+					{	//For each of the 6 usable strings
+						if(note & bitmask)
+						{	//If this string is used (ghost gems included, as is typical for the chord at the base of an arpeggio/handshape marker)
+							(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting arpeggio marker for string %lu fret %u (pitch %u)", stringnum, tp->note[i]->frets[stringnum], arpeg_pitches[stringnum]);
+							eof_log(eof_log_string, 2);
+							channel = stringnum + tp->numstrings;	//IMMERROCK uses channel # (string count + 0) for the thickest string to indicate a note is part of an arpeggio
+							eof_add_midi_event(arpeg_pos, 0x90, arpeg_pitches[stringnum], 79, channel);				//Channel 0, channel 1, channel 2, channel 3, channel 4 or channel 5 with velocity 79 indicates a note pitch definition
+							eof_add_midi_event(arpeg_pos + arpeg_length, 0x80, arpeg_pitches[stringnum], 79, channel);
+						}
+					}
+					break;	//Stop processing arpeggios for this note
+				}
 			}
 		}
 
@@ -303,43 +331,171 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 
 				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_PALM_MUTE)
 				{	//If this note is palm muted
+					eof_log("\t\t\tExporting note as palm mute", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 12, technique_vel[stringnum], 15, index++);		//Note 12, channel 15 with the string's dedicated velocity number indicates palm mute in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 12, 0, 15, index++);
 				}
 				if((flags & EOF_PRO_GUITAR_NOTE_FLAG_STRING_MUTE) || (tp->note[i]->frets[stringnum] & 0x80))
 				{	//If this note is fully string muted, or this specific string is
+					eof_log("\t\t\tExporting note as string mute", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 13, technique_vel[stringnum], 15, index++);		//Note 13, channel 15 with the string's dedicated velocity number indicates string mute in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 13, 0, 15, index++);
 				}
 				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_HARMONIC)
 				{	//If this note is a natural harmonic
+					eof_log("\t\t\tExporting note as natural harmonic", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 14, technique_vel[stringnum], 15, index++);		//Note 14, channel 15 with the string's dedicated velocity number indicates natural harmonic in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 14, 0, 15, index++);
 				}
 				if(nextflags & (EOF_PRO_GUITAR_NOTE_FLAG_HO | EOF_PRO_GUITAR_NOTE_FLAG_PO))
 				{	//If the NEXT note is a hammer on or a pull off
+					eof_log("\t\t\tExporting note as being followed by HO/PO", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 15, technique_vel[stringnum], 15, index++);		//Note 15, channel 15 with the string's dedicated velocity number indicates hammer on or pull off in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 15, 0, 15, index++);
 				}
 				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_TAP)
 				{	//If this note is tapped
+					eof_log("\t\t\tExporting note as tap", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 17, technique_vel[stringnum], 15, index++);		//Note 17, channel 15 with the string's dedicated velocity number indicates tapping in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 17, 0, 15, index++);
 				}
 				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_DOWN_STRUM)
 				{	//If this note is down strummed/picked
+					eof_log("\t\t\tExporting note as down strum", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 18, technique_vel[stringnum], 15, index++);		//Note 18, channel 15 with the string's dedicated velocity number indicates down strum in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 18, 0, 15, index++);
 				}
 				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_UP_STRUM)
 				{	//If this note is up strummed/picked
+					eof_log("\t\t\tExporting note as up strum", 2);
 					eof_add_midi_event_indexed(deltapos, 0x90, 19, technique_vel[stringnum], 15, index++);		//Note 19, channel 15 with the string's dedicated velocity number indicates up strum in IMMERROCK
 					eof_add_midi_event_indexed(deltapos, 0x80, 19, 0, 15, index++);
 				}
 				if(flags & (EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP | EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN))
 				{	//If this note slides up or down
-					eof_add_midi_event_indexed(deltapos, 0x90, 20, technique_vel[stringnum], 15, index++);		//Note 20, channel 15 with the string's dedicated velocity number indicates slide up or down in IMMERROCK
-					eof_add_midi_event_indexed(deltapos, 0x80, 20, 0, 15, index++);
+					if(flags & EOF_PRO_GUITAR_NOTE_FLAG_LINKNEXT)
+					{	//If the slide note has linknext status, export as a legato slide (next note head is hidden)
+						eof_log("\t\t\tExporting note as legato slide", 2);
+						eof_add_midi_event_indexed(deltapos, 0x90, 20, technique_vel[stringnum], 15, index++);		//Note 20, channel 15 with the string's dedicated velocity number indicates legato slide up or down in IMMERROCK
+						eof_add_midi_event_indexed(deltapos, 0x80, 20, 0, 15, index++);
+					}
+					else
+					{	//Determine which type of slide to export it as
+						unsigned long lowest_fret = eof_get_lowest_fret_value(sp, track, i);
+						unsigned char nextfretnum = 0xFF, slide_end, end_pitch, this_string_slide_end;
+
+						//Determine the end position and pitch of the slide for this string
+						slide_end = tp->note[i]->slideend;
+						if(!(flags & EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION))
+						{	//If this slide's end position is not defined
+							if(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP)
+								slide_end = lowest_fret + 1;	//Assume a 1 fret slide up
+							else
+								slide_end = lowest_fret - 1;	//Assume a 1 fret slide down
+						}
+						if(lowest_fret < slide_end)
+						{	//Upward slide
+							this_string_slide_end = tp->note[i]->frets[stringnum] + (slide_end - lowest_fret);	//Count how many frets higher the slide ends than it starts and add that to the slide's start fret on this string
+							end_pitch = pitches[stringnum] + (slide_end - lowest_fret);						//Determine the end pitch as well
+						}
+						else
+						{	//Downward slide
+							this_string_slide_end = tp->note[i]->frets[stringnum] - (lowest_fret - slide_end);		//Count how many frets lower the slide ends than it starts and subtract that from the slide's start fret on this string
+							end_pitch = pitches[stringnum] - (lowest_fret - slide_end);						//Determine the end pitch accordingly
+						}
+
+						//Look for the next note that will export on this same string, up to 500ms after the note
+						for(j = i + 1; j < tp->notes; j++)
+						{	//For each remaining note in the track
+							if(tp->note[j]->pos > pos + length + 500)
+								break;	//If this note is 500ms or more later than the end of the slide note being examined, stop checking
+							if(eof_note_applies_to_diff(sp, track, j, diff) && (tp->note[j]->note & bitmask))
+							{	//If the note is in the target difficulty (static or dynamic as applicable) and has any notes on the same string
+								nextfretnum = tp->note[j]->frets[stringnum] & 0x7F;	//Record the fret number used on that string of the note
+								break;	//Stop checking notes
+							}
+						}
+						if(this_string_slide_end != nextfretnum)
+						{	//If the chart does not define the expected note with a matching end of slide fret that occurs within 500ms of the end of the slide note
+							//Write the note at the start of the slide as a legato slide
+							eof_log("\t\t\tConverting note to legato slide", 2);
+							eof_add_midi_event_indexed(deltapos, 0x90, 20, technique_vel[stringnum], 15, index++);		//Note 20, channel 15 with the string's dedicated velocity number indicates legato slide up or down in IMMERROCK
+							eof_add_midi_event_indexed(deltapos, 0x80, 20, 0, 15, index++);
+
+							//Export a note defining the end of the slide
+							nextdeltapos = eof_ConvertToDeltaTime(pos + length, anchorlist, tslist, timedivision, 1, has_stored_tempo);	//Calculate the tick position of a note placed at the end of the slide note
+							eof_add_midi_event(nextdeltapos, 0x90, end_pitch, 79, channel);										//Write a note of the minimum acceptable length defining the pitch at the end of the slide
+							eof_add_midi_event(nextdeltapos + pad, 0x80, end_pitch, 79, channel);
+						}
+						else
+						{	//Otherwise export it as a shift slide
+							eof_log("\t\t\tExporting note as shift slide", 2);
+							eof_add_midi_event_indexed(deltapos, 0x90, 21, technique_vel[stringnum], 15, index++);		//Note 21, channel 15 with the string's dedicated velocity number indicates shift slide up or down in IMMERROCK
+							eof_add_midi_event_indexed(deltapos, 0x80, 21, 0, 15, index++);
+						}
+					}
+				}
+				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE)
+				{	//If this note has an unpitched slide
+					unsigned char lowest_fret = eof_get_lowest_fret_value(sp, track, i);	//Determine the fret value of the lowest fretted string
+					unsigned char nextfretnum = 0xFF, slide_end, this_string_slide_end;
+					int midinote = 22;	//By default, assume the unpitched slide goes down
+
+					//Determine the end position and pitch of the slide for this string
+					slide_end = tp->note[i]->unpitchend;
+					if((flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE) && slide_end)
+					{	//If this unpitched slide's end position is defined
+						if(lowest_fret < slide_end)
+						{	//Upward slide
+							this_string_slide_end = tp->note[i]->frets[stringnum] + (slide_end - lowest_fret);	//Count how many frets higher the slide ends than it starts and add that to the slide's start fret on this string
+						}
+						else
+						{	//Downward slide
+							this_string_slide_end = tp->note[i]->frets[stringnum] - (lowest_fret - slide_end);		//Count how many frets lower the slide ends than it starts and subtract that from the slide's start fret on this string
+						}
+
+						//Look for the next note that will export on this same string, up to 500ms after the note
+						for(j = i + 1; j < tp->notes; j++)
+						{	//For each remaining note in the track
+							if(tp->note[j]->pos > pos + length + 500)
+								break;	//If this note is 500ms or more later than the end of the slide note being examined, stop checking
+							if(eof_note_applies_to_diff(sp, track, j, diff) && (tp->note[j]->note & bitmask))
+							{	//If the note is in the target difficulty (static or dynamic as applicable) and has any notes on the same string
+								nextfretnum = tp->note[j]->frets[stringnum] & 0x7F;	//Record the fret number used on that string of the note
+								break;	//Stop checking notes
+							}
+						}
+
+						if(this_string_slide_end == nextfretnum)
+						{	//If the chart defines the expected note with a matching end of slide fret that occurs within 500ms of the end of the unpitched slide note
+							eof_log("\t\t\tExporting note as shift slide", 2);
+							eof_add_midi_event_indexed(deltapos, 0x90, 21, technique_vel[stringnum], 15, index++);		//Note 21, channel 15 with the string's dedicated velocity number indicates shift slide up or down in IMMERROCK
+							eof_add_midi_event_indexed(deltapos, 0x80, 21, 0, 15, index++);
+						}
+						else
+						{	//Otherwise export it as an unpitched slide
+							eof_log("\t\t\tExporting note as unpitched slide", 2);
+							if(lowest_fret < tp->note[i]->unpitchend)
+							{	//If the unpitched slide goes higher than this position
+								midinote = 23;	//The unpitched slide goes up
+							}
+
+							eof_add_midi_event_indexed(deltapos, 0x90, midinote, technique_vel[stringnum], 15, index++);		//Notes 22 and 23, channel 15 with the string's dedicated velocity number indicates slide out and down or up (respectively) in IMMERROCK
+							eof_add_midi_event_indexed(deltapos, 0x80, midinote, 0, 15, index++);
+						}
+					}
+				}
+				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLAP)
+				{	//If this note is slapped
+					eof_log("\t\t\tExporting note as slap", 2);
+					eof_add_midi_event_indexed(deltapos, 0x90, 24, technique_vel[stringnum], 15, index++);		//Note 24, channel 15 with the string's dedicated velocity number indicates slap in IMMERROCK
+					eof_add_midi_event_indexed(deltapos, 0x80, 24, 0, 15, index++);
+				}
+				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_POP)
+				{	//If this note is popped
+					eof_log("\t\t\tExporting note as pop", 2);
+					eof_add_midi_event_indexed(deltapos, 0x90, 25, technique_vel[stringnum], 15, index++);		//Note 25, channel 15 with the string's dedicated velocity number indicates pop in IMMERROCK
+					eof_add_midi_event_indexed(deltapos, 0x80, 25, 0, 15, index++);
 				}
 
 				//Write finger placement markers
@@ -359,6 +515,8 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 					}
 					if((finger > 0) && (finger < 6))
 					{	//If this fingering is valid
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting string %lu fingering %u", stringnum, finger);
+						eof_log(eof_log_string, 2);
 						eof_add_midi_event_indexed(deltapos, 0x90, finger_marker[finger], technique_vel[stringnum], 15, index++);		//The finger's allocated MIDI note, channel 15 with the string's dedicated velocity number indicates which finger is playing the string in IMMERROCK
 						eof_add_midi_event_indexed(deltapos, 0x80, finger_marker[finger], 0, 15, index++);
 						eof_ir_export_midi_wrote_finger_placements = 1;	//Track that at least one finger placement marker was written for this MIDI
@@ -372,12 +530,12 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 					unsigned long bendpoints, firstbend = 0, bendstrength_q;	//Used to parse any bend tech notes that may affect the exported note
 					unsigned long stringdeltalength;		//Will track the length of this specific string's length in delta ticks (taking the stop tech note technique into account if applicable)
 					unsigned long ctr;
-					long nextnote;
 
 					stringdeltalength = eof_ConvertToDeltaTime(pos + tech.length, anchorlist, tslist, timedivision, 0, has_stored_tempo) - deltapos;
 					bendpoints = eof_pro_guitar_note_bitmask_has_bend_tech_note(tp, i, bitmask, &firstbend);	//Count how many bend tech notes overlap this note on the specified string
 					if(!bendpoints)
 					{	//If there are no bend points, write a bend point 1/3 into the note, and one at the note's end position to enforce the bend strength extending all the way to the end
+						eof_log("\t\t\tExporting default bend point", 2);
 						eof_add_midi_pitch_bend_event_qsteps(deltapos + (stringdeltalength / 3), tech.bendstrength_q, channel, index++);
 						eof_add_midi_pitch_bend_event_qsteps(deltapos + stringdeltalength, tech.bendstrength_q, channel, index++);
 					}
@@ -386,10 +544,9 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 						long pre_bend;
 						unsigned long techflags;
 
-						nextnote = eof_fixup_next_pro_guitar_note(tp, i);
-						if(nextnote > 0)
+						if(next > 0)
 						{	//If there was a next note
-							if(pos + length == tp->pgnote[nextnote]->pos)
+							if(pos + length == tp->pgnote[next]->pos)
 							{	//And this note extends all the way to it with no gap in between (this note has linkNext status)
 								length--;	//Shorten the effective note length to ensure that a tech note at the next note's position is detected as affecting that note instead of this one
 							}
@@ -417,6 +574,8 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 							}
 
 							//Write the bend point explicitly at the note's start position regardless of the tech note's actual position
+							(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting pre-bend strength of %lu quarter steps at pos %lums", bendstrength_q, pos);
+							eof_log(eof_log_string, 2);
 							eof_add_midi_pitch_bend_event_qsteps(deltapos, bendstrength_q, channel, index++);
 						}
 
@@ -449,13 +608,18 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 									bendstrength_q = tp->technote[ctr]->bendstrength * 2;		//Obtain the defined bend strength in quarter steps
 								}
 								deltatechpos = eof_ConvertToDeltaTime(tp->technote[ctr]->pos, anchorlist, tslist, timedivision, 1, has_stored_tempo);
+								(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting bend strength of %lu quarter steps at pos %lums", bendstrength_q, tp->technote[ctr]->pos);
+								eof_log(eof_log_string, 2);
 								eof_add_midi_pitch_bend_event_qsteps(deltatechpos, bendstrength_q, channel, index++);
 							}
 						}
 						eof_add_midi_pitch_bend_event_qsteps(deltapos + deltalength, bendstrength_q, channel, index++);	//Enforce the last-defined bend point at the end position of the note so the game reflects it is still in effect up to then
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting bend strength of %lu quarter steps at end of note pos %lums", bendstrength_q, pos + length);
+						eof_log(eof_log_string, 2);
 					}//If there's at least one bend tech note that overlaps the note being exported
+					eof_log("\t\t\tResetting pitch bend to neutral", 2);
+					eof_add_midi_pitch_bend_event(deltapos + deltalength + 1, 8192, channel, index++);	//Set the pitch bend back to neutral 1 delta tick after the end of the note
 				}//If the note is a bend, write all applicable bend points
-				eof_add_midi_pitch_bend_event(deltapos + deltalength + 1, 8192, channel, index++);	//Set the pitch bend back to neutral 1 delta tick after the end of the note
 
 				//Write vibrato
 				if(flags & EOF_PRO_GUITAR_NOTE_FLAG_VIBRATO)
@@ -484,6 +648,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 						eof_add_midi_pitch_bend_event(deltapos + x, 8192 + height, channel, index++);	//Add a pitch bend that is the given value above or below neutral
 */
 
+					eof_log("\t\t\tWriting pitch bend events for vibrato technique", 2);
 					for(timestamp = 0; timestamp < length; timestamp += pitch_bend_spacing)
 					{	//For each time interval of the note being exported
 						x = ((double)timestamp * (double)deltalength) / (double)length;	//Get the delta tick amount into the note that this realtime position is
@@ -507,6 +672,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 							height = (wave_amplitude * y) + 0.5;	//Scale this so that the amplitude of the vibrato bend wave pattern is the specified number of pitch bend units.  Round up to nearest positive integer
 						eof_add_midi_pitch_bend_event(deltapos + x, 8192 + height + bend_amount, channel, index++);	//Add a pitch bend that is the given value above or below neutral
 					}
+					eof_log("\t\t\tResetting pitch bend to neutral", 2);
 					eof_add_midi_pitch_bend_event(deltapos + deltalength + 1, 8192, channel, index++);	//Set the pitch bend back to neutral 1 delta tick after the end of the note
 				}
 			}//If this string is used
@@ -518,6 +684,7 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 			char * tempstring = malloc((size_t)ustrsizez(notename));	//Allocate memory to store a copy of the note name, because chord detection will overwrite notename[] each time it is used
 			if(tempstring != NULL)
 			{	//If allocation was successful
+				eof_log("\t\t\tExporting note name", 2);
 				memcpy(tempstring, notename, (size_t)ustrsizez(notename));	//Copy the string to the newly allocated memory
 				eof_add_midi_text_event(deltapos, tempstring, 1, 0xFFFFFFFF);	//Store the new string in a text event, send 1 for the allocation flag, because the text string is being stored in dynamic memory (provide a high index to ensure it doesn't influence sort order)
 			}
@@ -538,6 +705,8 @@ int eof_export_immerrock_midi(EOF_SONG *sp, unsigned long track, unsigned char d
 	{	//For each hand mode change in the track
 		int mode_marker = tp->handmodechange[i].end_pos ? 29 : 30;	//String mode is marked with note 29, chord mode with note 30
 
+		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tExporting hand mode change marker %lu (%s)", tp->handmodechange[i].end_pos, (tp->handmodechange[i].end_pos == 29 ? "string mode" : "chord mode"));
+		eof_log(eof_log_string, 2);
 		deltapos = eof_ConvertToDeltaTime( tp->handmodechange[i].start_pos, anchorlist, tslist, timedivision, 0, has_stored_tempo);
 		eof_add_midi_event_indexed(deltapos, 0x90, mode_marker, 100, 15, index++);		//Note 29 or 30, channel 15 indicate string hand mode or chord hand mode respectively
 		eof_add_midi_event_indexed(deltapos, 0x80, mode_marker, 0, 15, index++);
@@ -736,13 +905,13 @@ int eof_search_image_files(char *folderpath, char *filenamebase, char *match, un
 
 	//Build the full path to filenamebase.jpg
 	strncpy(filename, filenamebase, sizeof(filename) - 1);
-	(void) replace_extension(filename, filename, "jpg", sizeof(filename) - 1);
-	(void) replace_filename(filepath, folderpath, filename, sizeof(filename) - 1);
+	(void) replace_extension(filename, filename, "jpg", sizeof(filename));
+	(void) replace_filename(filepath, folderpath, filename, sizeof(filename));
 
 	//Test whether filenamebase.[EXT] exists, reflecting any preferred extension passed by the calling function
 	if(preferred_ext)
 	{	//If a preferred file extension was given
-		(void) replace_extension(filepath, filepath, preferred_ext, sizeof(filename) - 1);
+		(void) replace_extension(filepath, filepath, preferred_ext, sizeof(filename));
 		if(exists(filepath))
 		{
 			strncpy(match, filepath, match_arraysize);
@@ -751,7 +920,7 @@ int eof_search_image_files(char *folderpath, char *filenamebase, char *match, un
 	}
 
 	//Test whether filenamebase.jpg exists
-	(void) replace_extension(filepath, filepath, "jpg", sizeof(filename) - 1);
+	(void) replace_extension(filepath, filepath, "jpg", sizeof(filename));
 	if(exists(filepath))
 	{
 		strncpy(match, filepath, match_arraysize);
@@ -759,7 +928,7 @@ int eof_search_image_files(char *folderpath, char *filenamebase, char *match, un
 	}
 
 	//Test whether filenamebase.jpeg exists
-	(void) replace_extension(filepath, filepath, "jpeg", sizeof(filename) - 1);
+	(void) replace_extension(filepath, filepath, "jpeg", sizeof(filename));
 	if(exists(filepath))
 	{
 		strncpy(match, filepath, match_arraysize);
@@ -767,7 +936,7 @@ int eof_search_image_files(char *folderpath, char *filenamebase, char *match, un
 	}
 
 	//Test whether filenamebase.png exists
-	(void) replace_extension(filepath, filepath, "png", sizeof(filename) - 1);
+	(void) replace_extension(filepath, filepath, "png", sizeof(filename));
 	if(exists(filepath))
 	{
 		strncpy(match, filepath, match_arraysize);
@@ -775,7 +944,7 @@ int eof_search_image_files(char *folderpath, char *filenamebase, char *match, un
 	}
 
 	//Test whether filenamebase.tiff exists
-	(void) replace_extension(filepath, filepath, "tiff", sizeof(filename) - 1);
+	(void) replace_extension(filepath, filepath, "tiff", sizeof(filename));
 	if(exists(filepath))
 	{
 		strncpy(match, filepath, match_arraysize);
@@ -1037,7 +1206,7 @@ int eof_pro_guitar_track_set_hand_mode_change_at_timestamp(unsigned long timesta
 	else
 	{	//A new hand mode change is to be added
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-		(void) eof_track_add_section(eof_song, eof_selected_track, EOF_HAND_MODE_CHANGE, 0xFF, timestamp, mode, 0, "");
+		(void) eof_track_add_section(eof_song, eof_selected_track, EOF_HAND_MODE_CHANGE, 0xFF, timestamp, mode, 0, NULL);
 	}
 
 	eof_close_menu = 1;				//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
@@ -1106,6 +1275,7 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 	char *tuning_strings[3] = {"Lead_Tuning=", "Rhythm_Tuning=", "Bass_Tuning="};
 	char *midi_names[3] = {"GGLead.mid", "GGRhythm.mid", "GGBass.mid"};
 	char *trackname_strings[3] = {"TrackName_Lead", "TrackName_Rhythm", "TrackName_Bass"};
+	char *preview_name = "preview.ogg";
 	char *blank_name = "";
 	char numbered_diff[10] = {0};
 	char *diff_name = blank_name;
@@ -1190,22 +1360,22 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 
 	//Build the path to the IMMERROCK folder for this track difficulty
 	//Use song metadata and difficulty level to build the "Artist - Song - Difficulty" string and build a subfolder of that name in the project folder
-	(void) replace_filename(eof_temp_filename, destpath, "", 1024);	//Obtain the destination folder path
+	(void) replace_filename(eof_temp_filename, destpath, "", sizeof(eof_temp_filename));	//Obtain the destination folder path
 	put_backslash(eof_temp_filename);
 	temp_string[0] = '\0';	//Empty this string
 	if(eof_check_string(sp->tags->artist))
 	{	//If the artist of the song is defined
-		(void) ustrcat(temp_string, sp->tags->artist);
+		(void) ustrzcat(temp_string, sizeof(temp_string), sp->tags->artist);
 	}
 	if(eof_check_string(sp->tags->title))
 	{	//If the title of the song is defined
 		if(temp_string[0] != '\0')
-			(void) ustrcat(temp_string, " - ");
-		(void) ustrcat(temp_string, sp->tags->title);
+			(void) ustrzcat(temp_string, sizeof(temp_string), " - ");
+		(void) ustrzcat(temp_string, sizeof(temp_string), sp->tags->title);
 	}
 	if(temp_string[0] == '\0')
 	{	//If there is no defined artist or song title
-		(void) ustrcat(temp_string, "IMMERROCK");	//Use this as the name for the destination folder
+		(void) ustrzcat(temp_string, sizeof(temp_string), "IMMERROCK");	//Use this as the name for the destination folder
 	}
 	if(option == 1)
 	{	//If a single arrangement is being exported, include its name in the export folder name
@@ -1230,20 +1400,20 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 				arrangement_name = sp->track[effective_arrangement]->name;
 			}
 			if(temp_string[0] != '\0')
-				(void) ustrcat(temp_string, " - ");
-			(void) ustrcat(temp_string, arrangement_name);
+				(void) ustrzcat(temp_string, sizeof(temp_string), " - ");
+			(void) ustrzcat(temp_string, sizeof(temp_string), arrangement_name);
 		}
 	}
 	if(diff_name[0] != '\0')
 	{	//If a specific difficulty other than the flattened maximum dynamic difficulty is being exported
 		if(temp_string[0] != '\0')
-			(void) ustrcat(temp_string, " - ");
-		(void) ustrcat(temp_string, diff_name);
+			(void) ustrzcat(temp_string, sizeof(temp_string), " - ");
+		(void) ustrzcat(temp_string, sizeof(temp_string), diff_name);
 	}
 
 	//Build the subfolder if it doesn't already exist
 	eof_build_sanitized_filename_string(temp_string, temp_filename2);	//Filter out characters that can't be used in filenames
-	(void) ustrcat(eof_temp_filename, temp_filename2);	//Append to the destination folder path
+	(void) ustrzcat(eof_temp_filename, sizeof(eof_temp_filename), temp_filename2);	//Append to the destination folder path
 	if(!eof_folder_exists(eof_temp_filename))
 	{	//If the export subfolder doesn't already exist
 		err = eof_mkdir(eof_temp_filename);
@@ -1342,7 +1512,7 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 					}
 				}
 				eof_build_mmssms_string(eventpos, &min, &sec, &ms, NULL);
-				(void) snprintf(temp_string, sizeof(temp_string) - 1, "%u:%u.%u \"\%s\"\n", min, sec, ms, section);	//Use this if IMMERROCK can display section names
+				(void) snprintf(temp_string, sizeof(temp_string) - 1, "%u:%u.%03u \"\%s\"\n", min, sec, ms, section);	//Use this if IMMERROCK can display section names
 				(void) pack_fputs(temp_string, fp);	//Write section entry
 				lasteventpos = eventpos;	//Track the position of the last event that was exported
 				eventswritten++;			//Track how many events were exported
@@ -1362,8 +1532,8 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 
 
 	//Write Lyrics.txt
-	if(sp->vocal_track[0]->lyrics)
-	{	//If there are lyrics, export them in IMMERROCK's LRC variant format
+	if(eof_get_track_diff_size(eof_song, EOF_TRACK_VOCALS, 0))
+	{	//If there are lyrics in the main vocal set, export them in IMMERROCK's LRC variant format
 		EOF_VOCAL_TRACK *tp = sp->vocal_track[0];	//Simplify
 		EOF_LYRIC *temp_lyric = NULL;
 		char newline = 0;
@@ -1372,7 +1542,7 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 
 		hide_pos = last_ending + 3000;
 		temp_lyric = eof_track_add_create_note(sp, EOF_TRACK_VOCALS, 0, hide_pos, 1000, 0, "Hide();");	//Append a temporary control event to hide the lyrics 3 seconds after that ending
-		if(eof_vocal_track_add_line(tp, hide_pos, hide_pos + 1000, 0, 0xFF))
+		if(eof_vocal_track_add_line(tp, hide_pos, hide_pos + 1000, 0, 0, 0))
 			newline = 1;	//Track whether a new lyric line was successfully added to encompass that control event
 
 		qsort(tp->line, (size_t)tp->lines, sizeof(EOF_PHRASE_SECTION), eof_song_qsort_phrase_sections);	//Sort the lyric lines
@@ -1424,7 +1594,7 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 		eof_check_for_immerrock_album_art(eof_song_path, album_art_filename, sizeof(album_art_filename) - 1, NULL, 1);	//Check for any suitable files in the project folder
 		if(exists(album_art_filename))
 		{	//If a JPG, PNG or TIFF file with a base filename of "Album", "Cover", "Label" or "Image" exist in the project folder
-			(void) replace_extension(temp_filename2, "Cover.jpg", get_extension(album_art_filename), sizeof(temp_filename2) - 1);	//Build output filename based on the extension of the found file
+			(void) replace_extension(temp_filename2, "Cover.jpg", get_extension(album_art_filename), sizeof(temp_filename2));	//Build output filename based on the extension of the found file
 			(void) replace_filename(eof_temp_filename, eof_temp_filename, get_filename(temp_filename2), (int) sizeof(eof_temp_filename));	//Build path to destination file
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tWriting \"%s\"", eof_temp_filename);
 			eof_log(eof_log_string, 2);
@@ -1602,6 +1772,14 @@ int eof_export_immerrock_diff(EOF_SONG *sp, unsigned long gglead, unsigned long 
 
 	(void) pack_fclose(fp);
 
+
+	//Write preview.ogg if it doesn't exist in the export folder and it has been created for the project
+	(void) replace_filename(temp_string, eof_song_path, preview_name, sizeof(temp_string));		//Build the path to the preview.ogg filename in the project folder
+	(void) replace_filename(eof_temp_filename, eof_temp_filename, preview_name, (int) sizeof(eof_temp_filename));	//Build the path to the preview.ogg filename to write to the export folder
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tWriting \"%s\"", eof_temp_filename);
+	eof_log(eof_log_string, 2);
+	(void) eof_conditionally_copy_file(temp_string, eof_temp_filename);	//Copy preview.ogg there if a file of the same size doesn't already exist
+
 	return 1;	//Return success
 }
 
@@ -1731,7 +1909,7 @@ void eof_export_immerrock(char silent, char *destpath)
 		eof_ir_export_allow_fhp_finger_placements = 2;	//If prompts are being suppressed, or the option to prompt for this is not enabled in export preferences, automatically decline an offer to derive missing finger placements from FHPs
 	else
 		eof_ir_export_allow_fhp_finger_placements = 0;	//Otherwise allow the user to be prompted
-	(void) replace_filename(newfolderpath, destpath, "", 1024);	//Obtain the destination path
+	(void) replace_filename(newfolderpath, destpath, "", sizeof(newfolderpath));	//Obtain the destination path
 	if(ddgglead || ddggrhythm || ddggbass)
 	{	//If any of the chosen arrangements will have the flattened dynamic difficulties exported
 		eof_export_immerrock_diff(eof_song, ddgglead, ddggrhythm, ddggbass, 0xFF, newfolderpath, 0, silent);	//Export the full flattened dynamic difficulty of each

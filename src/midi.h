@@ -68,6 +68,10 @@ extern char eof_midi_note_status[16][128];
 extern unsigned long eof_midi_enddelta;
 extern unsigned long eof_midi_endbeatnum;
 
+extern unsigned char eof_drum_velocities[6];		//MIDI velocity values to use for normal, ghost and accent drum notes (for use in Phase Shift and musical MIDI export)
+extern unsigned char eof_drum_ghost_velocities[6];
+extern unsigned char eof_drum_accent_velocities[6];
+
 int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixvoxpitches, char fixvoxphrases, char format);
 	//Writes the specified chart's contents to the specified file
 	//If featurerestriction is 0, all chart features are written to MIDI, and expert+.mid is written if double bass drum is charted
@@ -85,6 +89,15 @@ int eof_export_midi(EOF_SONG * sp, char * fn, char featurerestriction, char fixv
 	//If format is 2, a GH3 variation of the normal MIDI is exported where the forced HOPO marker (5 higher than the MIDI note for lane 1)
 	//  is written with a length of 0 delta ticks.  All other features are exported identically to the normal MIDI
 
+int eof_build_vocal_midi_track(EOF_SONG *sp, unsigned long track, unsigned char type, char fixvoxpitches, char fixvoxphrases, struct Tempo_change *anchorlist, EOF_MIDI_TS_LIST *tslist, char *filename);
+	//The vocal track writing logic split out from eof_export_midi()
+	//For the specified vocal set of the specified track, writes the raw MIDI track data to the specified filename, to be merged into a MIDI file by the calling function
+	//The track name used is based on the specified vocal set (0 = "PART VOCALS", 1 = "HARM1", 2 = "HARM2", 3 = "HARM3")
+	//If fixvoxpitches is nonzero, any lyric that has a pitch of 0 (undefined) will be written with a generic pitch and a freestyle # marker
+	//If fixvoxphrases is nonzero, any lyric that is not within a lyric phrase will have a phrase written to contain it
+	//anchorlist and tslist are built accordingly by the calling function and passed to this one
+	//Returns nonzero on success, 0 on failure
+
 unsigned char eof_get_midi_pitches(EOF_SONG *sp, unsigned long track, unsigned long note, unsigned char *pitches, int function);
 	//Returns a bitmask defining which elements in the pitches array are populated to define the pitches used by the specified note/lyric
 	//This takes any defined capo placement into account in the case of pro guitar notes
@@ -97,6 +110,7 @@ int eof_export_music_midi(EOF_SONG *sp, char *fn, char format);
 	//For lyrics, each pitched lyric (vocal percussion notes are excluded) is written as a MIDI note on channel 0
 	//For pro guitar notes, each non muted note of each used string is written as a MIDI note
 	//If format is zero, a format suitable for Synthesia or Songs2See is written, where each note within a track uses the same channel, all notes from the subsequent track uses 1 channel higher, etc.
+	//  Also when format is zero, one drum track (Phase Shift drum track takes priority) is exported using channel 10 as is traditional for MIDI, allowing it to be imported by programs like MuseScore
 	//If format is nonzero, a format suitable for Fretlight M-Player is written, where low E uses channel 15 and high E uses channel 10 (16 - lane number),
 	//  all velocities are written as 127 and track names are prefixed with "FMP - " as required by the Fretlight M-Player program.
 	//  In this format, each pro guitar/bass track is written twice (once each in Synthesia and Fretlight formats) to allow synth playback of arrangements in Fretlight M-Player
@@ -154,10 +168,14 @@ int eof_get_effective_ts(EOF_SONG *sp, unsigned *num, unsigned *den, unsigned lo
 	//If function is zero, a time signature of 4/4 is assumed if no time signature is explicitly defined
 	//If function is nonzero, and no time signature is explicitly defined at/before the specified beat, *num and *den are set to 0 if they are not NULL
 	//Returns 1 on success or 0 on error
-	//If 1 is not returned, the values referenced by numerator and denominator are not altered
+	//If 1 is not returned, the values referenced by num and den are not altered
 int eof_apply_ts(unsigned num, unsigned den, unsigned long beatnum, EOF_SONG *sp, char undo);
 	//Validates and applies the specified time signature to the specified beat
 	//If undo is nonzero, then an undo state is made before any changes are made
+int eof_get_effective_ks(EOF_SONG *sp, char *ks, unsigned long pos);
+	//Determines the key signature in effect (if any) at the specified timestamp
+	//If a key signature is defined at/before the timestamp, it is stored into *key and nonzero is returned
+	//Zero is returned if there is no such key signature defined, or upon error
 
 EOF_MIDI_KS_LIST * eof_create_ks_list(void);
 	//Allocates and returns a KS change list
@@ -237,6 +255,6 @@ void eof_write_ghwt_drum_array_txt(EOF_SONG *sp, char *fn);
 	//Writes a text file containing timestamps and codes for the specified chart's expert drum track difficulty, for use with authoring drum charts for Guitar Hero World Tour
 
 void eof_log_midi_event_list(void);
-	//Exhaustive logs the contents of eof_midi_event[]
+	//Exhaustively logs the contents of eof_midi_event[]
 
 #endif

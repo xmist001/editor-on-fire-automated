@@ -22,10 +22,6 @@ extern DIALOG eof_lyric_detections_dialog[];	//The dialog used to prompt the use
 extern struct Lyric_Format *lyricdetectionlist;	//Dialog functions cannot be passed local variables, requiring the use of this global variable
 extern char gp_import_undo_made;			//Dialog functions cannot be passed local variables, requiring the use of this global variable
 
-extern unsigned char eof_drum_velocities[6];		//MIDI velocity values to use for normal, ghost and accent drum notes (for use in Phase Shift)
-extern unsigned char eof_drum_ghost_velocities[6];
-extern unsigned char eof_drum_accent_velocities[6];
-
 extern struct eof_guitar_pro_struct *eof_parsed_gp_file;	//Dialog windows cannot be passed local variables, requiring the use of this global variable
 extern DIALOG eof_gp_import_dialog[];	//The dialog used to display the tracks imported from a Guitar Pro file, allowing one to overwrite the active pro guitar track
 int eof_gp_import_track(DIALOG * d);
@@ -66,6 +62,7 @@ int eof_menu_file_export_immerrock_track_diff(void);	//Exports the active pro gu
 int eof_menu_file_export_beatable_track(void);	//Exports the active BEATABLE track using eof_export_beatable()
 int eof_menu_file_export_llplus_track_diff(void);		//Exports the active track difficulty using eof_export_llplus_midi()
 int eof_menu_file_export_drumbeats_track(void);		//Exports the active drum track to a "DrumBeats" subfolder of the project folder using eof_export_drumbeats()
+int eof_menu_file_export_smashdrums_track(void);	//Exports the active drum track to a "Smash Drums" subfolder of the project folder using eof_export_smashdrums()
 int eof_menu_file_midi_import(void);
 int eof_menu_file_drums_rock_import(void);
 int eof_menu_file_stepmania_import(void);
@@ -153,6 +150,7 @@ int eof_save_helper_checks(void);
 int eof_save_helper(char *destfilename, char silent);
 	//Performs logic that is common among "Save" and "Save as", including various validation checks
 	//"Save as" operations should pass the destination file path through destfilename
+	//destfilename is expected to be an array at least 1024 bytes in size
 	//  (but the calling function must not use eof_temp_filename[] to pass the target filename, as this function destroys that array's contents)
 	//"Save" operations should pass NULL for destfilename
 	//Returns zero on success, one on user cancellation, other values on error
@@ -244,5 +242,10 @@ int eof_menu_file_songsterr_import(void);
 	//Allows user to import a Songsterr JSON file defining sync points for measures
 	//Since timing is defined per measure, a time signature must be in effect starting with beat 0
 	//Optionally allows the user to input the URL of a Songsterr transcription and launches a web browser to the URL that allows the JSON file to be downloaded
+
+int eof_menu_file_load_theme(void);
+	//Prompts the user to browse to a theme.txt file and uses eof_load_theme() to apply the colors defined within it
+int eof_menu_file_save_theme(void);
+	//Prmopts the user for a file name to save the current color theme to and uses eof_save_color_config() to write it to the file
 
 #endif

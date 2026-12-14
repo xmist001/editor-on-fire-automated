@@ -28,11 +28,13 @@
 #include "../rs.h"
 #include "../rs_import.h"
 #include "../silence.h"	//For save_wav_with_silence_appended
+#include "../smashdrums.h"
 #include "../song.h"
 #include "../sm.h"
 #include "../tuning.h"
 #include "../undo.h"
 #include "../utility.h"
+#include "../waveform.h"
 #include "beat.h"	//For eof_menu_beat_reset_offset()
 #include "edit.h"	//For eof_menu_edit_undo()
 #include "file.h"
@@ -40,6 +42,7 @@
 #include "song.h"
 #include "track.h"	//For tone name functions
 #include "help.h"	//For eof_reset_display()
+#include "main.h"
 
 #ifdef USEMEMWATCH
 #include "../memwatch.h"
@@ -76,10 +79,20 @@ MENU eof_file_3d_preview_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_file_theme_menu[] =
+{
+	{"Load &Default theme", eof_load_default_theme, NULL, 0, NULL},
+	{"&Load theme", eof_menu_file_load_theme, NULL, 0, NULL},
+	{"&Random theme", eof_load_random_theme, NULL, 0, NULL},
+	{"&Save theme", eof_menu_file_save_theme, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_file_display_menu[] =
 {
 	{"&Notes panel", NULL, eof_file_notes_panel_menu, 0, NULL},
 	{"&3D preview", NULL, eof_file_3d_preview_menu, 0, NULL},
+	{"&Theme", NULL, eof_file_theme_menu, 0, NULL},
 	{"&Display", eof_menu_file_display, NULL, 0, NULL},
 	{"Set display &Width", eof_set_display_width, NULL, 0, NULL},
 	{"x2 &Zoom", eof_toggle_display_zoom, NULL, D_USER, NULL},
@@ -122,12 +135,13 @@ MENU eof_file_export_menu[] =
 	{"&Chart range", eof_menu_file_export_chart_range, NULL, 0, NULL},
 	{"&Audio range", eof_menu_file_export_audio_range, NULL, D_DISABLED, NULL},
 	{"&Guitar pro", eof_menu_file_export_guitar_pro, NULL, D_DISABLED, NULL},
-	{"Image &Sequence", eof_write_image_sequence, NULL, 0, NULL},
+	{"Image se&Quence", eof_write_image_sequence, NULL, 0, NULL},
 	{"&Preview audio", eof_menu_file_export_song_preview, NULL, 0, NULL},
 	{"&IMMERROCK", eof_menu_file_export_immerrock_track_diff, NULL, 0, NULL},
 	{"&BEATABLE", eof_menu_file_export_beatable_track, NULL, 0, NULL},
 	{"&LLPLUS", eof_menu_file_export_llplus_track_diff, NULL, 0, NULL},
 	{"&DrumBeats", eof_menu_file_export_drumbeats_track, NULL, 0, NULL},
+	{"&Smash Drums", eof_menu_file_export_smashdrums_track, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -163,6 +177,8 @@ MENU eof_file_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_filtered_file_menu[EOF_SCRATCH_MENU_SIZE];	//This will be built by eof_create_filtered_menu() to contain the contents of eof_file_menu[] minus the hidden items
+
 DIALOG eof_settings_dialog[] =
 {
 	/* (proc)                (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)              (dp2) (dp3) */
@@ -188,7 +204,7 @@ DIALOG eof_settings_dialog[] =
 DIALOG eof_preferences_dialog[] =
 {
 	/* (proc)            (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)                   (dp2) (dp3) */
-	{ eof_window_proc,0,   48,  482, 476, 2,   23,  0,    0,      0,   0,   "Preferences",         NULL, NULL },
+	{ eof_window_proc,0,   48,  490, 476, 2,   23,  0,    0,      0,   0,   "Preferences",         NULL, NULL },
 	{ d_agup_button_proc,12,  484, 68,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                  NULL, NULL },
 	{ d_agup_button_proc,86,  484, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Default",             NULL, NULL },
 	{ d_agup_button_proc,160, 484, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Cancel",              NULL, NULL },
@@ -244,16 +260,21 @@ DIALOG eof_preferences_dialog[] =
 	{ d_agup_check_proc, 248, 159, 206, 16,  2,   23,  0,    0,      1,   0,   "Use FoF difficulty naming",NULL, NULL },
 	{ d_agup_check_proc, 16,  319, 175, 16,  2,   23,  0,    0,      1,   0,   "Make lyric tails clickable",NULL, NULL },
 	{ d_agup_check_proc, 16,  335, 210, 16,  2,   23,  0,    0,      1,   0,   "CTRL+TAB skips empty tracks",NULL, NULL },
+	{ d_agup_check_proc, 248, 399, 168, 16,  2,   23,  0,    0,      1,   0,   "Don't check for updates",NULL, NULL },
+	{ d_agup_check_proc, 248, 415, 234, 16,  2,   23,  0,    0,      1,   0,   "Convert measure note dist. to beat",NULL, NULL },
+	{ d_agup_check_proc, 248, 431, 210, 16,  2,   23,  0,    0,      1,   0,   "Auto enable/recreate waveform",NULL, NULL },
+	{ d_agup_check_proc, 248, 447, 125, 16,  2,   23,  0,    0,      1,   0,   "Rocksmith focus",NULL, NULL },
+	{ d_agup_check_proc, 248, 463, 200, 16,  2,   23,  0,    0,      1,   0,   "Always preview 2 lyric lines",NULL, NULL },
 	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
 };
 
 DIALOG eof_import_export_preferences_dialog[] =
 {
 	/* (proc)            (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)                   (dp2) (dp3) */
-	{ eof_window_proc,0,   48,  500, 390, 2,   23,  0,    0,      0,   0,   "Import/Export preferences",  NULL, NULL },
-	{ d_agup_button_proc,12,  395, 68,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                  NULL, NULL },
-	{ d_agup_button_proc,86,  395, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Default",             NULL, NULL },
-	{ d_agup_button_proc,160, 395, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,  "Cancel",              NULL, NULL },
+	{ eof_window_proc,0,   48,  500, 405, 2,   23,  0,    0,      0,   0,   "Import/Export preferences",  NULL, NULL },
+	{ d_agup_button_proc,12,  410, 68,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",                  NULL, NULL },
+	{ d_agup_button_proc,86,  410, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Default",             NULL, NULL },
+	{ d_agup_button_proc,160,410, 68,  28,  2,   23,  0,    D_EXIT, 0,   0,  "Cancel",              NULL, NULL },
 	{ d_agup_check_proc, 16,    75,  208, 16,  2,   23,  0,    0,      1,   0,   "Save separate Rock Band files",NULL, NULL },
 	{ d_agup_check_proc, 248,  75,  224, 16,  2,   23,  0,    0,      1,   0,   "Save separate musical MIDI files",NULL, NULL },
 	{ d_agup_check_proc, 16,    90,  216, 16,  2,   23,  0,    0,      1,   0,   "Save separate Rocksmith 1 files",NULL, NULL },
@@ -284,15 +305,16 @@ DIALOG eof_import_export_preferences_dialog[] =
 	{ d_agup_check_proc, 16,   285, 310, 16,  2,   23,  0,    0,      1,   0,   "RS2 export version 8 (DLC Builder) style XML",NULL, NULL },
 	{ d_agup_check_proc, 16,   300, 218, 16,  2,   23,  0,    0,      1,   0,   "RS import loads all handshapes",NULL, NULL },
 	{ d_agup_check_proc, 248, 300, 202, 16,  2,   23,  0,    0,      1,   0,   "Don't write song INI file",NULL, NULL },
-	{ d_agup_check_proc, 16,   315, 315, 16,  2,   23,  0,    0,      1,   0,   "MIDI export CH/YARG open note/chord markers",NULL, NULL },
+	{ d_agup_check_proc, 16,   315, 315, 16,  2,   23,  0,    0,      1,   0,   "MIDI export CH/YARG open note/slider markers",NULL, NULL },
 	{ d_agup_check_proc, 16,   330, 300, 16,  2,   23,  0,    0,      1,   0,   "GP import remove accent from staccato notes",NULL, NULL },
 	{ d_agup_check_proc, 16,   345, 300, 16,  2,   23,  0,    0,      1,   0,   "Offer to derive finger placements from FHPs",NULL, NULL },
 	{ d_agup_check_proc, 16,   360, 220, 16,  2,   23,  0,    0,      1,   0,   "GP import events to track only",NULL, NULL },
 	{ d_agup_check_proc, 16,   375, 207, 16,  2,   23,  0,    0,      1,   0,   "GP import ghost guitar status",NULL, NULL },
 	{ d_agup_check_proc, 248, 360, 244, 16,  2,   23,  0,    0,      1,   0,   "GH import sustain threshold prompt",NULL, NULL },
 	{ d_agup_check_proc, 248, 375, 244, 16,  2,   23,  0,    0,      1,   0,   "RS export suppress tempo warning",NULL, NULL },
-	{ d_agup_check_proc, 248, 390, 220, 16,  2,   23,  0,    0,      1,   0,   "Don't write Rocksmith WAV file",NULL, NULL },
-	{ d_agup_check_proc, 248, 405, 220, 16,  2,   23,  0,    0,      1,   0,   "Don't import LLPLUS MIDI content",NULL, NULL },
+	{ d_agup_check_proc, 16,   390, 268, 16,  2,   23,  0,    0,      1,   0,   "GP import discard single note fingering",NULL, NULL },
+	{ d_agup_check_proc, 248, 405, 220, 16,  2,   23,  0,    0,      1,   0,   "Don't write Rocksmith WAV file",NULL, NULL },
+	{ d_agup_check_proc, 248, 420, 220, 16,  2,   23,  0,    0,      1,   0,   "Don't import LLPLUS MIDI content",NULL, NULL },
 	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
 };
 
@@ -416,6 +438,19 @@ DIALOG eof_ogg_settings_dialog[] =
 	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
 };
 
+DIALOG eof_ogg_settings_2_dialog[] =
+{
+	/* (proc)                 (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)              (dp2) (dp3) */
+	{ eof_shadow_box_proc, 4,   200, 192, 206, 2,   23,  0,    0,      0,   0,   NULL,             NULL, NULL },
+	{ d_agup_text_proc,       58,  208, 128, 8,   2,   23,  0,    0,      0,   0,   "OGG Settings",   NULL, NULL },
+	{ d_agup_text_proc,       49,  228, 48,  8,   2,   23,  0,    0,      0,   0,   "Encoder Quality",NULL, NULL },
+	{ d_agup_list_proc,       43,  244, 110, 112, 2,   23,  0,    0,      0,   0,   (void *)eof_ogg_list, NULL, NULL },
+	{ d_agup_button_proc,     16,  366, 40,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",             NULL, NULL },
+	{ d_agup_button_proc,     68,  366, 44,  28,  2,   23,  0,   D_EXIT, 0,   0,   "Auto",             NULL, NULL },
+	{ d_agup_button_proc,     124, 366, 60,  28,  2,   23,  0,  D_EXIT, 0,   0,   "Cancel",         NULL, NULL },
+	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
+};
+
 DIALOG eof_lyric_detections_dialog[]=
 {
 	/*(proc)             (x)  (y)  (w)  (h)  (fg) (bg)  (key) (flags) (d1) (d2) (dp)                      (dp2) (dp3)*/
@@ -429,6 +464,18 @@ DIALOG eof_lyric_detections_dialog[]=
 void eof_prepare_file_menu(void)
 {
 	unsigned long track_diff_note_count = 0;
+
+	if(eof_rocksmith_focus)
+	{	//If non Rocksmith related menu items are to be hidden
+		eof_file_menu[10].flags = D_DISABLED | D_HIDDEN;	//Hide "File>Default INI settings"
+		eof_file_menu[13].flags = D_DISABLED | D_HIDDEN;	//Hide File>Controllers
+	}
+	else
+	{
+		eof_file_menu[10].flags = 0;
+		eof_file_menu[13].flags = 0;
+	}
+
 	if(eof_song && eof_song_loaded)
 	{	//If a chart is loaded
 		#ifdef ALLEGRO_WINDOWS
@@ -488,7 +535,7 @@ void eof_prepare_file_menu(void)
 			eof_file_import_menu[6].flags = D_DISABLED;
 			eof_file_export_menu[5].flags = D_DISABLED;
 		}
-		eof_file_display_menu[5].flags = 0;	//Benchmark image sequence
+		eof_file_display_menu[6].flags = 0;	//Benchmark image sequence
 
 		if(eof_track_is_beatable_mode(eof_song, eof_selected_track) && eof_get_track_size(eof_song, eof_selected_track))
 			eof_file_export_menu[6].flags = 0;	//File>Export>BEATABLE
@@ -499,14 +546,19 @@ void eof_prepare_file_menu(void)
 		{	//The active track difficulty has at least one note
 			eof_file_export_menu[7].flags = 0;	//File>Export>LLPLUS
 			eof_file_export_menu[8].flags = 0;	//File>Export>DrumBeats
+			eof_file_export_menu[9].flags = 0;	//File>Export>Smash Drums
 		}
 		else
 		{
 			eof_file_export_menu[7].flags = D_DISABLED;
 			eof_file_export_menu[8].flags = D_DISABLED;
+			eof_file_export_menu[9].flags = D_DISABLED;
 		}
 		if(eof_song->track[eof_selected_track]->track_behavior != EOF_DRUM_TRACK_BEHAVIOR)
+		{
 			eof_file_export_menu[8].flags = D_DISABLED;	//Don't allow DrumBeats export for non drum tracks
+			eof_file_export_menu[9].flags = D_DISABLED;	//Same for Smash Drums
+		}
 	}
 	else
 	{	//No chart is loaded
@@ -524,10 +576,10 @@ void eof_prepare_file_menu(void)
 		eof_file_import_menu[12].flags = D_DISABLED;	//Import>Drums Rock
 		eof_file_import_menu[14].flags = D_DISABLED;	//Import>GP style lyric text
 		eof_file_import_menu[15].flags = D_DISABLED;	//Import>Songsterr timing
-		eof_file_display_menu[5].flags = D_DISABLED;	//Benchmark image sequence
+		eof_file_display_menu[6].flags = D_DISABLED;	//Benchmark image sequence
 	}
 
-	eof_file_display_menu[4].flags = eof_screen_zoom ? D_SELECTED : 0;	//File>Display>x2 zoom
+	eof_file_display_menu[5].flags = eof_screen_zoom ? D_SELECTED : 0;	//File>Display>x2 zoom
 	eof_file_3d_preview_menu[2].flags = eof_full_height_3d_preview ? D_SELECTED : 0;	//Display>3D Preview>Full height
 
 	//Notes panel stuff
@@ -540,6 +592,15 @@ void eof_prepare_file_menu(void)
 	{
 		(void) snprintf(eof_file_notes_panel_menu_string, sizeof(eof_file_notes_panel_menu_string) - 1, "&User defined");
 	}
+
+	if(eof_create_filtered_menu(eof_file_menu, eof_filtered_file_menu, EOF_SCRATCH_MENU_SIZE))
+	{	//If the File menu was recreated to filter out hidden items
+		eof_main_menu[0].child = eof_filtered_file_menu;	//Use this in the main menu
+	}
+	else
+	{	//Otherwise use the unabridged File menu
+		eof_main_menu[0].child = eof_file_menu;
+	}
 }
 
 int eof_menu_file_new_supplement(char *directory, char *filename, char check)
@@ -550,7 +611,7 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 	if(!directory)
 		return 0;	//Return error
 
-	(void) ustrcpy(syscommand, directory);
+	(void) ustrzcpy(syscommand, sizeof(syscommand), directory);
 
 	/* remove slash from folder name so we can check if it exists */
 	if((syscommand[uoffset(syscommand, ustrlen(syscommand) - 1)] == '\\') || (syscommand[uoffset(syscommand, ustrlen(syscommand) - 1)] == '/'))
@@ -573,7 +634,7 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 	put_backslash(directory);
 	if(check & 1)
 	{	//If checking for the presence of guitar.ogg
-		(void) replace_filename(eof_temp_filename, directory, "guitar.ogg", 1024);
+		(void) replace_filename(eof_temp_filename, directory, "guitar.ogg", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			eof_clear_input();
@@ -585,7 +646,7 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 	}
 	if(check & 2)
 	{	//If checking for the presence of original.mp3
-		(void) replace_filename(eof_temp_filename, directory, "original.mp3", 1024);
+		(void) replace_filename(eof_temp_filename, directory, "original.mp3", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			eof_clear_input();
@@ -599,8 +660,8 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 	{	//If checking for the presence of [filename].ogg and [filename].eof
 		if(!filename)	//If a filename was not specified
 			return 0;	//Invalid parameters
-		(void) replace_filename(eof_temp_filename, directory, filename, 1024);
-		(void) replace_extension(eof_temp_filename, eof_temp_filename, "ogg", 1024);
+		(void) replace_filename(eof_temp_filename, directory, filename, sizeof(eof_temp_filename));
+		(void) replace_extension(eof_temp_filename, eof_temp_filename, "ogg", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			eof_clear_input();
@@ -610,7 +671,7 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 				return 0;
 			}
 		}
-		(void) replace_extension(eof_temp_filename, eof_temp_filename, "wav", 1024);
+		(void) replace_extension(eof_temp_filename, eof_temp_filename, "wav", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			eof_clear_input();
@@ -620,7 +681,7 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 				return 0;
 			}
 		}
-		(void) replace_filename(eof_temp_filename, directory, filename, 1024);
+		(void) replace_filename(eof_temp_filename, directory, filename, sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			eof_clear_input();
@@ -633,23 +694,23 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 	}
 	if(check & ~(1 | 2 | 4))
 	{	//If checking for the presence of any of the default chart file names
-		(void) replace_filename(eof_temp_filename, directory, "guitar.ogg", 1024);
+		(void) replace_filename(eof_temp_filename, directory, "guitar.ogg", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			err = 1;
 		}
-		(void) replace_filename(eof_temp_filename, directory, "original.mp3", 1024);
+		(void) replace_filename(eof_temp_filename, directory, "original.mp3", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			err = 1;
 		}
 		if(filename)
 		{	//If the calling function specified a project file name to check for
-			(void) replace_filename(eof_temp_filename, directory, filename, 1024);
+			(void) replace_filename(eof_temp_filename, directory, filename, sizeof(eof_temp_filename));
 		}
 		else
 		{	//Otherwise check for an existing project file named "notes.eof"
-			(void) replace_filename(eof_temp_filename, directory, "notes.eof", 1024);
+			(void) replace_filename(eof_temp_filename, directory, "notes.eof", sizeof(eof_temp_filename));
 		}
 		if(exists(eof_temp_filename))
 		{
@@ -657,12 +718,12 @@ int eof_menu_file_new_supplement(char *directory, char *filename, char check)
 		}
 		if(eof_write_fof_files)
 		{	//If the user opted to save Frets on Fire and Phase Shift files
-			(void) replace_filename(eof_temp_filename, directory, "song.ini", 1024);
+			(void) replace_filename(eof_temp_filename, directory, "song.ini", sizeof(eof_temp_filename));
 			if(exists(eof_temp_filename))
 			{
 				err = 1;
 			}
-			(void) replace_filename(eof_temp_filename, directory, "notes.mid", 1024);
+			(void) replace_filename(eof_temp_filename, directory, "notes.mid", sizeof(eof_temp_filename));
 			if(exists(eof_temp_filename))
 			{
 				err = 1;
@@ -750,26 +811,27 @@ int eof_menu_file_load(void)
 		{
 			eof_song_loaded = 0;
 			allegro_message("Error loading song!");
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 			return 1;
 		}
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tSet eof_song_path to \"%s\"", eof_song_path);
 		eof_log(eof_log_string, 1);
 
 		/* check song.ini and prompt user to load any external edits */
-		(void) replace_filename(temp_filename, eof_song_path, "song.ini", 1024);
+		(void) replace_filename(temp_filename, eof_song_path, "song.ini", sizeof(temp_filename));
 		(void) eof_import_ini(eof_song, temp_filename, warn);	//Read song.ini and prompt to replace values of existing settings in the project if they are different (unless user preference suppresses the prompts)
 
 		/* attempt to load the first OGG profile's OGG */
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tAttempting to load first OGG profile \"%s\"", eof_song->tags->ogg[0].filename);
 		eof_log(eof_log_string, 1);
-		(void) replace_filename(temp_filename, eof_song_path, eof_song->tags->ogg[0].filename, 1024);
+		(void) replace_filename(temp_filename, eof_song_path, eof_song->tags->ogg[0].filename, sizeof(temp_filename));
 		if(!eof_load_ogg_quick(temp_filename))
 		{
 			eof_log("\tCouldn't load OGG, trying guitar.ogg", 1);
 			/* upon fail, fall back to "guitar.ogg" */
-			(void) append_filename(temp_filename, eof_song_path, "guitar.ogg", 1024);
-			if(!eof_load_ogg(temp_filename, 1))	//If user does not provide audio, fail over to using silent audio
+			(void) append_filename(temp_filename, eof_song_path, "guitar.ogg", sizeof(temp_filename));
+			ogg_profile_name = eof_song->tags->ogg[0].filename;	//Store the pointer to the OGG profile filename to be updated by eof_load_ogg()
+			if(!eof_load_ogg(temp_filename, 2))	//If user does not provide audio, fail over to using silent audio
 			{
 				eof_log("\tCouldn't load guitar.ogg, continuing with no audio", 1);
 				eof_destroy_song(eof_song);
@@ -780,7 +842,7 @@ int eof_menu_file_load(void)
 				eof_show_mouse(NULL);
 				eof_cursor_visible = 1;
 				eof_pen_visible = 1;
-				eof_fix_window_title();
+				eof_window_title_dirty = 1;
 				return 1;
 			}
 		}
@@ -802,6 +864,7 @@ int eof_menu_file_load(void)
 int eof_menu_file_save_as(void)
 {
 	char new_foldername[1024] = {0};
+	char buffer[1025] = {0};
 	char * returnedfn = NULL;
 	int retval;
 
@@ -822,15 +885,16 @@ int eof_menu_file_save_as(void)
 	{
 		eof_log("\tPerforming \"Save as\"", 1);
 
-		(void) replace_filename(new_foldername, returnedfn, "", 1024);		//Obtain the chosen destination folder path
+		(void) replace_filename(new_foldername, returnedfn, "", sizeof(new_foldername));		//Obtain the chosen destination folder path
 		if(eof_menu_file_new_supplement(new_foldername, get_filename(returnedfn), 8) == 0)	//If the folder doesn't exist, or the user has declined to overwrite any existing files
 			return 1;	//Return failure
 
-		retval = eof_save_helper(returnedfn, 0);	//Perform "Save As" operation to the selected path
+		strncpy(buffer, returnedfn, sizeof(buffer) - 1);	//Make a working copy of the selected destination folder path so eof_save_helper() can modify it, ensure buffer[] remains NULL terminated by copying 1 less byte than it can accommodate
+		retval = eof_save_helper(buffer, 0);	//Perform "Save As" operation to the selected path
 		if(retval == 0)
 		{	//If the "Save as" operation succeeded, update folder path strings
-			(void) ustrcpy(eof_song_path, new_foldername);	//Set the project folder path
-			(void) ustrcpy(eof_last_eof_path, new_foldername);
+			(void) ustrzcpy(eof_song_path, sizeof(eof_song_path), new_foldername);	//Set the project folder path
+			(void) ustrzcpy(eof_last_eof_path, sizeof(eof_last_eof_path), new_foldername);
 		}
 		else if(retval == 1)
 		{
@@ -871,8 +935,8 @@ int eof_menu_file_load_ogg(void)
 	eof_delete_rocksmith_wav();		//Delete the Rocksmith WAV file since loading different audio will require a new WAV file to be written
 
 	/* make sure selected file is in the same path as the current chart */
-	(void) replace_filename(checkfn, returnedfn, "", 1024);
-	(void) replace_filename(checkfn2, eof_song_path, "", 1024);
+	(void) replace_filename(checkfn, returnedfn, "", sizeof(checkfn));
+	(void) replace_filename(checkfn2, eof_song_path, "", sizeof(checkfn2));
 	if(ustricmp(checkfn, checkfn2))
 	{
 		allegro_message("OGGs can only be loaded from the current song folder!\n");
@@ -891,7 +955,7 @@ int eof_menu_file_load_ogg(void)
 			eof_show_mouse(NULL);
 			eof_cursor_visible = 1;
 			eof_pen_visible = 1;
-			(void) append_filename(eof_temp_filename, eof_song_path, "notes.lostoggbackup.eof", 1024);
+			(void) append_filename(eof_temp_filename, eof_song_path, "notes.lostoggbackup.eof", sizeof(eof_temp_filename));
 			allegro_message("%s", eof_temp_filename);
 			if(!eof_save_song(eof_song, eof_temp_filename))
 			{
@@ -917,8 +981,16 @@ int eof_menu_file_load_ogg(void)
 	{
 		(void) eof_menu_song_seek_end();
 	}
-	eof_music_seek(eof_music_pos.value - eof_av_delay);
-	(void) replace_filename(eof_last_ogg_path, returnedfn, "", 1024);
+	eof_music_seek(EOF_SEEK_POS);
+	(void) replace_filename(eof_last_ogg_path, returnedfn, "", sizeof(eof_last_ogg_path));
+
+	if(eof_waveform && eof_display_waveform && eof_auto_show_waveform)
+	{	//If the user preference was to automatically recreate the waveform graph upon loading a different OGG file, and the waveform graph was being displayed
+		eof_log("\t\t\tAuto-recreating waveform", 1);
+		(void) eof_menu_song_waveform();	//Toggle the waveform graph off
+		(void) eof_menu_song_waveform();	//Toggle the waveform graph on
+	}
+
 	eof_log("\t\t\tOGG loaded", 1);
 
 	return 1;
@@ -977,7 +1049,7 @@ int eof_menu_file_save_logic(char silent)
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tProject file \"%s\" does not exist.  Checking existence of project folder", eof_temp_filename);
 		eof_log(eof_log_string, 1);
 
-		(void) ustrcpy(eof_temp_filename, eof_song_path);
+		(void) ustrzcpy(eof_temp_filename, sizeof(eof_temp_filename), eof_song_path);
 		if((eof_temp_filename[uoffset(eof_temp_filename, ustrlen(eof_temp_filename) - 1)] == '\\') || (eof_temp_filename[uoffset(eof_temp_filename, ustrlen(eof_temp_filename) - 1)] == '/'))
 		{	//If the path ends in a separator
 			eof_temp_filename[uoffset(eof_temp_filename, ustrlen(eof_temp_filename) - 1)] = '\0';	//Remove it
@@ -1034,7 +1106,7 @@ int eof_menu_file_save_logic(char silent)
 	eof_render();
 
 	eof_close_menu = 1;			//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return retval;
 }
 
@@ -1087,7 +1159,7 @@ int eof_menu_file_lyrics_import(void)
 			(void) eof_copy_file(returnedfn, templyricfile);	//Copy this to a temporary file containing normal ASCII characters
 			returnedfn = templyricfile;	//Change the target file path to the temporary file
 		}
-		(void) ustrcpy(eof_filename, returnedfn);	//Store another copy of the lyric file name, since if it's a vocal rhythm file, the user will have to select a MIDI file, whose path will be stored in returnedfn
+		(void) ustrzcpy(eof_filename, sizeof(eof_filename), returnedfn);	//Store another copy of the lyric file name, since if it's a vocal rhythm file, the user will have to select a MIDI file, whose path will be stored in returnedfn
 		jumpcode=setjmp(jumpbuffer); //Store environment/stack/etc. info in the jmp_buf array
 		if(jumpcode!=0) //if program control returned to the setjmp() call above returning any nonzero value
 		{	//If the import failed
@@ -1123,7 +1195,7 @@ int eof_menu_file_lyrics_import(void)
 		if(lyricdetectionlist->next == NULL)	//If this file had only one detected lyric format
 		{
 			eof_prepare_undo(EOF_UNDO_TYPE_NONE);	//Make a generic undo state
-			returncode = EOF_IMPORT_VIA_LC(eof_song->vocal_track[0], NULL, lyricdetectionlist->format, returnedfn, lyricdetectionlist->track);
+			returncode = EOF_IMPORT_VIA_LC(eof_song->vocal_track[0], eof_note_type_v, NULL, lyricdetectionlist->format, returnedfn, lyricdetectionlist->track);
 				//Import the format
 		}
 		else
@@ -1132,7 +1204,7 @@ int eof_menu_file_lyrics_import(void)
 			if(selectedformat)	//If a selection was made
 			{
 				eof_prepare_undo(EOF_UNDO_TYPE_NONE);	//Make a generic undo state
-				returncode = EOF_IMPORT_VIA_LC(eof_song->vocal_track[0], NULL, selectedformat, returnedfn, selectedtrack);
+				returncode = EOF_IMPORT_VIA_LC(eof_song->vocal_track[0], eof_note_type_v, NULL, selectedformat, returnedfn, selectedtrack);
 			}
 		}
 		if(returncode == 0)
@@ -1146,8 +1218,7 @@ int eof_menu_file_lyrics_import(void)
 			eof_log("\tLyric import successful", 1);
 			eof_truncate_chart(eof_song);	//Add beats to the chart if necessary to encompass the imported lyrics
 			eof_track_fixup_notes(eof_song, EOF_TRACK_VOCALS, 0);
-			eof_reset_lyric_preview_lines();
-			(void) replace_filename(eof_last_lyric_path, returnedfn, "", 1024);	//Set the last loaded lyric file path
+			(void) replace_filename(eof_last_lyric_path, returnedfn, "", sizeof(eof_last_lyric_path));	//Set the last loaded lyric file path
 		}
 
 		if(tempfile)
@@ -1206,7 +1277,7 @@ int eof_menu_file_midi_import(void)
 		(void) eof_destroy_ogg();
 		if(!ustricmp(get_extension(returnedfn), "rba"))
 		{
-			(void) replace_filename(tempfilename, returnedfn, "eof_rba_import.tmp", 1024);
+			(void) replace_filename(tempfilename, returnedfn, "eof_rba_import.tmp", sizeof(tempfilename));
 			if(eof_extract_rba_midi(returnedfn,tempfilename) == 0)
 			{	//If this was an RBA file and the MIDI was extracted successfully
 				eof_song = eof_import_midi(tempfilename);
@@ -1229,7 +1300,7 @@ int eof_menu_file_midi_import(void)
 			eof_track_fixup_notes(eof_song, EOF_TRACK_VOCALS, 0);
 			eof_song_enforce_mid_beat_tempo_change_removal();	//Remove mid beat tempo changes if applicable
 			(void) eof_detect_difficulties(eof_song, eof_selected_track);
-			(void) replace_filename(eof_last_midi_path, returnedfn_path, "", 1024);	//Set the last loaded MIDI file path
+			(void) replace_filename(eof_last_midi_path, returnedfn_path, "", sizeof(eof_last_midi_path));	//Set the last loaded MIDI file path
 			eof_determine_phrase_status(eof_song, eof_selected_track);	//Update HOPO statuses
 			eof_skip_mid_beats_in_measure_numbering = 0;	//Disable this measure numbering alteration so that any relevant warnings can be given by eof_detect_mid_measure_ts_changes() below
 			eof_beat_stats_cached = 0;
@@ -1243,17 +1314,15 @@ int eof_menu_file_midi_import(void)
 		{
 			eof_song_loaded = 0;
 			allegro_message("Could not import MIDI!");
-			eof_fix_window_title();
 			eof_changes = 0;
 			eof_undo_last_type = 0;
 			eof_change_count = 0;
 		}
 	}
-	eof_reset_lyric_preview_lines();
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 
 	eof_log("\tMIDI loaded", 1);
 
@@ -1306,7 +1375,7 @@ int eof_menu_file_drums_rock_import(void)
 		{
 			eof_track_fixup_notes(eof_song, eof_selected_track, 0);
 			(void) eof_detect_difficulties(eof_song, eof_selected_track);
-			(void) replace_filename(eof_last_dr_path, returnedfn_path, "", 1024);	//Set the last loaded DR file path
+			(void) replace_filename(eof_last_dr_path, returnedfn_path, "", sizeof(eof_last_dr_path));	//Set the last loaded DR file path
 			eof_log("\tDrums Rock file loaded", 1);
 		}
 	}
@@ -1401,7 +1470,7 @@ int eof_menu_file_stepmania_import(void)
 			eof_init_after_load(0);
 			eof_changes = eof_project_unsaved = 1;
 			eof_song_enforce_mid_beat_tempo_change_removal();	//Remove mid beat tempo changes if applicable
-			(void) replace_filename(eof_last_sm_path, returnedfn_path, "", 1024);	//Set the last loaded DR file path
+			(void) replace_filename(eof_last_sm_path, returnedfn_path, "", sizeof(eof_last_sm_path));	//Set the last loaded DR file path
 			eof_log("\tStepmania file loaded", 1);
 		}
 		if((retval == 1) || (retval > 2))
@@ -1434,11 +1503,11 @@ int eof_command_line_stepmania_import(char *fn)
 	eof_song_loaded = 1;
 
 //Update path variables
-	(void) ustrcpy(eof_filename, fn);
-	(void) replace_filename(eof_song_path, fn, "", 1024);	//Set the project folder path
-	(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
-	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));	//Set the project folder path
+	(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
+	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 	retval = eof_import_stepmania(fn);
 	if(retval == 2)
@@ -1449,7 +1518,7 @@ int eof_command_line_stepmania_import(char *fn)
 	}
 
 //Load guitar.ogg automatically if it's present, otherwise prompt user to browse for audio
-	(void) append_filename(nfn, eof_song_path, "guitar.ogg", 1024);
+	(void) append_filename(nfn, eof_song_path, "guitar.ogg", sizeof(nfn));
 	if(!eof_load_ogg(nfn, 1))	//If user does not provide audio, fail over to using silent audio
 	{	//If that also fails
 		eof_destroy_song(eof_song);
@@ -1510,7 +1579,7 @@ int eof_menu_file_settings(void)
 		if(eof_phase_cancellation)
 			eof_center_isolation = 0;	//These settings can't both be enabled simultaneously
 
-		eof_fix_window_title();
+		eof_window_title_dirty = 1;
 	}
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
@@ -1540,7 +1609,7 @@ int eof_menu_file_default_ini_settings(void)
 
 int eof_menu_file_preferences(void)
 {
-	int retval, original_input_mode, original_eof_disable_info_panel = eof_disable_info_panel, original_eof_prefer_midi_friendly_grid_snapping = eof_prefer_midi_friendly_grid_snapping;
+	int retval, original_input_mode, original_eof_disable_info_panel = eof_disable_info_panel, original_eof_prefer_midi_friendly_grid_snapping = eof_prefer_midi_friendly_grid_snapping, original_eof_rocksmith_focus = eof_rocksmith_focus;
 	unsigned original_eof_min_note_distance = eof_min_note_distance, original_eof_chord_density_threshold = eof_chord_density_threshold;
 
 	eof_log("Preferences logic starting", 2);
@@ -1625,6 +1694,11 @@ int eof_menu_file_preferences(void)
 	eof_preferences_dialog[53].flags = eof_use_fof_difficulty_naming ? D_SELECTED : 0;			//Use FoF difficulty naming
 	eof_preferences_dialog[54].flags = eof_lyric_tails_clickable ? D_SELECTED : 0;				//Make lyric tails clickable
 	eof_preferences_dialog[55].flags = eof_ctrl_tab_skip_empty_tracks ? D_SELECTED : 0;			//CTRL+TAB skips empty tracks
+	eof_preferences_dialog[56].flags = eof_dont_check_for_updates ? D_SELECTED : 0;			//Don't check for updates
+	eof_preferences_dialog[57].flags = eof_convert_measure_note_gap ? D_SELECTED : 0;		//Convert measure note dist. to beat
+	eof_preferences_dialog[58].flags = eof_auto_show_waveform ? D_SELECTED : 0;				//Auto enable/recreate waveform
+	eof_preferences_dialog[59].flags = eof_rocksmith_focus ? D_SELECTED : 0;					//Rocksmith focus
+	eof_preferences_dialog[60].flags = eof_render_2_lyric_preview_lines ? D_SELECTED : 0;		//Always preview 2 lyric lines
 
 	eof_log("\tLaunching preferences dialog", 2);
 
@@ -1748,6 +1822,11 @@ int eof_menu_file_preferences(void)
 			eof_use_fof_difficulty_naming = (eof_preferences_dialog[53].flags == D_SELECTED ? 1 : 0);
 			eof_lyric_tails_clickable = (eof_preferences_dialog[54].flags == D_SELECTED ? 1 : 0);
 			eof_ctrl_tab_skip_empty_tracks = (eof_preferences_dialog[55].flags == D_SELECTED ? 1 : 0);
+			eof_dont_check_for_updates = (eof_preferences_dialog[56].flags == D_SELECTED ? 1 : 0);
+			eof_convert_measure_note_gap = (eof_preferences_dialog[57].flags == D_SELECTED ? 1 : 0);
+			eof_auto_show_waveform = (eof_preferences_dialog[58].flags == D_SELECTED ? 1 : 0);
+			eof_rocksmith_focus = (eof_preferences_dialog[59].flags == D_SELECTED ? 1 : 0);
+			eof_render_2_lyric_preview_lines = (eof_preferences_dialog[60].flags == D_SELECTED ? 1 : 0);
 			if(eof_use_fof_difficulty_naming)
 			{
 				eof_note_type_name = eof_note_type_name_fof;
@@ -1807,6 +1886,11 @@ int eof_menu_file_preferences(void)
 			eof_preferences_dialog[53].flags = 0;					//Use FoF difficulty naming
 			eof_preferences_dialog[54].flags = D_SELECTED;			//Make lyric tails clickable
 			eof_preferences_dialog[55].flags = 0;					//CTRL+TAB skips empty tracks
+			eof_preferences_dialog[56].flags = 0;					//Don't check for updates
+			eof_preferences_dialog[57].flags = D_SELECTED;			//Convert measure note dist. to beat
+			eof_preferences_dialog[58].flags = 0;					//Auto enable/recreate waveform
+			eof_preferences_dialog[59].flags = 0;					//Rocksmith focus
+			eof_preferences_dialog[60].flags = 0;					//Always preview 2 lyric lines
 		}//If the user clicked "Default
 	}while(retval == 2);	//Keep re-running the dialog until the user closes it with anything besides "Default"
 
@@ -1826,12 +1910,20 @@ int eof_menu_file_preferences(void)
 		eof_disable_info_panel = 1 - eof_disable_info_panel;	//Toggle this because the function call below will toggle it again
 		eof_display_info_panel();	//Create/destroy the information panel instance accordingly
 	}
-	if(((original_eof_prefer_midi_friendly_grid_snapping != eof_prefer_midi_friendly_grid_snapping) && eof_song->tags->highlight_unsnapped_notes) || eof_notes_panel_wants_grid_snap_data)
-	{	//If the "Prefer MIDI friendly grid snaps" preference changed, and unsnapped notes are to be highlighted, or the notes panel wants to use the grid snap statuses
-		eof_song_reapply_all_dynamic_highlighting();
+	if(eof_song)
+	{	//If a chart is loaded
+		if(((original_eof_prefer_midi_friendly_grid_snapping != eof_prefer_midi_friendly_grid_snapping) && eof_song->tags->highlight_unsnapped_notes) || eof_notes_panel_wants_grid_snap_data)
+		{	//If the "Prefer MIDI friendly grid snaps" preference changed, and unsnapped notes are to be highlighted, or the notes panel wants to use the grid snap statuses
+			eof_grid_snap_data_generated = 0;	//Track that the grid snap information is no longer known for notes
+		}
+		if((original_eof_rocksmith_focus != eof_rocksmith_focus) && eof_rocksmith_focus)
+		{	//If the Rocksmith focus preference was just enabled
+			(void) eof_menu_file_notes_panel_rocksmith();	//Display the Rocksmith panel if it wasn't already showing
+		}
 	}
 	(void) eof_increase_display_width_to_panel_count(1);	//Prompt to resize the program window if necessary, disable notes panel if resulting width is insufficient
 	eof_rebuild_notes_window();					//Recreate the notes panel window to fill all available space in the bottom half of the program window
+	eof_window_title_dirty = 1;
 
 	eof_log("Preferences logic exiting.", 2);
 	return 1;
@@ -1886,15 +1978,16 @@ int eof_menu_file_import_export_preferences(void)
 	eof_import_export_preferences_dialog[31].flags = eof_rs2_export_version_8 ? D_SELECTED : 0;				//RS2 export version 8 (DLC Builder) style XML
 	eof_import_export_preferences_dialog[32].flags = eof_rs_import_all_handshapes ? D_SELECTED : 0;			//RS import loads all handshapes
 	eof_import_export_preferences_dialog[33].flags = eof_disable_ini_export ? D_SELECTED : 0;				//Don't write INI file
-	eof_import_export_preferences_dialog[34].flags = eof_midi_export_enhanced_open_marker ? D_SELECTED : 0;	//MIDI export CH/YARG open note/chord markers
+	eof_import_export_preferences_dialog[34].flags = eof_midi_export_enhanced_open_marker ? D_SELECTED : 0;	//MIDI export CH/YARG open note/slider markers
 	eof_import_export_preferences_dialog[35].flags = eof_gp_import_remove_accent_from_staccato ? D_SELECTED : 0;//GP import remove accent from staccato notes
 	eof_import_export_preferences_dialog[36].flags = eof_offer_fhp_derived_finger_placements ? D_SELECTED : 0;	//Offer to derive finger placements from FHPs
 	eof_import_export_preferences_dialog[37].flags = eof_gp_import_track_specific_events ? D_SELECTED : 0;		//GP import events to track only
 	eof_import_export_preferences_dialog[38].flags = eof_gp_import_keep_ghost_guitar_status ? D_SELECTED : 0;	//GP import ghost guitar status
 	eof_import_export_preferences_dialog[39].flags = eof_gh_import_sustain_threshold_prompt ? D_SELECTED : 0;//GH import sustain threshold prompt
 	eof_import_export_preferences_dialog[40].flags = eof_rs_export_suppress_tempo_warning ? D_SELECTED : 0;	//RS export suppress tempo warning
-	eof_import_export_preferences_dialog[41].flags = eof_disable_rs_wav ? D_SELECTED : 0;					//Don't write Rocksmith WAV file
-	eof_import_export_preferences_dialog[42].flags = eof_disable_llplus_import ? D_SELECTED : 0;				//Don't import LLPLUS MIDI content
+	eof_import_export_preferences_dialog[41].flags = eof_gp_import_discard_single_note_fingering ? D_SELECTED : 0;	//GP import discard single note fingering
+	eof_import_export_preferences_dialog[42].flags = eof_disable_rs_wav ? D_SELECTED : 0;					//Don't write Rocksmith WAV file
+	eof_import_export_preferences_dialog[43].flags = eof_disable_llplus_import ? D_SELECTED : 0;				//Don't import LLPLUS MIDI content
 
 	do
 	{	//Run the dialog
@@ -1938,8 +2031,9 @@ int eof_menu_file_import_export_preferences(void)
 			eof_gp_import_keep_ghost_guitar_status = (eof_import_export_preferences_dialog[38].flags == D_SELECTED ? 1 : 0);
 			eof_gh_import_sustain_threshold_prompt = (eof_import_export_preferences_dialog[39].flags == D_SELECTED ? 1 : 0);
 			eof_rs_export_suppress_tempo_warning = (eof_import_export_preferences_dialog[40].flags == D_SELECTED ? 1 : 0);
-			eof_disable_rs_wav = (eof_import_export_preferences_dialog[41].flags == D_SELECTED ? 1 : 0);
-			eof_disable_llplus_import = (eof_import_export_preferences_dialog[42].flags == D_SELECTED ? 1 : 0);
+			eof_gp_import_discard_single_note_fingering = (eof_import_export_preferences_dialog[41].flags == D_SELECTED ? 1 : 0);
+			eof_disable_rs_wav = (eof_import_export_preferences_dialog[42].flags == D_SELECTED ? 1 : 0);
+			eof_disable_llplus_import = (eof_import_export_preferences_dialog[43].flags == D_SELECTED ? 1 : 0);
 		}//If the user clicked OK
 		else if(retval == 2)
 		{	//If the user clicked "Default, change all selections to EOF's default settings
@@ -1973,15 +2067,16 @@ int eof_menu_file_import_export_preferences(void)
 			eof_import_export_preferences_dialog[31].flags = 0;				//RS2 export version 8 (DLC Builder) style XML
 			eof_import_export_preferences_dialog[32].flags = 0;				//RS import loads all handshapes
 			eof_import_export_preferences_dialog[33].flags = 0;				//Don't write INI file
-			eof_import_export_preferences_dialog[34].flags = 0;				//MIDI export CH/YARG open note/chord markers
+			eof_import_export_preferences_dialog[34].flags = 0;				//MIDI export CH/YARG open note/slider markers
 			eof_import_export_preferences_dialog[35].flags = 0;				//GP import remove accent from staccato notes
 			eof_import_export_preferences_dialog[36].flags = 0;				//Offer to derive finger placements from FHPs
 			eof_import_export_preferences_dialog[37].flags = 0;				//GP import events to track only
 			eof_import_export_preferences_dialog[38].flags = 0;				//GP import ghost guitar status
 			eof_import_export_preferences_dialog[39].flags = 0;				//GH import sustain threshold prompt
 			eof_import_export_preferences_dialog[40].flags = 0;				//RS export suppress tempo warning
-			eof_import_export_preferences_dialog[41].flags = 0;				//Don't write Rocksmith WAV file
-			eof_import_export_preferences_dialog[42].flags = 0;				//Don't import LLPLUS MIDI content
+			eof_import_export_preferences_dialog[41].flags = 0;				//GP import discard single note fingering
+			eof_import_export_preferences_dialog[42].flags = 0;				//Don't write Rocksmith WAV file
+			eof_import_export_preferences_dialog[43].flags = 0;				//Don't import LLPLUS MIDI content
 		}//If the user clicked "Default
 	}while(retval == 2);	//Keep re-running the dialog until the user closes it with anything besides "Default"
 	eof_show_mouse(NULL);
@@ -2023,7 +2118,7 @@ int eof_menu_file_gp_preferences(void)
 	eof_pg_preferences_dialog[9].flags = eof_dont_auto_name_double_stops ? D_SELECTED : 0;		//Don't auto-name double stops
 	eof_pg_preferences_dialog[10].flags = eof_technote_auto_adjust ? D_SELECTED : 0;				//Auto-Adjust tech notes
 	eof_pg_preferences_dialog[11].flags = eof_fingering_checks_include_mutes ? D_SELECTED : 0;		//Fingering checks include mutes
-	eof_pg_preferences_dialog[12].flags = eof_render_2d_rs_piano_roll ? D_SELECTED : 0;			//2D render RS piano roll
+	eof_pg_preferences_dialog[12].flags = eof_render_2d_rs_piano_roll ? D_SELECTED : 0;				//2D render RS piano roll
 	eof_pg_preferences_dialog[13].flags = eof_dont_restrict_tone_change_timing ? D_SELECTED : 0;	//Don't restrict tone change timing
 
 	eof_log("\tLaunching Guitar Pro Preferences dialog", 2);
@@ -2055,7 +2150,7 @@ int eof_menu_file_gp_preferences(void)
 			eof_pg_preferences_dialog[6].flags = 0;					//Treat inverted chords as slash
 			eof_pg_preferences_dialog[7].flags = 0;					//3D render RS style chords
 			eof_pg_preferences_dialog[8].flags = D_SELECTED;		//Offer to auto complete fingering
-			eof_pg_preferences_dialog[9].flags = 0;					//Don't auto-name double stops
+			eof_pg_preferences_dialog[9].flags = D_SELECTED;		//Don't auto-name double stops
 			eof_pg_preferences_dialog[10].flags = D_SELECTED;		//Auto-Adjust tech notes
 			eof_pg_preferences_dialog[11].flags = 0;				//Fingering checks include mutes
 			eof_pg_preferences_dialog[12].flags = 0;				//2D render RS piano roll
@@ -2212,24 +2307,52 @@ void eof_apply_display_settings(int mode)
 
 int eof_ogg_settings(void)
 {
+	int retval;
+
 	eof_cursor_visible = 0;
 	eof_pen_visible = 0;
 	eof_render();
 	eof_color_dialog(eof_ogg_settings_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_ogg_settings_dialog);
 	eof_ogg_settings_dialog[3].d1 = eof_ogg_setting;
-	if(eof_popup_dialog(eof_ogg_settings_dialog, 0) == 4)
-	{	//User clicked OK
-		eof_ogg_setting = eof_ogg_settings_dialog[3].d1;
-	}
-	else
-	{
-		return 0;
-	}
+	retval = eof_popup_dialog(eof_ogg_settings_dialog, 0);
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
-	return 1;
+	if(retval == 4)
+	{	//User clicked OK
+		eof_ogg_setting = eof_ogg_settings_dialog[3].d1;
+		return 1;	//Successful selection
+	}
+
+	return 0;	//User cancellation
+}
+
+int eof_ogg_settings_2(void)
+{
+	int retval;
+
+	eof_cursor_visible = 0;
+	eof_pen_visible = 0;
+	eof_render();
+	eof_color_dialog(eof_ogg_settings_2_dialog, gui_fg_color, gui_bg_color);
+	eof_conditionally_center_dialog(eof_ogg_settings_2_dialog);
+	eof_ogg_settings_2_dialog[3].d1 = eof_ogg_setting;
+	retval = eof_popup_dialog(eof_ogg_settings_2_dialog, 0);
+	eof_show_mouse(NULL);
+	eof_cursor_visible = 1;
+	eof_pen_visible = 1;
+	if(retval == 4)
+	{	//User clicked OK
+		eof_ogg_setting = eof_ogg_settings_2_dialog[3].d1;
+		return 1;	//Successful selection
+	}
+	else if(retval == 5)
+	{	//User clicked Auto
+		return INT_MAX;
+	}
+
+	return 0;	//User cancellation
 }
 
 int eof_menu_file_controllers(void)
@@ -2263,7 +2386,7 @@ int eof_menu_file_song_folder(void)
 	returnfolder = ncd_folder_select("Set EOF Song Folder");
 	if(returnfolder)
 	{
-		(void) ustrcpy(eof_songs_path, returnfolder);
+		(void) ustrzcpy(eof_songs_path, sizeof(eof_songs_path), returnfolder);
 		retval = 1;
 	}
 	eof_show_mouse(NULL);
@@ -2323,21 +2446,21 @@ int eof_menu_file_link(unsigned char application)
 			{
 				if(application == 0)
 				{	//User is linking to FoF
-					(void) ustrcpy(eof_fof_executable_name, get_filename(returnedfn));
-					(void) ustrcpy(eof_fof_executable_path, returnedfn);
-					(void) ustrcpy(eof_fof_songs_path, returnfolder);
+					(void) ustrzcpy(eof_fof_executable_name, sizeof(eof_fof_executable_name), get_filename(returnedfn));
+					(void) ustrzcpy(eof_fof_executable_path, sizeof(eof_fof_executable_path), returnedfn);
+					(void) ustrzcpy(eof_fof_songs_path, sizeof(eof_fof_songs_path), returnfolder);
 				}
 				else
 				{	//User is linking to Phase Shift
-					(void) ustrcpy(eof_ps_executable_name, get_filename(returnedfn));
-					(void) ustrcpy(eof_ps_executable_path, returnedfn);
-					(void) ustrcpy(eof_ps_songs_path, returnfolder);
+					(void) ustrzcpy(eof_ps_executable_name, sizeof(eof_ps_executable_name), get_filename(returnedfn));
+					(void) ustrzcpy(eof_ps_executable_path, sizeof(eof_ps_executable_path), returnedfn);
+					(void) ustrzcpy(eof_ps_songs_path, sizeof(eof_ps_songs_path), returnfolder);
 				}
 			}
 		}
 		else if(application == 2)
 		{	//If linking to RocksmithToTab
-			(void) ustrcpy(eof_rs_to_tab_executable_path, returnedfn);
+			(void) ustrzcpy(eof_rs_to_tab_executable_path, sizeof(eof_rs_to_tab_executable_path), returnedfn);
 			if(strcasestr_spec(returnedfn, "RocksmithToTabGUI.exe"))
 			{	//If the selected file name indicates that the user picked the GUI program
 				allegro_message("It appears you picked the GUI version of RocksmithToTab instead of the command line one (RocksmithToTab.exe).  Consider re-linking to the correct program if problems are encountered.");
@@ -2345,7 +2468,7 @@ int eof_menu_file_link(unsigned char application)
 		}
 		else
 		{	//If linking to FFMPEG
-			(void) ustrcpy(eof_ffmpeg_executable_path, returnedfn);
+			(void) ustrzcpy(eof_ffmpeg_executable_path, sizeof(eof_ffmpeg_executable_path), returnedfn);
 		}
 	}
 	eof_show_mouse(NULL);
@@ -2403,13 +2526,6 @@ int eof_menu_file_exit(void)
 		(void) eof_reset_display();
 	}
 
-	//Re-initialize the notes panel if it was destroyed when the program window was redrawn
-	if(eof_enable_notes_panel)
-	{
-		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
-		(void) eof_display_notes_panel();
-		eof_render();
-	}
 	if(alert(NULL, "Want to Quit?", NULL, "&Yes", "&No", 'y', 'n') == 1)
 	{
 		if(eof_changes)
@@ -2966,7 +3082,7 @@ int eof_menu_file_feedback_import(void)
 	if(returnedfn)
 	{
 		strncpy(returnedfn_path, returnedfn, sizeof(returnedfn_path) - 1);	//Back up this path for later use
-		(void) ustrcpy(eof_filename, returnedfn);
+		(void) ustrzcpy(eof_filename, sizeof(eof_filename), returnedfn);
 		jumpcode=setjmp(jumpbuffer); //Store environment/stack/etc. info in the jmp_buf array
 		if(jumpcode!=0) //if program control returned to the setjmp() call above returning any nonzero value
 		{	//Import failed
@@ -2994,7 +3110,7 @@ int eof_menu_file_feedback_import(void)
 			eof_song_loaded = 1;
 			eof_init_after_load(0);
 			eof_changes = eof_project_unsaved = 1;
-			(void) replace_filename(eof_last_db_path, returnedfn_path, "", 1024);	//Set the last loaded Feedback file path
+			(void) replace_filename(eof_last_db_path, returnedfn_path, "", sizeof(eof_last_db_path));	//Set the last loaded Feedback file path
 			eof_cleanup_beat_flags(eof_song);	//Update anchor flags as necessary for any time signature changes
 			eof_song_enforce_mid_beat_tempo_change_removal();	//Remove mid beat tempo changes if applicable
 			(void) eof_check_for_notes_preceding_sections(0);	//Warn if there are notes that precede the first section event, if there are any sections
@@ -3003,13 +3119,13 @@ int eof_menu_file_feedback_import(void)
 		{
 			eof_song_loaded = 0;
 			eof_changes = 0;
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 		}
 	}
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 
 	return 1;
 }
@@ -3114,7 +3230,7 @@ int eof_audio_to_ogg(char *file, char *directory, char *dest_name, char function
 	eof_log(eof_log_string, 2);
 	if(!ustricmp(src_name, dest_name))
 	{	//If the input file's name is the same as the OGG file that is to be created
-		(void) replace_filename(syscommand, file, "", 1024);	//Obtain the parent directory of the input file
+		(void) replace_filename(syscommand, file, "", sizeof(syscommand));	//Obtain the parent directory of the input file
 		if(!ustricmp(syscommand,directory))				//Special case:  The input and output file are the same
 		{
 			return 0;									//Return success without altering the existing OGG file
@@ -3203,9 +3319,9 @@ int eof_audio_to_ogg(char *file, char *directory, char *dest_name, char function
 			eof_show_mouse(NULL);
 			return 1;	//Return user declined to overwrite existing files
 		}
-		(void) ustrcpy(syscommand, directory);
+		(void) ustrzcpy(syscommand, sizeof(syscommand), directory);
 		put_backslash(syscommand);
-		(void) ustrcat(syscommand, dest_name);
+		(void) ustrzcat(syscommand, sizeof(syscommand), dest_name);
 		if(ustricmp(file, syscommand))
 		{	//If the source and destination file are not the same, copy the file
 			if(exists(syscommand))
@@ -3291,8 +3407,8 @@ int eof_new_chart(char * filename)
 		}
 	}
 
-	(void) ustrcpy(oggfilename, filename);
-	(void) ustrcpy(eof_last_ogg_path, filename);
+	(void) ustrzcpy(oggfilename, sizeof(oggfilename), filename);
+	(void) ustrzcpy(eof_last_ogg_path, sizeof(eof_last_ogg_path), filename);
 
 
 	//Attempt to use the specified audio to create an OGG in the temp folder, converting as necessary.  tempfilename will reflect the path to the audio file from which metadata is subsequently read
@@ -3307,8 +3423,8 @@ int eof_new_chart(char * filename)
 	if((ret != 0) && exists(eof_ffmpeg_executable_path))
 	{	//If a suitably named OGG was not created successfully, but FFMPEG is linked
 		eof_log("\tAttempting to re-encode input audio with FFMPEG", 1);
-		replace_filename(oggfilename, eof_temp_path_s, get_filename(filename), sizeof(oggfilename) - 1);	//Build a path where the input audio file name is appended to the temp folder
-		(void) replace_extension(oggfilename, oggfilename, "ogg", 1024);	//and its extension is changed to ogg
+		replace_filename(oggfilename, eof_temp_path_s, get_filename(filename), sizeof(oggfilename));	//Build a path where the input audio file name is appended to the temp folder
+		(void) replace_extension(oggfilename, oggfilename, "ogg", sizeof(oggfilename));	//and its extension is changed to ogg
 		if(eof_ffmpeg_convert_file(filename, oggfilename))
 		{	//If the input file couldn't be re-encoded to OGG with FFMPEG
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tFailed to re-encode \"%s\"", filename);
@@ -3322,7 +3438,7 @@ int eof_new_chart(char * filename)
 		allegro_message("Could not convert selected audio file, it may be corrupt or an unsupported format");
 		return ret;	//Return failure
 	}
-	replace_filename(tempfilename, eof_temp_path_s, dest_name, sizeof(tempfilename) - 1);	//Build a path to the file in the temp folder
+	replace_filename(tempfilename, eof_temp_path_s, dest_name, sizeof(tempfilename));	//Build a path to the file in the temp folder
 
 
 	//Attempt to load any recognizable metadata from the audio file at path filename
@@ -3330,10 +3446,10 @@ int eof_new_chart(char * filename)
 	eof_log(eof_log_string, 1);
 	eof_color_dialog(eof_file_new_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_file_new_dialog);
-	(void) ustrcpy(eof_etext, "");		//Used to store the Artist tag
-	(void) ustrcpy(eof_etext2, "");		//Used to store the Title tag
-	(void) ustrcpy(eof_etext3, "");
-	(void) ustrcpy(eof_etext4, "");		//Used to store the filename created with %Artist% - %Title%
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), "");		//Used to store the Artist tag
+	(void) ustrzcpy(eof_etext2, sizeof(eof_etext2), "");		//Used to store the Title tag
+	(void) ustrzcpy(eof_etext3, sizeof(eof_etext3), "");
+	(void) ustrzcpy(eof_etext4, sizeof(eof_etext4), "");		//Used to store the filename created with %Artist% - %Title%
 	eof_render();
 	if(!ustricmp("ogg", get_extension(filename)))
 	{
@@ -3393,14 +3509,14 @@ int eof_new_chart(char * filename)
 			if(ID3FrameProcessor(&tag))		//If ID3v2 frames are found
 			{
 				(void) GrabID3TextFrame(&tag,"TPE1",eof_etext,(unsigned long)(sizeof(eof_etext)/sizeof(char)));		//Store the Artist info in eof_etext[]
-				eof_convert_from_extended_ascii(eof_etext, 1024);
+				eof_convert_from_extended_ascii(eof_etext, sizeof(eof_etext));
 				(void) GrabID3TextFrame(&tag,"TIT2",eof_etext2,(unsigned long)(sizeof(eof_etext2)/sizeof(char)));		//Store the Title info in eof_etext2[]
-				eof_convert_from_extended_ascii(eof_etext2, 1024);
+				eof_convert_from_extended_ascii(eof_etext2, sizeof(eof_etext2));
 				(void) GrabID3TextFrame(&tag,"TYER",year,(unsigned long)(sizeof(year)/sizeof(char)));				//Store the Year info in year[]
 				eof_sanitize_string(year);			//Filter out unprintable and extended ASCII
-				eof_convert_from_extended_ascii(eof_etext2, 1024);
+				eof_convert_from_extended_ascii(eof_etext2, sizeof(eof_etext2));
 				(void) GrabID3TextFrame(&tag,"TALB",album,(unsigned long)(sizeof(album)/sizeof(char)));			//Store the Album info in album[]
-				eof_convert_from_extended_ascii(album, 256);
+				eof_convert_from_extended_ascii(album, sizeof(album));
 				(void) GrabID3TextFrame(&tag,"TCON",genre,(unsigned long)(sizeof(genre)/sizeof(char)));			//Store the Genre info in genre[]
 				eof_sanitize_string(album);			//Filter out unprintable and extended ASCII
 				if((genre[0] != '\0') && (genre[1] == '\0'))
@@ -3422,26 +3538,26 @@ int eof_new_chart(char * filename)
 				char buffer[1024] = {0};
 				if((eof_etext[0]=='\0') && (tag.id3v1artist != NULL))
 				{
-					(void) strncpy(buffer, tag.id3v1artist, 1023);
-					eof_convert_from_extended_ascii(buffer, 1024);
-					(void) ustrcpy(eof_etext, buffer);
+					(void) strncpy(buffer, tag.id3v1artist, sizeof(buffer) - 1);
+					eof_convert_from_extended_ascii(buffer, sizeof(buffer));
+					(void) ustrzcpy(eof_etext, sizeof(eof_etext), buffer);
 				}
 				if((eof_etext2[0]=='\0') && (tag.id3v1title != NULL))
 				{
-					(void) strncpy(buffer, tag.id3v1title, 1023);
-					eof_convert_from_extended_ascii(buffer, 1024);
-					(void) ustrcpy(eof_etext2, buffer);
+					(void) strncpy(buffer, tag.id3v1title, sizeof(buffer) - 1);
+					eof_convert_from_extended_ascii(buffer, sizeof(buffer));
+					(void) ustrzcpy(eof_etext2, sizeof(eof_etext2), buffer);
 				}
 				if((year[0]=='\0') && (tag.id3v1year != NULL))
 				{
-					(void) ustrcpy(year, tag.id3v1year);
+					(void) ustrzcpy(year, sizeof(year), tag.id3v1year);
 				}
 				if((album[0]=='\0') && (tag.id3v1album != NULL))
 				{
-					(void) strncpy(buffer, tag.id3v1album, 1023);
-					eof_convert_from_extended_ascii(buffer, 1024);
+					(void) strncpy(buffer, tag.id3v1album, sizeof(buffer) - 1);
+					eof_convert_from_extended_ascii(buffer, sizeof(buffer));
 					buffer[255] = '\0';	//Ensure this will fit in the album string
-					(void) ustrcpy(album, buffer);
+					(void) ustrzcpy(album, sizeof(album), buffer);
 				}
 			}
 
@@ -3500,13 +3616,13 @@ int eof_new_chart(char * filename)
 				delete_file(tempfilename);
 				return 1;	//Return failure
 			}
-			(void) ustrcpy(eof_etext3, returnedfolder);
+			(void) ustrzcpy(eof_etext3, sizeof(eof_etext3), returnedfolder);
 		}
 		else if(eof_file_new_windows_dialog[2].flags & D_SELECTED)
 		{	//Use Source Audio's Folder
 			eof_log("\tUse source audio's folder selected", 1);
 			eof_render();
-			(void) replace_filename(eof_etext3, filename, "", 1024);
+			(void) replace_filename(eof_etext3, filename, "", sizeof(eof_etext3));
 		}
 		else
 		{	//Create New Folder
@@ -3526,8 +3642,8 @@ int eof_new_chart(char * filename)
 			}
 #endif
 			eof_log("\tCreate new folder selected", 1);
-			(void) ustrcpy(eof_etext3, eof_songs_path);
-			(void) ustrcat(eof_etext3, eof_etext4);
+			(void) ustrzcpy(eof_etext3, sizeof(eof_etext3), eof_songs_path);
+			(void) ustrzcat(eof_etext3, sizeof(eof_etext3), eof_etext4);
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tNew project folder path:  \"%s\"", eof_etext3);
 			eof_log(eof_log_string, 1);
 
@@ -3586,21 +3702,21 @@ int eof_new_chart(char * filename)
 
 
 	//Apply metadata
-	(void) ustrcpy(eof_song->tags->artist, eof_etext);	//Prevent buffer overflow
-	(void) ustrcpy(eof_song->tags->title, eof_etext2);
-	(void) ustrcpy(eof_song->tags->frettist, eof_last_frettist);
-	(void) ustrcpy(eof_song->tags->year, year);	//The year tag that was read from an MP3 (if applicable)
-	(void) ustrcpy(eof_song->tags->album, album);
-	(void) ustrcpy(eof_song->tags->genre, genre);
-	(void) ustrcpy(eof_song->tags->tracknumber, tracknumber);
-	(void) replace_filename(eof_last_ogg_path, filename, "", 1024);	//Remember the path of the last chosen audio file
+	(void) ustrzcpy(eof_song->tags->artist, sizeof(eof_song->tags->artist), eof_etext);	//Prevent buffer overflow
+	(void) ustrzcpy(eof_song->tags->title, sizeof(eof_song->tags->title), eof_etext2);
+	(void) ustrzcpy(eof_song->tags->frettist, sizeof(eof_song->tags->frettist), eof_last_frettist);
+	(void) ustrzcpy(eof_song->tags->year, sizeof(eof_song->tags->year), year);	//The year tag that was read from an MP3 (if applicable)
+	(void) ustrzcpy(eof_song->tags->album, sizeof(eof_song->tags->album), album);
+	(void) ustrzcpy(eof_song->tags->genre, sizeof(eof_song->tags->genre), genre);
+	(void) ustrzcpy(eof_song->tags->tracknumber, sizeof(eof_song->tags->tracknumber), tracknumber);
+	(void) replace_filename(eof_last_ogg_path, filename, "", sizeof(eof_last_ogg_path));	//Remember the path of the last chosen audio file
 
 
 	//Copy temp audio file to project folder, to which oggfilename will be the full path
-	(void) ustrcpy(eof_song_path, eof_etext3);	//Build the global variable path to the project folder
+	(void) ustrzcpy(eof_song_path, sizeof(eof_song_path), eof_etext3);	//Build the global variable path to the project folder
 	put_backslash(eof_song_path);
-	(void) ustrcpy(eof_last_eof_path, eof_song_path);
-	replace_filename(oggfilename, eof_song_path, dest_name, sizeof(oggfilename) - 1);	//Build the full path for what should become the audio file in the project folder
+	(void) ustrzcpy(eof_last_eof_path, sizeof(eof_last_eof_path), eof_song_path);
+	replace_filename(oggfilename, eof_song_path, dest_name, sizeof(oggfilename));	//Build the full path for what should become the audio file in the project folder
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tCopying temp audio file \"%s\" to project folder as \"%s\"", tempfilename, oggfilename);
 	eof_log(eof_log_string, 1);
 	if(!eof_copy_file(tempfilename, oggfilename) || !exists(oggfilename))
@@ -3627,7 +3743,7 @@ int eof_new_chart(char * filename)
 		return 1;	//Return failure
 	}
 	eof_music_length = alogg_get_length_msecs_ogg_ul(eof_music_track);
-	(void) ustrcpy(eof_loaded_song_name, "notes.eof");
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), "notes.eof");
 	(void) append_filename(eof_filename, eof_song_path, eof_loaded_song_name, (int) sizeof(eof_filename));	//Build the full path to the project file
 
 
@@ -3674,13 +3790,21 @@ int eof_new_chart(char * filename)
 	}
 
 
+	//Apply the last-set arrangement types for each pro guitar track
+	eof_apply_arrangement_string(eof_song, EOF_TRACK_PRO_BASS);
+	eof_apply_arrangement_string(eof_song, EOF_TRACK_PRO_GUITAR);
+	eof_apply_arrangement_string(eof_song, EOF_TRACK_PRO_BASS_22);
+	eof_apply_arrangement_string(eof_song, EOF_TRACK_PRO_GUITAR_22);
+	eof_apply_arrangement_string(eof_song, EOF_TRACK_PRO_GUITAR_B);
+
+
 	//Cleanup
 	(void) eof_menu_file_quick_save();
 	delete_file(tempfilename);
 	eof_song_loaded = 1;
 	eof_init_after_load(0);	//Initialize variables
 	eof_changes = eof_project_unsaved = 1;	//Reflect that until a save has been performed, no project file has been written to disk
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
 	eof_show_mouse(NULL);
@@ -3697,6 +3821,7 @@ int eof_save_helper_checks(void)
 	char newfolderpath[1024] = {0};
 	char note_length_warned = 0, note_distance_warned = 0, arpeggio_warned = 0, slide_warned = 0, bend_warned = 0, slide_error = 0, note_skew_warned = 0;
 	int pg_notes_present;
+	char restore_tech_view = 0;
 
 	/* check if there are any notes beyond the chart audio */
 	notes_after_chart_audio = eof_check_if_notes_exist_beyond_audio_end(eof_song);
@@ -3803,8 +3928,6 @@ int eof_save_helper_checks(void)
 	/* check note distances */
 	for(ctr = 1; !note_distance_warned && (ctr < eof_song->tracks); ctr++)
 	{	//For each track (and only if the user didn't already decline to cancel when an offending note was found)
-		char restore_tech_view = 0;
-
 		if((ctr == EOF_TRACK_VOCALS) && !eof_write_fof_files && !eof_write_gh_files && !eof_write_rb_files)
 			continue;	//If this is the vocal track, and neither FoF, nor GH nor RB exports are enabled (the formats for which vocals are scored), skip this track
 
@@ -3976,7 +4099,6 @@ int eof_save_helper_checks(void)
 		for(ctr = 1; (ctr < eof_song->tracks) && !arpeggio_warned; ctr++)
 		{	//For each track, or until the user is warned about an offending arpeggio
 			unsigned long notectr;
-			char restore_tech_view = 0;
 
 			if(!eof_track_is_pro_guitar_track(eof_song, ctr))
 				continue;	//If this is not a pro guitar/bass track, skip it
@@ -4022,7 +4144,6 @@ int eof_save_helper_checks(void)
 		for(ctr = 1; ctr < eof_song->tracks; ctr++)
 		{	//For each track
 			unsigned long flags, noteset;
-			char restore_tech_view = 0;
 
 			if(!eof_track_is_pro_guitar_track(eof_song, ctr))
 				continue;	//If this is not a pro guitar/bass track, skip it
@@ -4121,8 +4242,6 @@ int eof_save_helper_checks(void)
 			target = 2;
 		for(ctr = 1; !user_prompted && (ctr < eof_song->tracks); ctr++)
 		{	//For each track (until the user is warned about any offending chord names)
-			char restore_tech_view = 0;
-
 			if(!eof_track_is_pro_guitar_track(eof_song, ctr))
 				continue;	//If this is not a pro guitar/bass track, skip it
 
@@ -4160,7 +4279,6 @@ int eof_save_helper_checks(void)
 	/* check for the use of "maj" in chord names, which will be overridden by Rocksmith to reflect that it is a minor chord instead of a major chord */
 	if(eof_write_rs_files || eof_write_rs2_files)
 	{	//If the user wants to save Rocksmith capable files
-		char restore_tech_view = 0;
 		int user_prompted = 0;
 
 		for(ctr = 1; !user_prompted && (ctr < eof_song->tracks); ctr++)
@@ -4219,10 +4337,25 @@ int eof_save_helper_checks(void)
 
 					for(ctr3 = start + 1; !user_prompted && (ctr3 <= end); ctr3++)
 					{	//For each beat between them, after the first (which will always be at/before the beginning of the arpeggio, when the condition being checked can only happen to a beat AFTER the start of the arpeggio)
+						unsigned long event_pos, mover_pos;
+
 						if(eof_song->beat[ctr3]->contained_section_event < 0)
 							continue;	//If this beat does not have an RS phrase defined, skip it
 
-						//Otherwise it marks a phrase change
+						//Otherwise it marks a phrase change, determine the effective position of this phrase taking moveR into account as appropriate
+						event_pos = eof_song->beat[ctr3]->pos;	//The effective position of the examined phrase/section, depending on the presence of a moveR phrase
+						mover_pos = eof_beat_contains_mover_rs_phrase(eof_song, ctr3, ctr, NULL);	//Determine if this beat has a "moveR" phrase
+						if(mover_pos)
+						{	//If this beat has a "moveR" phrase to displace any RS phrases/sections on that beat
+							mover_pos = eof_get_pos_num_notes_after_timestamp(eof_song, ctr, eof_song->beat[ctr3]->pos, mover_pos);	//Determine the position the RS phrase/section are being moved to
+							if(mover_pos)
+							{	//If that position was determined
+								event_pos = mover_pos;		//That is the timestamp a note must cross to trigger this warning
+							}
+						}
+						if(event_pos > eof_get_beat(eof_song, tp->arpeggio[ctr2].end_pos))
+							continue;	//If moveR caused the RS phrase to occur after the end of this arpeggio/handshape, it's no longer an issue, skip to the next arpeggio/handshape
+
 						eof_2d_render_top_option = 9;					//Change the user preference to render RS phrases and sections at the top of the piano roll
 						if(tp->arpeggio[ctr2].difficulty != 0xFF)
 						{	//If this is a difficulty specific arpeggio
@@ -4249,7 +4382,6 @@ int eof_save_helper_checks(void)
 	if(eof_write_rs_files || eof_write_rs2_files)
 	{	//If the user wants to save Rocksmith capable files
 		char user_prompted = 0;
-		char restore_tech_view = 0;
 
 		for(ctr = 1; !user_prompted && (ctr < eof_song->tracks); ctr++)
 		{	//For each track (until the user is warned about any offending handshape phrases)
@@ -4427,8 +4559,6 @@ int eof_save_helper_checks(void)
 
 		for(ctr = 1; !user_prompted && (ctr < eof_song->tracks); ctr++)
 		{	//For each track (until the user is warned about any offending bend notes)
-			char restore_tech_view = 0;
-
 			if(!eof_track_is_pro_guitar_track(eof_song, ctr))
 				continue;	//If this is not a pro guitar/bass track, skip it
 
@@ -4476,7 +4606,6 @@ int eof_save_helper_checks(void)
 		{	//For each track (until the user is warned about any offending notes)
 			EOF_RS_TECHNIQUES tech = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 			unsigned long bitmask;
-			char restore_tech_view = 0;
 			unsigned long start, stop;
 			int sectionchange = 0, phrasechange = 0;
 
@@ -4580,7 +4709,7 @@ int eof_save_helper_checks(void)
 	//Drums Rock related checks
 	if(eof_track_is_drums_rock_mode(eof_song, EOF_TRACK_DRUM) || eof_track_is_drums_rock_mode(eof_song, EOF_TRACK_DRUM_PS))
 	{	//If a Drums Rock track is to be exported
-		(void) replace_filename(oggfn, eof_song_path, "preview.ogg", 1024);
+		(void) replace_filename(oggfn, eof_song_path, "preview.ogg", sizeof(oggfn));
 		if(!exists(oggfn))
 		{	//If the project has no preview audio defined
 			eof_clear_input();
@@ -4610,6 +4739,7 @@ int eof_save_helper(char *destfilename, char silent)
 	int drums_rock_exported = 0;
 	int err;
 	int midi_export_success = 1;
+	EOF_SELECTION_DATA eof_selection_backup;
 
 	eof_log("eof_save_helper() entered", 1);
 
@@ -4618,13 +4748,14 @@ int eof_save_helper(char *destfilename, char silent)
 
 	/* sort notes so they are in order of position */
 	eof_sort_notes(eof_song);
+	memcpy(&eof_selection_backup, &eof_selection, sizeof(eof_selection_backup));	//Back up the entire selection structure
 	eof_fixup_notes(eof_song);
 
 	if(!silent)
 	{	//If warning messages aren't suppressed
 		unsigned long seektrack = eof_selected_track;	//Used to store the active track difficulty and seek position to be restored after prompts to cancel save are declined
 		unsigned long seekdiff = eof_note_type;
-		unsigned long seekpos = eof_music_pos.value - eof_av_delay;
+		unsigned long seekpos = EOF_SEEK_POS;
 
 		eof_skip_mid_beats_in_measure_numbering = 0;	//Disable this measure numbering alteration so that any relevant warnings can be given by eof_save_helper_checks() below
 		eof_beat_stats_cached = 0;
@@ -4651,23 +4782,23 @@ int eof_save_helper(char *destfilename, char silent)
 			return 3;	//Return failure:  Invalid paths
 		}
 		(void) append_filename(eof_temp_filename, eof_song_path, eof_loaded_song_name, (int) sizeof(eof_temp_filename));
-		(void) replace_filename(newfolderpath, eof_song_path, "", 1024);	//Obtain the destination path
+		(void) replace_filename(newfolderpath, eof_song_path, "", sizeof(newfolderpath));	//Obtain the destination path
 	}
 	else
 	{	//Perform save as
 		function = 2;
 		(void) replace_extension(destfilename, destfilename, "eof", 1024);	//Ensure the chart is saved with a .eof extension
-		(void) ustrcpy(eof_temp_filename, destfilename);
+		(void) ustrzcpy(eof_temp_filename, sizeof(eof_temp_filename), destfilename);
 		if(eof_temp_filename[1022] != '\0')	//If the source filename was too long to store in the array
 			return 4;			//Return failure:  Destination path too long
-		(void) replace_filename(newfolderpath, destfilename, "", 1024);	//Obtain the destination path
+		(void) replace_filename(newfolderpath, destfilename, "", sizeof(newfolderpath));	//Obtain the destination path
 	}
 
 	/* rotate out the last save file (filename).previous_save.eof.bak */
 	if(!eof_disable_backups)
 	{	//Only do this if the user did not disable automatic backups
 		(void) replace_extension(eof_temp_filename, eof_temp_filename, "eof", (int) sizeof(eof_temp_filename));	//Ensure the chart's file path has a .eof extension
-		(void) replace_extension(tempfilename2, eof_temp_filename, "previous_save.eof.bak", 1024);	//(filename).previous_save.eof.bak will be store the last save operation
+		(void) replace_extension(tempfilename2, eof_temp_filename, "previous_save.eof.bak", sizeof(tempfilename2));	//(filename).previous_save.eof.bak will be store the last save operation
 		if(exists(tempfilename2))
 		{	//If the lastsave file exists
 			(void) delete_file(tempfilename2);	//Delete it
@@ -4722,8 +4853,8 @@ int eof_save_helper(char *destfilename, char silent)
 		allegro_message("%s", eof_log_string);
 		return 9;	//Return failure:  Could not create project file
 	}
-	(void) ustrcpy(eof_filename, eof_temp_filename);	//Update the absolute project filename
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_temp_filename));	//Update the relative project filename
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), eof_temp_filename);	//Update the absolute project filename
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_temp_filename));	//Update the relative project filename
 
 	/* save the MIDI, INI and other files*/
 	eof_enforce_midi_section_endings(silent);	//Ensure that all sections that would export to MIDI are long enough for Clone Hero to include all expected notes
@@ -4735,8 +4866,8 @@ int eof_save_helper(char *destfilename, char silent)
 	{
 		fixvoxpitches = fixvoxphrases = 0;	//Answer no to the prompts on behalf of the user
 	}
-	if(eof_song->tags->lyrics && eof_song->vocal_track[0]->lyrics)
-	{	//If user enabled the Lyrics checkbox in song properties and there are lyrics defined
+	if(eof_song->tags->lyrics && eof_get_track_diff_size(eof_song, EOF_TRACK_VOCALS, 0))
+	{	//If user enabled the Lyrics checkbox in song properties and there are lyrics defined in the main vocal set
 		//Save plain script format lyrics
 		(void) append_filename(eof_temp_filename, newfolderpath, "lyrics.txt", (int) sizeof(eof_temp_filename));
 		jumpcode=setjmp(jumpbuffer); //Store environment/stack/etc. info in the jmp_buf array
@@ -4765,8 +4896,8 @@ int eof_save_helper(char *destfilename, char silent)
 		}
 
 		/* save script lyrics if applicable) */
-		if(eof_song->tags->lyrics && eof_song->vocal_track[0]->lyrics)							//If user enabled the Lyrics checkbox in song properties and there are lyrics defined
-		{
+		if(eof_song->tags->lyrics && eof_get_track_diff_size(eof_song, EOF_TRACK_VOCALS, 0))
+		{	//If user enabled the Lyrics checkbox in song properties and there are lyrics defined in the main vocal set
 			(void) append_filename(eof_temp_filename, newfolderpath, "script.txt", (int) sizeof(eof_temp_filename));
 			jumpcode=setjmp(jumpbuffer); //Store environment/stack/etc. info in the jmp_buf array
 			if(jumpcode!=0) //if program control returned to the setjmp() call above returning any nonzero value
@@ -4781,8 +4912,8 @@ int eof_save_helper(char *destfilename, char silent)
 		}
 	}
 
-	if(eof_write_lrc_files && eof_song->vocal_track[0]->lyrics && eof_song->vocal_track[0]->lines)
-	{	//If the user opted to save LRC lyric files and there are lyrics and lyric lines defined
+	if(eof_write_lrc_files && eof_get_track_diff_size(eof_song, EOF_TRACK_VOCALS, 0) && eof_song->vocal_track[0]->lines)
+	{	//If the user opted to save LRC lyric files, there are lyrics in the main vocal set and there are any lyric lines defined
 		//Export normal LRC
 		(void) append_filename(eof_temp_filename, newfolderpath, "lyrics.lrc", (int) sizeof(eof_temp_filename));
 		jumpcode=setjmp(jumpbuffer); //Store environment/stack/etc. info in the jmp_buf array
@@ -4859,9 +4990,9 @@ int eof_save_helper(char *destfilename, char silent)
 			midi_export_success &= eof_export_midi(eof_song, eof_temp_filename, 3, fixvoxpitches, fixvoxphrases, 0);	//Write a MIDI containing the RBN and pro guitar content
 
 			//Write a DTA file for the pro guitar upgrade
-			(void) ustrcpy(eof_temp_filename, newfolderpath);
+			(void) ustrzcpy(eof_temp_filename, sizeof(eof_temp_filename), newfolderpath);
 			put_backslash(eof_temp_filename);
-			(void) ustrcat(eof_temp_filename, "songs_upgrades");
+			(void) ustrzcat(eof_temp_filename, sizeof(eof_temp_filename), "songs_upgrades");
 			if(!eof_folder_exists(eof_temp_filename))
 			{	//If the songs_upgrades folder doesn't already exist
 				err = eof_mkdir(eof_temp_filename);
@@ -4926,8 +5057,8 @@ int eof_save_helper(char *destfilename, char silent)
 			if(eof_export_rocksmith_2_track(eof_song, eof_temp_filename, EOF_TRACK_PRO_GUITAR_B, &user_warned) == 2)
 				return 1;	//Return cancellation
 		}
-		if(eof_song->vocal_track[0]->lyrics)
-		{	//If there are lyrics, export them in Rocksmith format as well
+		if(eof_get_track_diff_size(eof_song, EOF_TRACK_VOCALS, 0))
+		{	//If there are lyrics in the main vocal set, export them in Rocksmith format as well
 			char *arrangement_name;	//This will point to the track's native name unless it has an alternate name defined
 			unsigned long numlines;
 			EOF_PHRASE_SECTION temp;
@@ -4970,6 +5101,9 @@ int eof_save_helper(char *destfilename, char silent)
 
 				for(ctr = 0; ctr < eof_song->vocal_track[0]->lyrics; ctr++)
 				{	//For each lyric
+					if(eof_song->vocal_track[0]->lyric[ctr]->type != 0)
+						continue;	//If this lyric isn't in the main vocal set, skip it
+
 					if(eof_string_has_non_ascii(eof_song->vocal_track[0]->lyric[ctr]->text))
 					{	//If the lyric has any characters of value higher than 127
 						exascii = 1;
@@ -5048,7 +5182,7 @@ int eof_save_helper(char *destfilename, char silent)
 							}
 						}
 						destroy_sample(decoded);	//Release buffered chart audio
-						eof_fix_window_title();
+						eof_window_title_dirty = 1;
 					}
 				}
 			}
@@ -5141,13 +5275,15 @@ int eof_save_helper(char *destfilename, char silent)
 	}
 	eof_undo_last_type = 0;
 	eof_change_count = 0;
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);		//Update eof_track_diff_populated_status[] to reflect the currently selected difficulty
 	eof_process_beat_statistics(eof_song, eof_selected_track);		//Re-cache beat information (from the perspective of the active track), since temporary MIDI events may have been added/removed and can cause cached section event numbers to be invalid
 
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
+
+	memcpy(&eof_selection, &eof_selection_backup, sizeof(eof_selection_backup));	//Restore the entire selection structure
 
 	eof_log("\tSave completed", 1);
 
@@ -5284,7 +5420,7 @@ int eof_menu_file_gh_import(void)
 			eof_song_loaded = 1;
 			eof_init_after_load(0);
 			eof_changes = eof_project_unsaved = 1;
-			(void) replace_filename(eof_last_gh_path, returnedfn_path, "", 1024);	//Set the last loaded GH file path
+			(void) replace_filename(eof_last_gh_path, returnedfn_path, "", sizeof(eof_last_gh_path));	//Set the last loaded GH file path
 			eof_cleanup_beat_flags(eof_song);	//Update anchor flags as necessary for any time signature changes
 			eof_skip_mid_beats_in_measure_numbering = 0;	//Disable this measure numbering alteration so that any relevant warnings can be given by eof_detect_mid_measure_ts_changes() below
 			eof_beat_stats_cached = 0;
@@ -5298,13 +5434,13 @@ int eof_menu_file_gh_import(void)
 			allegro_message("Could not import GH file!");
 			eof_song_loaded = 0;
 			eof_changes = 0;
-			eof_fix_window_title();
+			eof_window_title_dirty = 1;
 		}
 	}
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 
 	return 1;
 }
@@ -5363,7 +5499,7 @@ int eof_menu_file_ghl_import(void)
 		{	//A project was already open
 			if(!eof_ghl_import_common(returnedfn))
 			{	//If the file imported
-				(void) replace_filename(eof_last_ghl_path, returnedfn_path, "", 1024);	//Set the last loaded GHL file path
+				(void) replace_filename(eof_last_ghl_path, returnedfn_path, "", sizeof(eof_last_ghl_path));	//Set the last loaded GHL file path
 				eof_cleanup_beat_flags(eof_song);				//Update anchor flags as necessary for any time signature changes
 				eof_skip_mid_beats_in_measure_numbering = 0;	//Disable this measure numbering alteration so that any relevant warnings can be given by eof_detect_mid_measure_ts_changes() below
 				eof_beat_stats_cached = 0;
@@ -5375,7 +5511,7 @@ int eof_menu_file_ghl_import(void)
 				allegro_message("Could not import GHL file!");
 			}
 		}
-		(void) replace_filename(eof_last_gp_path, returnedfn_path, "", 1024);	//Set the last loaded GP file path
+		(void) replace_filename(eof_last_gp_path, returnedfn_path, "", sizeof(eof_last_gp_path));	//Set the last loaded GP file path
 	}
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
@@ -5907,7 +6043,8 @@ int eof_gp_import_guitar_track(int importvoice)
 		eof_track_sort_notes(eof_song, eof_selected_track);	//Sort notes so tech notes display with the correct status
 	}//Only perform this action if a pro guitar/bass track is active
 
-	eof_log("\t\tImport complete", 1);
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tImport complete.  %lu guitar/bass notes created", eof_get_track_size(eof_song, eof_selected_track));
+	eof_log(eof_log_string, 1);
 	return D_CLOSE;
 }
 
@@ -5916,7 +6053,7 @@ int eof_gp_import_track(DIALOG * d)
 	unsigned long ctr, selected;
 	int voicespresent = 0, importvoice = 0, retval = 0;
 
-	if(!d || (eof_parsed_gp_file->numtracks > INT_MAX) || (d->d1 >= (int)eof_parsed_gp_file->numtracks))
+	if((eof_parsed_gp_file->numtracks > INT_MAX) || (eof_gp_import_dialog[1].d1 >= (int)eof_parsed_gp_file->numtracks))
 		return 0;
 
 	selected = eof_gp_import_dialog[1].d1;
@@ -6023,31 +6160,27 @@ int eof_gp_import_common(const char *fn)
 
 //If the GP file contained section markers, offer to import them now
 		if(eof_parsed_gp_file->text_events)
-		{	//If there were text events imported
-			eof_clear_input();
-			if(alert(NULL, "Import Guitar Pro file's section markers/beat text as Rocksmith phrases/sections?", NULL, "&Yes", "&No", 'y', 'n') == 1)
-			{	//If the user opts to import RS phrases and sections from GP files
-				if(!gp_import_undo_made)
-				{	//If an undo state hasn't been made yet
-					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-					gp_import_undo_made = 1;
-				}
-				if(eof_gp_import_track_specific_events)
-					track = eof_selected_track;	//If the user preference is to import the text events only into the active track
-				else
-					track = 0;		//Otherwise import the event to be project-wide
+		{	//If there were text events imported due to the user preference to import them being enabled, carry out their import
+			if(!gp_import_undo_made)
+			{	//If an undo state hasn't been made yet
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				gp_import_undo_made = 1;
+			}
+			if(eof_gp_import_track_specific_events)
+				track = eof_selected_track;	//If the user preference is to import the text events only into the active track
+			else
+				track = 0;		//Otherwise import the event to be project-wide
 
-				for(ctr = 0; ctr < eof_parsed_gp_file->text_events; ctr++)
-				{	//For each of the text events imported from the GP file
-					if(!eof_event_exists(eof_song, eof_parsed_gp_file->text_event[ctr]->pos, eof_parsed_gp_file->text_event[ctr]->text, track, eof_parsed_gp_file->text_event[ctr]->flags))
-					{	//If an identical text event doesn't exist in the active project
-						(void) eof_song_add_text_event(eof_song, eof_parsed_gp_file->text_event[ctr]->pos, eof_parsed_gp_file->text_event[ctr]->text, track, eof_parsed_gp_file->text_event[ctr]->flags, 0);	//Add the event to the active project
-					}
-					else
-					{
-						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tDiscarding duplicate text event:  beat = %lu , text = %s", eof_parsed_gp_file->text_event[ctr]->pos, eof_parsed_gp_file->text_event[ctr]->text);
-						eof_log(eof_log_string, 1);
-					}
+			for(ctr = 0; ctr < eof_parsed_gp_file->text_events; ctr++)
+			{	//For each of the text events imported from the GP file
+				if(!eof_event_exists(eof_song, eof_parsed_gp_file->text_event[ctr]->pos, eof_parsed_gp_file->text_event[ctr]->text, track, eof_parsed_gp_file->text_event[ctr]->flags))
+				{	//If an identical text event doesn't exist in the active project
+					(void) eof_song_add_text_event(eof_song, eof_parsed_gp_file->text_event[ctr]->pos, eof_parsed_gp_file->text_event[ctr]->text, track, eof_parsed_gp_file->text_event[ctr]->flags, 0);	//Add the event to the active project
+				}
+				else
+				{
+					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tDiscarding duplicate text event:  beat = %lu , text = %s", eof_parsed_gp_file->text_event[ctr]->pos, eof_parsed_gp_file->text_event[ctr]->text);
+					eof_log(eof_log_string, 1);
 				}
 			}
 			for(ctr = 0; ctr < eof_parsed_gp_file->text_events; ctr++)
@@ -6058,20 +6191,30 @@ int eof_gp_import_common(const char *fn)
 			eof_sort_events(eof_song);
 		}
 
-//Launch the dialog to allow the user to import a track
-		eof_color_dialog(eof_gp_import_dialog, gui_fg_color, gui_bg_color);
-		eof_conditionally_center_dialog(eof_gp_import_dialog);
-		if(eof_popup_dialog(eof_gp_import_dialog, 0) == 3)
-		{	//If the user canceled the import instead of selecting a track
-			if(gp_import_undo_made)
-			{	//If the project had been modified by the import process
-				eof_menu_edit_undo();		//Undo the modification
-				gp_import_undo_made = 0;	//And track that no modifications remain from the import
-			}
+//Choose which track to import
+		if(eof_parsed_gp_file->numtracks == 1)
+		{	//If the chosen Guitar Pro file has only one track, automatically select it for import
+			eof_log("\tAutomatically selecting the only track in the Guitar Pro file for import", 1);
+			eof_gp_import_dialog[1].d1 = 0;	//Select what would be the first track in the dialog list
+			eof_gp_import_track(&eof_gp_import_dialog[1]);	//Call the import logic for that track
 		}
-		eof_cursor_visible = 1;
-		eof_pen_visible = 1;
-		eof_show_mouse(NULL);
+		else
+		{	//Otherwise launch the dialog to allow the user to select a track to import
+			eof_color_dialog(eof_gp_import_dialog, gui_fg_color, gui_bg_color);
+			eof_conditionally_center_dialog(eof_gp_import_dialog);
+			if(eof_popup_dialog(eof_gp_import_dialog, 0) == 3)
+			{	//If the user canceled the import instead of selecting a track
+				if(gp_import_undo_made)
+				{	//If the project had been modified by the import process
+					eof_menu_edit_undo();		//Undo the modification
+					tp = eof_song->pro_guitar_track[eof_song->track[eof_selected_track]->tracknum];	//Re-acquire this since the allocated memory will have changed
+					gp_import_undo_made = 0;	//And track that no modifications remain from the import
+				}
+			}
+			eof_cursor_visible = 1;
+			eof_pen_visible = 1;
+			eof_show_mouse(NULL);
+		}
 
 //Check for dislike tech notes at the same position and apply disjointed status to ensure they are not merged by fixup logic
 		if(gp_import_undo_made)
@@ -6146,21 +6289,44 @@ int eof_gp_import_common(const char *fn)
 		return 1;	//Return failure
 	}
 
-	if(!eof_music_length)
-	{	//If eof_truncate_chart() is run before audio is loaded, eof_music_length will be 0 and imported beat timings will be lost as beats are dropped from an empty project
-		eof_log("Skipping beat cleanup while no audio is loaded, to avoid losing tempo mapping", 1);
-	}
-	else
-	{
-		eof_log("Cleaning up beats", 1);
-		eof_truncate_chart(eof_song);	//Remove excess beat markers and update the eof_chart_length variable
-	}
+	eof_log("Cleaning up beats", 1);
+	eof_truncate_chart(eof_song);	//Remove excess beat markers and update the eof_chart_length variable
 	eof_beat_stats_cached = 0;		//Mark the cached beat stats as not current
+
 	eof_log("Cleaning up imported notes", 1);
-	eof_track_find_crazy_notes(eof_song, eof_selected_track, 1);	//Mark notes that overlap others as crazy, if they don't begin at the same timestamp (ie. should become a normal chord)
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t%lu guitar/bass notes exist before cleanup", eof_get_track_size(eof_song, eof_selected_track));
+	eof_log(eof_log_string, 2);
+	eof_track_find_crazy_notes(eof_song, eof_selected_track, 1);		//Mark notes that overlap others as crazy, if they don't begin at the same timestamp (ie. should become a normal chord)
 	eof_track_fixup_notes(eof_song, eof_selected_track, 1);			//Run fixup logic to clean up the track
 	eof_track_fixup_notes(eof_song, eof_selected_track, 1);			//Run fixup logic again to ensure that notes that were combined into chords (on the previous call) during a multi-voice import truncate as appropriate
 	(void) eof_menu_track_selected_track_number(eof_selected_track, 1);	//Re-select the active track to allow for a change in string count
+
+	//Remove fingering from single notes if the import preference to do so is enabled
+	if(gp_import_undo_made && eof_gp_import_discard_single_note_fingering)
+	{	//If a track was imported and this import preference is enabled
+		char restore_tech_view = 0;
+		char empty_array[8] = {0}, erased = 0;
+
+		restore_tech_view = eof_menu_pro_guitar_track_get_tech_view_state(tp);	//Track which note set is in use
+		eof_menu_pro_guitar_track_set_tech_view_state(tp, 0);	//Disable tech view
+		for(ctr = 0; ctr < tp->notes; ctr++)
+		{	//For each imported note
+			if(eof_note_count_colors(eof_song, eof_selected_track, ctr) == 1)
+			{	//If this note only had a single gem
+				if(memcmp(tp->note[ctr]->finger, empty_array, 8))
+				{	//If the finger array isn't completely undefined
+					memset(tp->note[ctr]->finger, 0, 8);	//Erase the fingering
+					erased = 1;	//Track that this occurred
+				}
+			}
+		}
+		eof_menu_pro_guitar_track_set_tech_view_state(tp, restore_tech_view);	//Activate whichever note set was active for the track
+		if(erased)
+			allegro_message("At least one single note's imported fingering was removed due to the \"GP import discard single note fingering\" import preference being enabled");
+	}
+
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t%lu guitar/bass notes exist after cleanup", eof_get_track_size(eof_song, eof_selected_track));
+	eof_log(eof_log_string, 2);
 
 	return 0;	//Return success
 }
@@ -6196,6 +6362,11 @@ int eof_menu_file_gp_import(void)
 	else
 	{	//Otherwise start at the project's path
 		initial = eof_last_eof_path;
+		if(eof_imports_recall_last_path)
+		{
+			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tCouldn't find last Guitar Pro import path \"%s\", reverting to default", eof_last_gp_path);
+			eof_log(eof_log_string, 1);
+		}
 	}
 	returnedfn = ncd_file_select(0, initial, "Import Guitar Pro", eof_filter_gp_files);
 	eof_clear_input();
@@ -6211,7 +6382,7 @@ int eof_menu_file_gp_import(void)
 
 				eof_init_after_load(0);
 				eof_changes = eof_project_unsaved = eof_changes_backup;		//Restore this value
-				(void) ustrcpy(eof_song->tags->frettist, eof_last_frettist);
+				(void) ustrzcpy(eof_song->tags->frettist, sizeof(eof_song->tags->frettist), eof_last_frettist);
 			}
 			else
 			{	//Import failed
@@ -6225,9 +6396,9 @@ int eof_menu_file_gp_import(void)
 		{	//A project was already open
 			(void) eof_gp_import_common(returnedfn);
 		}
-		(void) replace_filename(eof_last_gp_path, returnedfn_path, "", 1024);	//Set the last loaded GP file path
+		(void) replace_filename(eof_last_gp_path, returnedfn_path, "", sizeof(eof_last_gp_path));	//Set the last loaded GP file path
 	}
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);
 	eof_render();
 
@@ -6244,7 +6415,7 @@ int eof_command_line_gp_import(char *fn)
 		return 1;	//Return error
 
 	//Create a new project and have user select a target pro guitar/bass track
-	(void) snprintf(eof_etext, sizeof(eof_etext) - 1, "Import Guitar Pro (guitar) arrangement to:");
+	(void) snprintf(eof_etext, sizeof(eof_etext) - 1, "Import Guitar Pro arrangement to:");
 	if(!eof_create_new_project_select_pro_guitar())
 		return 2;	//New project couldn't be created
 
@@ -6254,14 +6425,14 @@ int eof_command_line_gp_import(char *fn)
 	}
 
 //Update path variables
-	(void) ustrcpy(eof_filename, fn);
-	(void) replace_filename(eof_song_path, fn, "", 1024);	//Set the project folder path
-	(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
-	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));	//Set the project folder path
+	(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
+	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 //Load guitar.ogg automatically if it's present, otherwise prompt user to browse for audio
-	(void) append_filename(nfn, eof_song_path, "guitar.ogg", 1024);
+	(void) append_filename(nfn, eof_song_path, "guitar.ogg", sizeof(nfn));
 	if(!eof_load_ogg(nfn, 1))	//If user does not provide audio, fail over to using silent audio
 	{
 		eof_destroy_song(eof_song);
@@ -6528,6 +6699,7 @@ int eof_menu_file_rs_import(void)
 	char returnedfn_path[1024] = {0}, *returnedfn = NULL;
 	char *initial;
 	char newchart = 0;	//Is set to nonzero if a new chart is created to store the imported RS file
+	int error;
 
 	eof_cursor_visible = 0;
 	eof_pen_visible = 0;
@@ -6578,7 +6750,8 @@ int eof_menu_file_rs_import(void)
 
 		if(newchart)
 		{	//If a project wasn't already opened when the import was started
-			if(!eof_command_line_rs_import(returnedfn))
+			error = eof_command_line_rs_import(returnedfn);
+			if(!error)
 			{	//If the file was imported
 				eof_init_after_load(0);
 				eof_changes = eof_project_unsaved = 1;
@@ -6593,11 +6766,25 @@ int eof_menu_file_rs_import(void)
 		}
 		else
 		{	//A project was already open
-			(void) eof_rs_import_common(returnedfn);	//Import the specified Rocksmith XML file into the active pro guitar/bass track
+			error = eof_rs_import_common(returnedfn);	//Import the specified Rocksmith XML file into the active pro guitar/bass track
 		}
-		(void) replace_filename(eof_last_rs_path, returnedfn_path, "", 1024);	//Set the last loaded Rocksmith file path
+		(void) replace_filename(eof_last_rs_path, returnedfn_path, "", sizeof(eof_last_rs_path));	//Set the last loaded Rocksmith file path
+
+		//Convert DDS format album art from the Rocksmith custom to PNG format if it exists
+		if(!error && exists(eof_ffmpeg_executable_path))
+		{	//If the file successfully imported, and FFMPEG is linked
+			(void) replace_filename(eof_temp_filename, returnedfn, "cover.dds", sizeof(eof_temp_filename));	//Build the path to a cover.dds album art file that may have been extracted by DLCB
+			if(exists(eof_temp_filename))
+			{	//If cover.dds exists
+				(void) replace_filename(eof_temp_filename2, returnedfn, "cover.png", sizeof(eof_temp_filename2));	//Build the path of the cover.png file to convert it to
+				if(!exists(eof_temp_filename2))
+				{	//If that file doesn't already exist
+					(void) eof_ffmpeg_convert_file(eof_temp_filename, eof_temp_filename2);	//Use FFMPEG to convert the image
+				}
+			}
+		}
 	}
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_render();
 
 	return D_O_K;
@@ -6645,14 +6832,14 @@ int eof_command_line_rs_import(char *fn)
 	}
 
 //Update path variables
-	(void) ustrcpy(eof_filename, fn);
-	(void) replace_filename(eof_song_path, fn, "", 1024);	//Set the project folder path
-	(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
-	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));	//Set the project folder path
+	(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
+	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 //Load guitar.ogg automatically if it's present, otherwise prompt user to browse for audio
-	(void) append_filename(nfn, eof_song_path, "guitar.ogg", 1024);
+	(void) append_filename(nfn, eof_song_path, "guitar.ogg", sizeof(nfn));
 	if(!eof_load_ogg(nfn, 1))	//If user does not provide audio, fail over to using silent audio
 	{
 		eof_destroy_song(eof_song);
@@ -6921,7 +7108,7 @@ int eof_menu_file_sonic_visualiser_import(void)
 	//Cleanup
 	eof_calculate_tempo_map(eof_song);	//Determine all tempo changes based on the beats' timestamps
 	eof_truncate_chart(eof_song);		//Remove excess beat markers and update the eof_chart_length variable
-	(void) replace_filename(eof_last_sonic_visualiser_path, returnedfn, "", 1024);	//Set the last loaded Sonic Visualiser file path
+	(void) replace_filename(eof_last_sonic_visualiser_path, returnedfn, "", sizeof(eof_last_sonic_visualiser_path));	//Set the last loaded Sonic Visualiser file path
 	free(buffer);
 	(void) pack_fclose(inf);
 	eof_beat_stats_cached = 0;	//Mark the cached beat stats as not current
@@ -6972,7 +7159,7 @@ int eof_menu_file_bf_import(void)
 			eof_change_count = 0;
 		}
 		(void) eof_destroy_ogg();
-		(void) replace_filename(eof_last_bf_path, eof_filename, "", 1024);
+		(void) replace_filename(eof_last_bf_path, eof_filename, "", sizeof(eof_last_bf_path));
 
 		eof_song = eof_load_bf(returnedfn);
 		if(eof_song)
@@ -6982,7 +7169,7 @@ int eof_menu_file_bf_import(void)
 			eof_sort_notes(eof_song);
 			eof_fixup_notes(eof_song);
 			(void) eof_detect_difficulties(eof_song, eof_selected_track);
-			(void) replace_filename(eof_last_bf_path, returnedfn_path, "", 1024);	//Set the last loaded Bandfuse file path
+			(void) replace_filename(eof_last_bf_path, returnedfn_path, "", sizeof(eof_last_bf_path));	//Set the last loaded Bandfuse file path
 			eof_cleanup_beat_flags(eof_song);	//Update anchor flags as necessary for any time signature changes
 			eof_log("\tImport complete", 1);
 		}
@@ -6992,7 +7179,6 @@ int eof_menu_file_bf_import(void)
 			eof_log("\tImport failed", 1);
 		}
 	}
-	eof_reset_lyric_preview_lines();
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
@@ -7053,16 +7239,16 @@ int eof_menu_file_export_chart_range(void)
 	{
 		eof_log("\tSaving cloned chart", 1);
 
-		(void) replace_extension(temppath, returnedfn, "eof", 1024);		//Ensure the chart is saved with a .eof extension
-		(void) replace_filename(new_foldername, temppath, "", 1024);		//Obtain the chosen destination folder path
+		(void) replace_extension(temppath, returnedfn, "eof", sizeof(temppath));		//Ensure the chart is saved with a .eof extension
+		(void) replace_filename(new_foldername, temppath, "", sizeof(new_foldername));		//Obtain the chosen destination folder path
 		if(eof_menu_file_new_supplement(new_foldername, get_filename(temppath), 4) == 0)	//If the folder doesn't exist, or the user has declined to overwrite any existing files
 		{
 			eof_destroy_song(csp);
 			return 0;	//Return failure
 		}
 
-		(void) replace_extension(oggpath, temppath, "ogg", 1024);			//Build the path to the target OGG file to create
-		(void) ustrcpy(csp->tags->ogg[0].filename, get_filename(oggpath));	//Create a default OGG profile using this name
+		(void) replace_extension(oggpath, temppath, "ogg", sizeof(oggpath));			//Build the path to the target OGG file to create
+		(void) ustrzcpy(csp->tags->ogg[0].filename, sizeof(csp->tags->ogg[0].filename), get_filename(oggpath));	//Create a default OGG profile using this name
 		if(!eof_save_song(csp, temppath))
 		{
 			eof_log("Failed to save clone project.", 1);
@@ -7073,7 +7259,7 @@ int eof_menu_file_export_chart_range(void)
 		if(!eof_silence_loaded)
 		{	//If chart audio is loaded
 			eof_log("\tSaving audio excerpt.", 1);
-			(void) replace_extension(temppath, temppath, "wav", 1024);
+			(void) replace_extension(temppath, temppath, "wav", sizeof(temppath));
 			eof_export_audio_time_range(eof_music_track, start / 1000.0, end / 1000.0, temppath);	//Build the WAV file
 			if(exists(temppath))
 			{	//If the WAV file was created, convert it to OGG
@@ -7137,7 +7323,7 @@ int eof_menu_file_export_audio_range(void)
 	eof_clear_input();
 	if(returnedfn)
 	{
-		(void) replace_extension(oggpath, returnedfn, "ogg", 1024);		//Ensure the file is saved with a .ogg extension
+		(void) replace_extension(oggpath, returnedfn, "ogg", sizeof(oggpath));		//Ensure the file is saved with a .ogg extension
 		if(exists(oggpath))
 		{	//If the specified file path already exists
 			eof_clear_input();
@@ -7149,7 +7335,7 @@ int eof_menu_file_export_audio_range(void)
 
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tSaving audio excerpt to \"%s\"", oggpath);
 		eof_log(eof_log_string, 1);
-		(void) replace_extension(wavpath, oggpath, "wav", 1024);
+		(void) replace_extension(wavpath, oggpath, "wav", sizeof(wavpath));
 		eof_export_audio_time_range(eof_music_track, start / 1000.0, end / 1000.0, wavpath);	//Build the WAV file
 		if(exists(wavpath))
 		{	//If the WAV file was created, convert it to OGG
@@ -7201,6 +7387,14 @@ int eof_menu_file_export_guitar_pro(void)
 			return 1;	//If RocksmithToTab is still not linked, return from this function
 	}
 
+	if((eof_get_track_size_normal(eof_song, EOF_TRACK_PRO_BASS) && !eof_get_pro_guitar_track_arrangement_type(eof_song, EOF_TRACK_PRO_BASS)) || (eof_get_track_size_normal(eof_song, EOF_TRACK_PRO_BASS_22) && !eof_get_pro_guitar_track_arrangement_type(eof_song, EOF_TRACK_PRO_BASS_22)))
+	{	//If either pro bass track is populated and has an undefined arrangement type
+		if(alert("Warning:  One of the bass tracks to be exported has no defined arrangement type.", "This will cause RocksmithToTab to export it as a guitar arrangement.", "It's recommended to manually define the arrangement type as bass first.  Continue?", "&Yes", "&No", 'y', 'n') != 1)
+		{	//If the user does not opt to continue
+			return 1;
+		}
+	}
+
 	//Create temporary XML files
 	(void) eof_validate_temp_folder();	//Attempt to set the current working directory if it isn't EOF's executable/resource folder
 	original_eof_abridged_rs2_export = eof_abridged_rs2_export;	//Back up the original setting of this user preference
@@ -7223,8 +7417,8 @@ int eof_menu_file_export_guitar_pro(void)
 	eof_abridged_rs2_export = original_eof_abridged_rs2_export;	//Restore this user preference
 
 	//Call program
-	(void) ustrcpy(syscommand, eof_rs_to_tab_executable_path);
-	(void) ustrcpy(tempstr2, eof_song_path);
+	(void) ustrzcpy(syscommand, sizeof(syscommand), eof_rs_to_tab_executable_path);
+	(void) ustrzcpy(tempstr2, sizeof(tempstr2), eof_song_path);
 	if(ustrlen(tempstr2))
 	{	//As long as a valid project path was obtained
 		if(ugetat(tempstr2, ustrlen(tempstr2) - 1) == '\\')
@@ -7233,7 +7427,7 @@ int eof_menu_file_export_guitar_pro(void)
 		}
 	}
 	(void) uszprintf(tempstr, (int) sizeof(tempstr) - 1, " --xml \"%s\" \"%s\" \"%s\" \"%s\" \"%s\" -o \"%s\"", temppath1, temppath2, temppath3, temppath4, temppath5, tempstr2);
-	(void) ustrcat(syscommand, tempstr);
+	(void) ustrzcat(syscommand, sizeof(syscommand), tempstr);
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tCalling RocksmithToTab as follows:  %s", syscommand);
 	eof_log(eof_log_string, 1);
 	(void) eof_system(syscommand);
@@ -7291,7 +7485,7 @@ int eof_menu_file_export_song_preview(void)
 		else
 		{	//Default the start time to the current seek position and the stop time 30 seconds later
 			strncpy(eof_etext4, "Using current seek position", sizeof(eof_etext4) - 1);
-			start = eof_music_pos.value - eof_av_delay;
+			start = EOF_SEEK_POS;
 			stop = start + 30000; //30,000 ms later
 		}
 	}
@@ -7308,10 +7502,10 @@ int eof_menu_file_export_song_preview(void)
 	{	//If the project didn't already have the start/stop preview tags stored, or if the times just entered are different from those already stored
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 		if(oldstartstring)
-			eof_ini_delete(oldstarttag);	//Remove any existing preview start tag
+			eof_ini_delete(eof_song, oldstarttag);	//Remove any existing preview start tag
 		oldendstring = eof_find_ini_setting_tag(eof_song, &oldendtag, "preview_end_time");	//Re-lookup the index for the end tag, since the index may have just changed due to the above deletion
 		if(oldendstring)
-			eof_ini_delete(oldendtag);	//Remove any existing preview start tag
+			eof_ini_delete(eof_song, oldendtag);	//Remove any existing preview start tag
 		if(eof_song->tags->ini_settings + 2 < EOF_MAX_INI_SETTINGS)
 		{	//If the start and end INI tags can be stored into the project
 			(void) snprintf(eof_song->tags->ini_setting[eof_song->tags->ini_settings], EOF_INI_LENGTH - 1, "preview_start_time = %lu", start);
@@ -7356,7 +7550,7 @@ int eof_menu_file_export_song_preview(void)
 		{	//Otherwise default to "guitar"
 			(void) snprintf(wavname, sizeof(wavname), "guitar_preview.wav");
 		}
-		(void) replace_filename(targetpath, eof_song_path, wavname, 1024);	//Build the target path for the preview WAV file
+		(void) replace_filename(targetpath, eof_song_path, wavname, sizeof(targetpath));	//Build the target path for the preview WAV file
 		(void) delete_file(targetpath);	//Delete the preview WAV file if it already exists
 		eof_export_audio_time_range(eof_music_track, start / 1000.0, stop / 1000.0, targetpath);	//Build the preview WAV file
 		if(!exists(targetpath))
@@ -7364,15 +7558,15 @@ int eof_menu_file_export_song_preview(void)
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tError writing file \"%s\":  \"%s\", retrying with a target name of guitar_preview.wav", targetpath, strerror(errno));	//Get the Operating System's reason for the failure
 			eof_log(eof_log_string, 1);
 			(void) snprintf(wavname, sizeof(wavname), "guitar_preview.wav");
-			(void) replace_filename(targetpath, eof_song_path, wavname, 1024);	//Build the target path for the preview WAV file
+			(void) replace_filename(targetpath, eof_song_path, wavname, sizeof(targetpath));	//Build the target path for the preview WAV file
 			(void) delete_file(targetpath);	//Delete the preview WAV file if it already exists
 			eof_export_audio_time_range(eof_music_track, start / 1000.0, stop / 1000.0, targetpath);	//Build the preview WAV file
 		}
 		if(exists(targetpath))
 		{	//If the preview WAV file was created, convert it to OGG
-			(void) replace_filename(targetpath, eof_song_path, "preview.ogg", 1024);	//Build the target for the preview OGG file
+			(void) replace_filename(targetpath, eof_song_path, "preview.ogg", sizeof(targetpath));	//Build the target for the preview OGG file
 			(void) delete_file(targetpath);	//Delete the preview OGG file if it already exists
-			(void) replace_filename(targetpath, eof_song_path, "", 1024);	//Build the path for the preview files' parent folder
+			(void) replace_filename(targetpath, eof_song_path, "", sizeof(targetpath));	//Build the path for the preview files' parent folder
 			#ifdef ALLEGRO_WINDOWS
 				(void) uszprintf(syscommand, (int) sizeof(syscommand), "oggenc2 --quiet -q %s --resample 44100 -s 0 \"%s%s\" -o \"%spreview.ogg\"", eof_ogg_quality[(int)eof_ogg_setting], targetpath, wavname, targetpath);
 			#elif defined ALLEGRO_MACOSX
@@ -7424,7 +7618,7 @@ int eof_menu_file_export_immerrock_track_diff(void)
 		default:
 			gglead = eof_selected_track;
 	}
-	(void) replace_filename(eof_temp_filename, eof_song_path, "", 1024);	//Obtain the destination path
+	(void) replace_filename(eof_temp_filename, eof_song_path, "", sizeof(eof_temp_filename));	//Obtain the destination path
 	eof_export_immerrock_diff(eof_song, gglead, ggrhythm, ggbass, eof_note_type, eof_temp_filename, 1, 0);
 
 	return 1;
@@ -7443,25 +7637,25 @@ int eof_menu_file_export_beatable_track(void)
 	eof_log(eof_log_string, 1);
 
 	//Build the export file name
-	(void) replace_filename(eof_temp_filename, eof_song_path, "", 1024);	//Obtain the destination path
+	(void) replace_filename(eof_temp_filename, eof_song_path, "", sizeof(eof_temp_filename));	//Obtain the destination path
 	temp_string[0] = '\0';	//Empty this string
 	if(eof_check_string(eof_song->tags->artist))
 	{	//If the artist of the song is defined
-		(void) ustrcat(temp_string, eof_song->tags->artist);
+		(void) ustrzcat(temp_string, sizeof(temp_string), eof_song->tags->artist);
 	}
 	if(temp_string[0] != '\0')
-		(void) ustrcat(temp_string, " - ");
+		(void) ustrzcat(temp_string, sizeof(temp_string), " - ");
 	if(eof_check_string(eof_song->tags->title))
 	{	//If the title of the song is defined
-		(void) ustrcat(temp_string, eof_song->tags->title);
+		(void) ustrzcat(temp_string, sizeof(temp_string), eof_song->tags->title);
 	}
 	else
 	{
-		(void) ustrcat(temp_string, "song");
+		(void) ustrzcat(temp_string, sizeof(temp_string), "song");
 	}
-	(void) ustrcat(temp_string, ".beats");
+	(void) ustrzcat(temp_string, sizeof(temp_string), ".beats");
 	eof_build_sanitized_filename_string(temp_string, temp_filename2);	//Filter out characters that can't be used in filenames
-	(void) ustrcat(eof_temp_filename, temp_filename2);	//Append to the destination folder path
+	(void) ustrzcat(eof_temp_filename, sizeof(eof_temp_filename), temp_filename2);	//Append to the destination folder path
 
 	eof_export_beatable(eof_song, eof_selected_track, eof_temp_filename);
 
@@ -7481,25 +7675,25 @@ int eof_menu_file_export_llplus_track_diff(void)
 	eof_log(eof_log_string, 1);
 
 	//Build the export file name
-	(void) replace_filename(eof_temp_filename, eof_song_path, "", 1024);	//Obtain the destination path
+	(void) replace_filename(eof_temp_filename, eof_song_path, "", sizeof(eof_temp_filename));	//Obtain the destination path
 	temp_string[0] = '\0';	//Empty this string
 	if(eof_check_string(eof_song->tags->artist))
 	{	//If the artist of the song is defined
-		(void) ustrcat(temp_string, eof_song->tags->artist);
+		(void) ustrzcat(temp_string, sizeof(temp_string), eof_song->tags->artist);
 	}
 	if(temp_string[0] != '\0')
-		(void) ustrcat(temp_string, " - ");
+		(void) ustrzcat(temp_string, sizeof(temp_string), " - ");
 	if(eof_check_string(eof_song->tags->title))
 	{	//If the title of the song is defined
-		(void) ustrcat(temp_string, eof_song->tags->title);
+		(void) ustrzcat(temp_string, sizeof(temp_string), eof_song->tags->title);
 	}
 	else
 	{
-		(void) ustrcat(temp_string, "song");
+		(void) ustrzcat(temp_string, sizeof(temp_string), "song");
 	}
-	(void) ustrcat(temp_string, ".llplus.mid");
+	(void) ustrzcat(temp_string, sizeof(temp_string), ".llplus.mid");
 	eof_build_sanitized_filename_string(temp_string, temp_filename2);	//Filter out characters that can't be used in filenames
-	(void) ustrcat(eof_temp_filename, temp_filename2);	//Append to the destination folder path
+	(void) ustrzcat(eof_temp_filename, sizeof(eof_temp_filename), temp_filename2);	//Append to the destination folder path
 
 	eof_export_llplus_midi(eof_temp_filename);
 
@@ -7519,9 +7713,9 @@ int eof_menu_file_export_drumbeats_track(void)
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tExporting track:  %s", eof_song->track[eof_selected_track]->name);
 	eof_log(eof_log_string, 1);
 
-	(void) replace_filename(temp_filename, eof_song_path, "", 1024);	//Obtain the destination path
+	(void) replace_filename(temp_filename, eof_song_path, "", sizeof(temp_filename));	//Obtain the destination path
 	put_backslash(temp_filename);
-	(void) ustrcat(temp_filename, "DrumBeats");
+	(void) ustrzcat(temp_filename, sizeof(temp_filename), "DrumBeats");
 	put_backslash(temp_filename);
 	if(!eof_folder_exists(temp_filename))
 	{	//If the export subfolder doesn't already exist
@@ -7534,6 +7728,36 @@ int eof_menu_file_export_drumbeats_track(void)
 	}
 
 	return eof_export_drumbeats(eof_song, eof_selected_track, temp_filename);
+}
+
+int eof_menu_file_export_smashdrums_track(void)
+{
+	char temp_filename[1024];
+	int err;
+
+	eof_log("eof_menu_file_export_smashdrums_track() entered", 1);
+
+	if(!eof_song || (eof_selected_track >= eof_song->tracks))
+		return 0;	//Return failure
+
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tExporting track:  %s", eof_song->track[eof_selected_track]->name);
+	eof_log(eof_log_string, 1);
+
+	(void) replace_filename(temp_filename, eof_song_path, "", sizeof(temp_filename));	//Obtain the destination path
+	put_backslash(temp_filename);
+	(void) ustrzcat(temp_filename, sizeof(temp_filename), "Smash Drums");
+	put_backslash(temp_filename);
+	if(!eof_folder_exists(temp_filename))
+	{	//If the export subfolder doesn't already exist
+		err = eof_mkdir(temp_filename);
+		if(err && !eof_folder_exists(temp_filename))
+		{	//If it couldn't be created and is still not found to exist (in case the previous check was a false negative)
+			allegro_message("Could not create folder!\n%s", temp_filename);
+			return 0;	//Return failure:  Could not create export folder
+		}
+	}
+
+	return eof_export_smashdrums(eof_song, eof_selected_track, temp_filename);
 }
 
 void eof_rebuild_notes_window(void)
@@ -7670,7 +7894,7 @@ int eof_menu_file_notes_panel_notes(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "notes.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "notes.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the default notes.panel.txt file, recover panel file from eof.dat if necessary
 }
 
@@ -7691,7 +7915,7 @@ int eof_menu_file_notes_panel_note_controls(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "note_controls.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "note_controls.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the note_controls.panel.txt file, recover panel file from eof.dat if necessary
 }
 
@@ -7712,7 +7936,7 @@ int eof_menu_file_notes_panel_information(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "info.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "info.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the info.panel.txt file, recover panel file from eof.dat if necessary
 }
 
@@ -7733,7 +7957,7 @@ int eof_menu_file_notes_panel_note_counts(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "note_counts.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "note_counts.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the note_counts.panel.txt, recover panel file from eof.dat if necessary
 }
 
@@ -7754,7 +7978,7 @@ int eof_menu_file_notes_panel_rockband(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "rockband.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "rockband.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the rockband.panel.txt, recover panel file from eof.dat if necessary
 }
 
@@ -7775,7 +7999,7 @@ int eof_menu_file_notes_panel_rocksmith(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "rocksmith.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "rocksmith.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the rocksmith.panel.txt, recover panel file from eof.dat if necessary
 }
 
@@ -7796,7 +8020,7 @@ int eof_menu_file_notes_panel_immerrock(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "immerrock.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "immerrock.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the immerrock.panel.txt, recover panel file from eof.dat if necessary
 }
 
@@ -7817,7 +8041,7 @@ int eof_menu_file_notes_panel_clone_hero(void)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 	}
-	(void) ustrcpy(eof_current_notes_panel_path, "clone_hero.panel.txt");
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), "clone_hero.panel.txt");
 	return eof_display_notes_panel_logic(1);	//Load the clone_hero.panel.txt, recover panel file from eof.dat if necessary
 }
 
@@ -7828,7 +8052,7 @@ int eof_menu_file_notes_panel_user(void)
 	if((eof_last_browsed_notes_panel_path[0] == '\0') || !exists(eof_last_browsed_notes_panel_path))
 		return eof_menu_file_notes_panel_browse();	//If the last browsed panel file path is undefined or is no longer valid, have the user browse for a file
 
-	(void) ustrcpy(eof_current_notes_panel_path, eof_last_browsed_notes_panel_path);	//This is the file that eof_display_notes_panel() will load
+	(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), eof_last_browsed_notes_panel_path);	//This is the file that eof_display_notes_panel() will load
 	if(eof_enable_notes_panel)
 	{	//If the notes window was already open
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
@@ -7844,17 +8068,17 @@ int eof_menu_file_notes_panel_browse(void)
 {
 	char *returnedfn = NULL, initial[1024] = {0};
 
-	eof_cursor_visible = 0;
-	eof_pen_visible = 0;
-	eof_render();
-
 	if(!eof_song || !eof_song_loaded)
 	{	//If no project is loaded
 		return 1;
 	}
 
+	eof_cursor_visible = 0;
+	eof_pen_visible = 0;
+	eof_render();
+
 	eof_log("Browsing for Notes panel file", 1);
-	(void) replace_filename(initial, eof_last_browsed_notes_panel_path, "", 1024);	//Get the initial folder path for the browse dialog
+	(void) replace_filename(initial, eof_last_browsed_notes_panel_path, "", sizeof(initial));	//Get the initial folder path for the browse dialog
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tInitializing browse dialog to \"%s\"", initial);
 	eof_log(eof_log_string, 1);
 
@@ -7864,8 +8088,8 @@ int eof_menu_file_notes_panel_browse(void)
 	{	//If a file was selected for load
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tLoading Notes panel file:  %s", returnedfn);
 		eof_log(eof_log_string, 1);
-		(void) ustrcpy(eof_current_notes_panel_path, returnedfn);	//This is the file that eof_display_notes_panel() will load
-		(void) ustrcpy(eof_last_browsed_notes_panel_path, returnedfn);		//Track this as the last notes panel file the user browsed to
+		(void) ustrzcpy(eof_current_notes_panel_path, sizeof(eof_current_notes_panel_path), returnedfn);	//This is the file that eof_display_notes_panel() will load
+		(void) ustrzcpy(eof_last_browsed_notes_panel_path, sizeof(eof_last_browsed_notes_panel_path), returnedfn);		//Track this as the last notes panel file the user browsed to
 		if(eof_enable_notes_panel)
 		{	//If the notes window was already open
 			eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
@@ -7873,6 +8097,10 @@ int eof_menu_file_notes_panel_browse(void)
 		(void) eof_display_notes_panel();
 	}
 	eof_render();
+
+	eof_cursor_visible = 1;
+	eof_pen_visible = 1;
+	eof_show_mouse(NULL);
 
 	return D_O_K;
 }
@@ -7913,7 +8141,6 @@ int eof_menu_file_array_txt_import(void)
 			eof_log("\tData loaded", 1);
 		}
 	}
-	eof_reset_lyric_preview_lines();
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
@@ -7978,7 +8205,7 @@ int eof_menu_file_multiple_array_txt_import(void)
 			char *ptr;
 
 			//Build the path to folder that would contain these (two folder levels higher than the selected array.txt file)
-			(void) replace_filename(rootfolder, returnedfn, "", 1024);
+			(void) replace_filename(rootfolder, returnedfn, "", sizeof(rootfolder));
 			ptr = ustrrchr(rootfolder, '/');	//Find the last folder separator in the path
 			if(!ptr)
 				ptr = ustrrchr(rootfolder, '\\');
@@ -7997,7 +8224,7 @@ int eof_menu_file_multiple_array_txt_import(void)
 				eof_log("\tCould not parse parent of parent folder", 1);
 				return 0;
 			}
-			(void) replace_filename(rootfolder, rootfolder, "", 1024);	//Strip the folder name from the path
+			(void) replace_filename(rootfolder, rootfolder, "", sizeof(rootfolder));	//Strip the folder name from the path
 			put_backslash(rootfolder);	//Ensure it ends in a folder separator
 
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tGHOT root identified as \"%s\"", rootfolder);
@@ -8032,7 +8259,6 @@ int eof_menu_file_multiple_array_txt_import(void)
 		if(!count)
 			allegro_message("No files were imported.");
 	}
-	eof_reset_lyric_preview_lines();
 	eof_show_mouse(NULL);
 	eof_cursor_visible = 1;
 	eof_pen_visible = 1;
@@ -8077,7 +8303,6 @@ char eof_drum_lane_4_velocity[5] = {0};
 char eof_drum_lane_5_velocity[5] = {0};
 char eof_drum_lane_6_velocity[5] = {0};
 char *eof_drum_velocity_strings[6] = {eof_drum_lane_1_velocity, eof_drum_lane_2_velocity, eof_drum_lane_3_velocity, eof_drum_lane_4_velocity, eof_drum_lane_5_velocity, eof_drum_lane_6_velocity};
-unsigned char eof_drum_velocities[6] = {100, 100, 100, 100, 100, 100};	//The velocity written for each normal gem, for Phase Shift
 char eof_drum_lane_1_ghost_velocity[5] = {0};	//Use a fifth byte to guarantee proper truncation
 char eof_drum_lane_2_ghost_velocity[5] = {0};
 char eof_drum_lane_3_ghost_velocity[5] = {0};
@@ -8085,7 +8310,6 @@ char eof_drum_lane_4_ghost_velocity[5] = {0};
 char eof_drum_lane_5_ghost_velocity[5] = {0};
 char eof_drum_lane_6_ghost_velocity[5] = {0};
 char *eof_drum_ghost_velocity_strings[6] = {eof_drum_lane_1_ghost_velocity, eof_drum_lane_2_ghost_velocity, eof_drum_lane_3_ghost_velocity, eof_drum_lane_4_ghost_velocity, eof_drum_lane_5_ghost_velocity, eof_drum_lane_6_ghost_velocity};
-unsigned char eof_drum_ghost_velocities[6] = {1, 1, 1, 1, 1, 1};	//The velocity written for each ghost gem, for Phase Shift
 char eof_drum_lane_1_accent_velocity[5] = {0};	//Use a fifth byte to guarantee proper truncation
 char eof_drum_lane_2_accent_velocity[5] = {0};
 char eof_drum_lane_3_accent_velocity[5] = {0};
@@ -8093,7 +8317,6 @@ char eof_drum_lane_4_accent_velocity[5] = {0};
 char eof_drum_lane_5_accent_velocity[5] = {0};
 char eof_drum_lane_6_accent_velocity[5] = {0};
 char *eof_drum_accent_velocity_strings[6] = {eof_drum_lane_1_accent_velocity, eof_drum_lane_2_accent_velocity, eof_drum_lane_3_accent_velocity, eof_drum_lane_4_accent_velocity, eof_drum_lane_5_accent_velocity, eof_drum_lane_6_accent_velocity};
-unsigned char eof_drum_accent_velocities[6] = {127, 127, 127, 127, 127, 127};	//The velocity written for each accent gem, for Phase Shift
 
 DIALOG eof_menu_file_drum_midi_velocities_dialog[] =
 {
@@ -8478,4 +8701,69 @@ int eof_menu_file_songsterr_import(void)
 	eof_render();
 
 	return D_O_K;
+}
+
+int eof_menu_file_load_theme(void)
+{
+	char returnedfn_path[1024] = {0}, *returnedfn = NULL;
+	char initial[1024] = {0};
+
+	eof_log("eof_menu_file_load_theme() entered", 1);
+
+	eof_cursor_visible = 0;
+	eof_pen_visible = 0;
+	eof_render();
+
+	eof_log("Browsing for color theme file", 1);
+	(void) replace_filename(initial, eof_last_browsed_theme_path, "", sizeof(initial));	//Get the initial folder path for the browse dialog
+	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tInitializing browse dialog to \"%s\"", initial);
+	eof_log(eof_log_string, 1);
+
+	returnedfn = ncd_file_select(0, initial, "Load color theme file", eof_filter_theme_files);
+
+	if(returnedfn)
+	{	//If a file was selected for load
+		strncpy(returnedfn_path, returnedfn, sizeof(returnedfn_path) - 1);	//Back up this path for later use
+		eof_load_theme(returnedfn);	//Load the color definitions from the file
+		(void) replace_filename(eof_last_browsed_theme_path, returnedfn_path, "", sizeof(eof_last_browsed_theme_path));	//Set the last loaded color theme path
+	}
+
+	eof_cursor_visible = 1;
+	eof_pen_visible = 1;
+	eof_show_mouse(NULL);
+
+	return D_O_K;
+}
+
+int eof_menu_file_save_theme(void)
+{
+	char * returnedfn = NULL, themepath[1024];
+
+	eof_log("eof_menu_file_save_theme() entered", 1);
+
+	//Have the user browse for a file to save as
+	returnedfn = ncd_file_select(1, eof_last_browsed_theme_path, "Save color theme file", eof_filter_theme_files);
+	eof_clear_input();
+	if(returnedfn)
+	{
+		(void) replace_extension(themepath, returnedfn, "theme.txt", sizeof(themepath));		//Ensure the file is saved with a theme.txt extension
+		if(exists(themepath))
+		{	//If the specified file path already exists
+			eof_clear_input();
+			if(alert(NULL, "The specified theme file already exists.  Overwrite?", NULL, "&Yes", "&No", 'y', 'n') != 1)
+			{	//If the user does not opt to overwrite the file
+				return 0;	//Cancel
+			}
+			delete_file(themepath);	//Delete the existing file because if it has a byte order mark, Allegro will fail to modify it
+		}
+
+	//Write the color definitions to the file
+		set_config_file(themepath);
+		eof_save_color_config();
+		flush_config_file();
+
+		(void) replace_filename(eof_last_browsed_theme_path, themepath, "", sizeof(eof_last_browsed_theme_path));	//Set the last loaded color theme path
+	}
+
+	return 1;
 }

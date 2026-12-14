@@ -68,7 +68,7 @@ int eof_bf_qsort_time_changes(const void * e1, const void * e2)
 	return 0;
 }
 
-char *eof_lookup_bf_string_key(struct bf_string *ptr, unsigned long arraysize, unsigned long long key)
+char *eof_lookup_bf_string_key(struct bf_string *ptr, unsigned long arraysize, unsigned long long keyvalue)
 {
 	unsigned long ctr;
 	char *result = NULL;
@@ -78,7 +78,7 @@ char *eof_lookup_bf_string_key(struct bf_string *ptr, unsigned long arraysize, u
 
 	for(ctr = 0; ctr < arraysize; ctr++)
 	{	//For each string in the array
-		if(ptr[ctr].indkey == key)
+		if(ptr[ctr].indkey == keyvalue)
 		{	//If the string has the target key
 			result = ptr[ctr].string;
 			break;
@@ -658,7 +658,7 @@ EOF_SONG *eof_load_bf(char * fn)
 						endms = end + 0.5;		//Round to nearest millisecond
 						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tLyric line #%lu start = %lums, end = %lums", ctr, startms, endms);
 						eof_log(eof_log_string, 1);
-						(void) eof_vocal_track_add_line(sp->vocal_track[0], startms, endms, 0, 0xFF);	//Add the lyric line
+						(void) eof_vocal_track_add_line(sp->vocal_track[0], startms, endms, 0, 0, 0);	//Add the lyric line
 					}
 				}
 				else if((entryid == 11) && (entrysize == 64))
@@ -1074,7 +1074,7 @@ EOF_SONG *eof_load_bf(char * fn)
 		char firstfound = 0;		//Tracks whether the first lyric in this line has been found
 
 		for(ctr2 = 0; ctr2 < sp->vocal_track[0]->lyrics; ctr2++)
-		{	//For each lyric in the chart
+		{	//For each lyric
 			lp = sp->vocal_track[0]->lyric[ctr2];	//Simplify
 			if(ctr2 + 1 < sp->vocal_track[0]->lyrics)
 			{	//If there is another lyric
@@ -1181,14 +1181,14 @@ EOF_SONG *eof_load_bf(char * fn)
 //	}
 
 //Update path variables
-	(void) ustrcpy(eof_filename, fn);
-	(void) replace_filename(eof_song_path, fn, "", 1024);
-	(void) replace_filename(eof_last_eof_path, fn, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(fn));
-	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));
+	(void) replace_filename(eof_last_eof_path, fn, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(fn));
+	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 //Load guitar.ogg automatically if it's present, otherwise prompt user to browse for audio
-	(void) append_filename(nfn, eof_song_path, "guitar.ogg", 1024);
+	(void) append_filename(nfn, eof_song_path, "guitar.ogg", sizeof(nfn));
 	ogg_profile_name = sp->tags->ogg[0].filename;	//Store the pointer to the OGG profile filename to be updated by eof_load_ogg()
 	if(!eof_load_ogg(nfn, 2))	//If user does not provide audio, fail over to using silent audio
 	{

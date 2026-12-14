@@ -19,6 +19,7 @@ typedef struct
 	char bend;					//Nonzero if this note is a bend, in which case it is the bend strength rounded up to the nearest number of half steps (used in RS2 notation).
 	unsigned long bendstrength_q;	//The number of quarter steps this note bends (used in RS2 notation)
 	unsigned long bendstrength_h;	//The number of half steps this note bends (used in RS1 notation)
+	unsigned char bend_defined;	//Set to nonzero if the note's bend definition was defined at least once (directly or via tech note)
 	long slideto;					//If not negative, is the fret position the slide ends at
 	char hammeron;				//Nonzero if this note is a hammer on
 	char pulloff;					//Nonzero if this note is a pull off
@@ -211,7 +212,7 @@ unsigned char eof_pro_guitar_track_find_effective_fret_hand_position(EOF_PRO_GUI
 EOF_PHRASE_SECTION *eof_pro_guitar_track_find_effective_fret_hand_position_definition(EOF_PRO_GUITAR_TRACK *tp, unsigned char difficulty, unsigned long position, unsigned long *index, unsigned long *diffindex, char function);
 	//Similar to eof_pro_guitar_track_find_effective_fret_hand_position(), but returns a pointer to the hand position in effect, or NULL if none are in effect
 	//If function is nonzero, then the hand position must be exactly at the specified time position to be considered "in effect"
-	//If non NULL is returned, the index of the effective fret hand position is returned through *index if its pointer isn't NULL, and the position's index within the specified difficulty is returned through *diffindex if its pointer isn't NULL
+	//If non NULL is returned, the index of the effective fret hand position is returned through *index if its pointer isn't NULL, and the position's index within the specified difficulty is returned through *diffindex (to identify which FHP should be selected in the dialog list) if its pointer isn't NULL
 	//If NULL is returned, neither *index nor *diffindex are altered
 unsigned long eof_pro_guitar_find_fret_hand_position_width(EOF_PRO_GUITAR_TRACK *tp, unsigned long index);
 	//Examines the specified track's content and determines the fret width of the specified fret hand position
@@ -372,5 +373,12 @@ int eof_lookup_rocksmith_effective_section_at_pos(EOF_SONG *sp, unsigned long po
 
 unsigned long eof_pro_guitar_track_count_unique_tone_changes(EOF_PRO_GUITAR_TRACK *tp);
 	//Returns the count of how many unique tone names exist among the specified track's tone changes
+
+int eof_apply_arrangement_string(EOF_SONG *sp, unsigned long track);
+	//Applies the primary (ie. lead), secondary (ie. bonus) and tertiary (ie. picked) arrangement type currently designated by the specified track's dedicated config string (ie. eof_last_part_real_bass_arr_type[] for EOF_TRACK_PRO_BASS)
+	//Returns nonzero if the arrangement type(s) were parsed and applied to the track, otherwise returns zero
+int eof_build_arrangement_string(EOF_SONG *sp, unsigned long track);
+	//Examines the primary, secondary and tertiary arrangement type of the specified track and writes the config string to that track's dedicated config string (ie. eof_last_part_real_bass_arr_type[] for EOF_TRACK_PRO_BASS)
+	//Returns nonzero if a suitable string was built (even if it is a blank string because the track's arrangement types are undefined), otherwise returns zero
 
 #endif

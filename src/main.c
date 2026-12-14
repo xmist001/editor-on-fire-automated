@@ -63,7 +63,6 @@
 #include "rs.h"	//for eof_pro_guitar_track_find_effective_fret_hand_position()
 #include "song.h"
 #include "utility.h"	//For eof_ucode_table[] declaration
-#include "pathing.h"
 #include "beatable.h"
 
 #ifdef USEMEMWATCH
@@ -72,7 +71,7 @@
 
 char        eof_note_type_name_fof[EOF_MAX_DIFFICULTIES][10] = {" Supaeasy", " Easy", " Medium", " Amazing", " BRE"};
 char        eof_note_type_name_rb[EOF_MAX_DIFFICULTIES][10] = {" Easy", " Medium", " Hard", " Expert", " BRE"};
-char        eof_vocal_tab_name[EOF_MAX_DIFFICULTIES][10] = {" Lyrics", " ", " ", " ", " "};
+char        eof_vocal_tab_name[EOF_MAX_DIFFICULTIES][10] = {" VOCALS", " HARM1", " HARM2", " HARM3", " "};
 char        eof_dance_tab_name[EOF_MAX_DIFFICULTIES][15] = {" Beginner", " Easy", " Medium", " Hard", " Challenge"};
 char        eof_beatable_tab_name[EOF_MAX_DIFFICULTIES][15] = {" Easy", " Medium", " Hard", " Unbeatable", " "};
 char        (*eof_note_type_name)[10] = eof_note_type_name_rb;	//By default, use Rock Band difficulty names
@@ -82,6 +81,7 @@ char        eof_track_diff_highlighted_status[256] = {0};
 char        eof_track_diff_highlighted_tech_note_status[256] = {0};
 char      * eof_snap_name[11] = {"Off", "1/4", "1/8", "1/12", "1/16", "1/24", "1/32", "1/48", "1/64", "1/96", "Custom"};
 char      * eof_input_name[EOF_INPUT_NAME_NUM + 1] = {"Classic", "Piano Roll", "Hold", "RexMundi", "Guitar Tap", "Guitar Strum", "Feedback"};
+char        eof_vocal_set_names[4][13] = {"PART VOCALS", "HARM1", "HARM2", "HARM3"};	//The valid vocal set names
 
 NCDFS_FILTER_LIST * eof_filter_music_files = NULL;
 NCDFS_FILTER_LIST * eof_filter_ogg_files = NULL;
@@ -104,6 +104,7 @@ NCDFS_FILTER_LIST * eof_filter_note_panel_files = NULL;
 NCDFS_FILTER_LIST * eof_filter_array_txt_files = NULL;
 NCDFS_FILTER_LIST * eof_filter_beatable_files = NULL;
 NCDFS_FILTER_LIST * eof_filter_ffmpeg_files = NULL;
+NCDFS_FILTER_LIST * eof_filter_theme_files = NULL;
 
 PALETTE     eof_palette;
 BITMAP *    eof_image[EOF_MAX_IMAGES] = {NULL};
@@ -135,6 +136,7 @@ char        eof_rs_to_tab_executable_path[1024] = {0};
 char        eof_ffmpeg_executable_path[1024] = {0};
 char        eof_last_frettist[256] = {0};
 char        eof_temp_filename[1024] = {0};	//A string for temporarily storing file paths
+char        eof_temp_filename2[1024] = {0};
 char        eof_soft_cursor = 0;
 char        eof_desktop = 1;
 unsigned long eof_av_delay = 200;
@@ -213,6 +215,12 @@ int         eof_display_seek_pos_in_seconds = 0;	//If nonzero, the seek position
 int         eof_note_tails_clickable = 0;		//If nonzero, when the mouse hovers over a note tail instead of just the note/lyric head, that note becomes the hover note
 int         eof_lyric_tails_clickable = 0;		//If nonzero, when the mouse hovers over a lyric tail instead of just the note/lyric head, that lyric becomes the hover note
 int         eof_ctrl_tab_skip_empty_tracks = 0;		//If nonzero, CTRL+TAB and SHIFT+CTRL+TAB shortcuts skip empty tracks
+int         eof_dont_check_for_updates = 0;	//If nonzero, EOF will skip checking for updates upon launch
+int         eof_last_new_event_track_specific_status = 0;	//Tracks the last selected/deselected status of the track specific checkbox in the various event addition dialogs
+int         eof_convert_measure_note_gap = 1;	//If nonzero, and a 1/# measure note gap is in use, where the denominator is a multiple of 4, eof_get_effective_minimum_note_distance() will divide that denominator by 4 to treat it as a 1/# beat note gap to get results that match the logic for the built in grid snap values like 1/32
+int         eof_auto_show_waveform = 0;		//If nonzero, automatically enables the waveform graph whenever a project is loaded and recreates the waveform if it's enabled at the time an OGG file is loaded/changed
+int         eof_rocksmith_focus = 0;			//If nonzero, EOF will hide some non-Rocksmith related menu items, change some note panel macro behavior
+char      eof_render_2_lyric_preview_lines = 0;	//If nonzero, the lyric line preview will show two lines even if the seek position is not within a line
 int         eof_auto_complete_fingering = 1;	//If nonzero, offer to apply specified chord fingering to matching notes in the track
 int         eof_dont_auto_name_double_stops = 0;	//If nonzero, the chord detection logic will not name chords that have only two pitches (unique or otherwise)
 int         eof_section_auto_adjust = 1;		//If nonzero, section and FHP positions are updated when all their contained notes are simultaneously moved
@@ -223,10 +231,11 @@ int         eof_imports_drop_mid_beat_tempos = 0;	//If nonzero, any beats insert
 int         eof_render_mid_beat_tempos_blue = 0;	//If nonzero, any beats that were inserted during Feedback/MIDI import due to mid beat tempo changes retain the EOF_BEAT_FLAG_MIDBEAT flag and have some special 2D rendering logic
 int         eof_disable_ini_export = 0;			//If nonzero, song.ini is not written during save even if a MIDI file is exported
 int         eof_gh_import_sustain_threshold_prompt = 0;	//If nonzero, GH import will prompt whether to apply a sustain threshold determined by half of the first beat's length (as per GH3 rules)
+int         eof_gp_import_discard_single_note_fingering = 0;	//If nonzero, GP import will discard fingering for any single notes (non chords)
 int         eof_rs_import_all_handshapes = 0;	//If nonzero, RS import will load all handshapes and not just those used in specialized circumstances for authoring custom charts
 int         eof_rs2_export_version_8 = 0;		//If nonzero, high density chords will export to RS2 XML without the highDensity status and without chordnote tags, to suit compatibility differences with DLC builder versus the Rocksmith custom song toolkit
 int         eof_rs_export_suppress_tempo_warning = 0;	//If nonzero, the check/warning about tempos < 40BPM or > 300BPM is skipped
-int         eof_midi_export_enhanced_open_marker = 0;	//If nonzero, open notes and chords export to MIDI with the use of an "[ENHANCED_OPENS]" text event and a MIDI marker one note below lane 1
+int         eof_midi_export_enhanced_open_marker = 0;	//If nonzero, open notes export to MIDI with the use of an "[ENHANCED_OPENS]" text event and a MIDI marker one note below lane 1, and sliders export as MIDI marker 104 instead of using Sysex
 int         eof_gp_import_remove_accent_from_staccato = 0;	//If nonzero, staccato notes have accent status removed during GP import
 int         eof_gp_import_track_specific_events = 0;		//If nonzero, text events imported from Guitar Pro files are added only to the active track instead of the entire project
 int         eof_gp_import_keep_ghost_guitar_status = 0;	//If nonzero, ghost note status is kept for guitar/bass notes during Guitar Pro import.  Ghost status is kept for drum notes are retained regardless of this setting
@@ -275,11 +284,10 @@ char	       eof_fingering_view = 0;				//Specifies whether pro guitar notes will
 char        eof_flat_dd_view = 0;				//Specifies whether the piano roll and 3D view will show a flattened view of the active dynamic difficulty
 unsigned char eof_2d_render_top_option = 5;	//Specifies what item displays at the top of the 2D panel (defaults to note names)
 char        eof_render_grid_lines = 0;			//Specifies whether grid snap positions will render in the editor window
-char        eof_show_ch_sp_durations = 0;		//Specifies whether durations for defined star power deployments will render in the editor window
 
 int         eof_undo_toggle = 0;
 int         eof_redo_toggle = 0;
-int         eof_window_title_dirty = 0;	//This is set to true when an undo state is made and is cleared when the window title is recreated with eof_fix_window_title()
+int         eof_window_title_dirty = 0;			//This is set to true when the program window title needs to be redrawin in the main loop, when eof_render() conditionally calls eof_fix_window_title()
 int         eof_change_count = 0;	//Counts the number of undo states created since the last save operation
 int         eof_zoom = 10;			//The width of one pixel in the editor window in ms (smaller = higher zoom)
 int         eof_zoom_3d = 5;
@@ -326,22 +334,29 @@ char        eof_last_rs_path[1024] = {0};				//The path to the folder containing
 char        eof_last_sonic_visualiser_path[1024] = {0};	//The path to the folder containing the last imported Sonic Visualiser file
 char        eof_last_bf_path[1024] = {0};				//The path to the folder containing the last imported Bandfuse file
 char        eof_last_browsed_notes_panel_path[1024] = {0};		//The full path of the last Notes panel text file that the user manually browsed to
+char        eof_last_browsed_theme_path[1024] = {0};	//The path to the folder containing the last imported color theme
+
+char        eof_last_part_real_bass_arr_type[EOF_ARR_CONFIG_STR_SIZE] = {0};	//The last arrangement type this track was set to
+char        eof_last_part_real_guitar_arr_type[EOF_ARR_CONFIG_STR_SIZE] = {0};
+char        eof_last_part_real_bass_22_arr_type[EOF_ARR_CONFIG_STR_SIZE] = {0};
+char        eof_last_part_real_guitar_22_arr_type[EOF_ARR_CONFIG_STR_SIZE] = {0};
+char        eof_last_part_real_guitar_bonus_arr_type[EOF_ARR_CONFIG_STR_SIZE] = {0};
+
 char        eof_current_notes_panel_path[1024] = {0};	//The path to the current text file to display in the Notes panel (any non full path is expected to be relative to EOF's program folder)
 char        eof_loaded_song_name[1024] = {0};			//The file name (minus the folder path) of the active project
 char        eof_loaded_ogg_name[1024] = {0};			//The full path of the loaded OGG file
-char        eof_window_title[4096] = {0};
+char        eof_window_title[1024] = {0};
 int         eof_quit = 0;
 unsigned long eof_main_loop_ctr = 0;
 double      eof_main_loop_fps = 0.0;
 unsigned    eof_note_type = EOF_NOTE_AMAZING;		//The active difficulty
 unsigned    eof_note_type_i = EOF_NOTE_AMAZING;		//The active difficulty for instrumental tracks
-unsigned    eof_note_type_v = EOF_NOTE_SUPAEASY;	//The active difficulty for the vocal track
+unsigned    eof_note_type_v = EOF_NOTE_SUPAEASY;		//The active part for the vocal track
 unsigned    eof_selected_track = EOF_TRACK_GUITAR;
 int         eof_display_second_piano_roll = 0;		//If nonzero, a second piano roll will render in place of the info panel and 3D preview
 unsigned    eof_note_type2 = 256;	//The difficulty to display in the secondary piano roll (having a value greater than the highest supported difficulty level of 255 means it will initialize to the current difficulty when it is enabled)
 unsigned    eof_selected_track2 = 0;	//The track to display in the secondary piano roll (0 means it will initialize to the current track when it is enabled)
 int         eof_vocals_selected = 0;	//Is set to nonzero if the active track is a vocal track
-unsigned    eof_vocals_tab = 0;
 int         eof_vocals_offset = 60; // Start at "middle C"
 int         eof_song_loaded = 0;	//The boolean condition that a chart and its audio are successfully loaded
 int         eof_last_note = 0;
@@ -352,9 +367,7 @@ int         eof_shift_released = 1;	//Tracks the press/release of the SHIFT keys
 int         eof_shift_used = 0;	//Tracks whether the SHIFT key was used for a keyboard shortcut while SHIFT was held
 int         eof_tab_released = 1;	//Tracks the press/release of the tab key to prevent the Allegro bug of its status getting stuck from repeatedly triggering keyboard functions
 int         eof_emergency_stop = 0;	//Set to nonzero by eof_switch_out_callback() so that playback can be stopped OUTSIDE of the callback, in EOF's main loop so that a crash with time stretched playback can be avoided
-int         ch_sp_path_worker = 0;	//Set to nonzero if EOF is launched with the -ch_sp_path_worker parameter to have it run as a worker process for star power pathing evaluation
-int         ch_sp_path_worker_logging = 0;	//Set to nonzero if EOF is launched with the -ch_sp_path_worker_logging parameter, which will allow logging to be performed during solving
-unsigned long ch_sp_path_worker_number = 0;	//Set to the number in the job filename, for creating worker-specific logging
+unsigned slide_in_from_warned = 0;	//Tracks whether the user has been warned yet this program session that slide in from above/below notes were encountered
 
 char eof_default_ini_setting[EOF_MAX_INI_SETTINGS][EOF_INI_LENGTH] = {{0}};	//Stores the entries of the [default_ini_settings] section in the config file
 unsigned short eof_default_ini_settings = 0;	//The number of such entries in memory
@@ -397,17 +410,18 @@ int         eof_peg_x;
 int         eof_last_pen_pos = 0;
 int         eof_cursor_visible = 1;
 int         eof_pen_visible = 1;
-int         eof_hover_type = -1;
+int         eof_hover_type = -1;		//The difficulty tab the mouse is over
 int         eof_mouse_drug = 0;
 int         eof_paste_at_mouse = 0;
 int         eof_notes_moved = 0;
 
 /* Coordinate regions */
-int eof_mouse_area = 0;		//Is set within the editor logic to summarize the region of the editor the mouse is within (1 = difficulty tabs, 2 = beat markers, 3 = fretboard, 4 = vocal mini keyboard, 0 = other)
+int eof_mouse_area = 0;		//Is set within the editor logic to summarize the region of the editor the mouse is within (1 = difficulty tabs, 2 = beat markers, 3 = fretboard, 4 = vocal mini keyboard, 5 = scroll bar, 0 = other)
 int eof_mini_keyboard_boundary_x1, eof_mini_keyboard_boundary_x2, eof_mini_keyboard_boundary_y1, eof_mini_keyboard_boundary_y2;	//Inclusive coordinate boundaries for the mini keyboard area
 int eof_fretboard_boundary_x1, eof_fretboard_boundary_x2, eof_fretboard_boundary_y1, eof_fretboard_boundary_y2;					//Inclusive coordinate boundaries for the fretboard area
 int eof_beat_marker_boundary_x1, eof_beat_marker_boundary_x2, eof_beat_marker_boundary_y1, eof_beat_marker_boundary_y2;			//Inclusive coordinate boundaries for the beat marker area
 int eof_difficulty_tab_boundary_x1, eof_difficulty_tab_boundary_x2, eof_difficulty_tab_boundary_y1, eof_difficulty_tab_boundary_y2;		//Inclusive coordinate boundaries for the difficulty tab area
+int eof_scroll_bar_boundary_y1, eof_scroll_bar_boundary_y2;																//Inclusive Y coordinate boundaries for the scroll bar.  The X coordinates spans the entire width of eof_window_editor
 int eof_mouse_boundary_x1 = 0, eof_mouse_boundary_x2 = 0, eof_mouse_boundary_y1 = 0, eof_mouse_boundary_y2 = 0;				//Inclusive coordinate boundaries constraining the mouse during a click and drag operation
 char eof_mouse_bound = 0;																							//Tracks whether the mouse is bound bound within the above set of coordinates
 
@@ -417,6 +431,7 @@ char eof_last_snap_mode = EOF_SNAP_OFF;
 int eof_snap_interval = 1;
 char eof_custom_snap_measure = 0;	//Boolean: The user set a custom grid snap interval defined in measures instead of beats
 char eof_notes_panel_wants_grid_snap_data = 0;	//Set to true if any macros in the active notes panel require eof_song_highlight_non_grid_snapped_notes() to be used to maintain the EOF_NOTE_TFLAG_HIGHLIGHT flags for notes
+char eof_grid_snap_data_generated = 0;	//Reset when the out of grid snap temporary flags are removed, when an undo state is made or conditions otherwise invalidate this temporary flag's existing application, set to 1 when it is applied
 
 char          eof_hopo_view = EOF_HOPO_RF;
 
@@ -469,16 +484,12 @@ char eof_screen_zoom = 0;							//Tracks whether EOF will perform a x2 zoom rend
 
 EOF_SELECTION_DATA eof_selection;
 
-/* lyric preview data */
-unsigned long eof_preview_line[2] = {0};
-unsigned long eof_preview_line_lyric[2] = {0};
-unsigned long eof_preview_line_end_lyric[2] = {0};
-
 /* Windows-only data */
 #ifdef ALLEGRO_WINDOWS
 int eof_windows_argc = 0;
 wchar_t ** eof_windows_internal_argv;
 char ** eof_windows_argv;
+WNDPROC eof_original_allegro_window_proc = NULL;	//Used to store the original Allegro Windows event processor, which will be supplanted with a wrapper that catches calls to set the program window title, sending them to a Windows API function that supports Unicode text
 #endif
 
 /* fret/tuning editing arrays */
@@ -520,31 +531,49 @@ int eof_key_shifts = 0;	//Used to track the value of key_shifts since the last c
 int eof_last_key_char = 0;
 int eof_last_key_code = 0;
 
-/* waveform graph settings */
-int eof_color_waveform_trough_raw;			//The raw hex formatted RRGGBB colors that need to be converted
-int eof_color_waveform_peak_raw;
-int eof_color_waveform_rms_raw;
-int eof_color_waveform_trough;				//The colors build by makecol()
-int eof_color_waveform_peak;
-int eof_color_waveform_rms;
-char eof_waveform_renderlocation = 0;			//Specifies where and how high the graph will render (0 = fretboard area, 1 = editor window)
-char eof_waveform_renderleftchannel = 1;		//Specifies whether the left channel's graph should render
-char eof_waveform_renderrightchannel = 0;		//Specifies whether the right channel's graph should render
-char eof_waveform_renderscale_enabled = 0;	//Specifies whether waveform graph height scaling is enabled
-unsigned eof_waveform_renderscale = 100;		//Specifies a scale factor for the render height to make the graph taller and more visible
+/* heatmap settings */
+int eof_color_heatmap_hot_raw;			//The raw hex formatted RRGGBB colors that need to be converted
+int eof_color_heatmap_cold_raw;
+int eof_color_heatmap_hot;				//The colors built by makecol()
+int eof_color_heatmap_cold;
+unsigned short *eof_heatmap = NULL;		//The number of gems calculated to exist in the time scope of each pixel of the scroll bar (note tails included)
+unsigned long eof_heatmap_size = 0;		//The number of elements in the eof_heatmap array, expected to be the program window width
+char eof_display_heatmap = 0;
 
 /* notes panel colors */
-int eof_notes_panel_error_bg_color, eof_notes_panel_error_fg_color;
-int eof_notes_panel_warning_bg_color, eof_notes_panel_warning_fg_color;
-int eof_notes_panel_success_bg_color, eof_notes_panel_success_fg_color;
-int eof_notes_panel_alert_bg_color, eof_notes_panel_alert_fg_color;
-int eof_notes_panel_info_bg_color, eof_notes_panel_info_fg_color;
+int eof_color_notes_panel_error_bg_raw, eof_color_notes_panel_error_fg_raw;
+int eof_color_notes_panel_warning_bg_raw, eof_color_notes_panel_warning_fg_raw;
+int eof_color_notes_panel_success_bg_raw, eof_color_notes_panel_success_fg_raw;
+int eof_color_notes_panel_alert_bg_raw, eof_color_notes_panel_alert_fg_raw;
+int eof_color_notes_panel_info_bg_raw, eof_color_notes_panel_info_fg_raw;
+int eof_color_notes_panel_error_bg, eof_color_notes_panel_error_fg;
+int eof_color_notes_panel_warning_bg, eof_color_notes_panel_warning_fg;
+int eof_color_notes_panel_success_bg, eof_color_notes_panel_success_fg;
+int eof_color_notes_panel_alert_bg, eof_color_notes_panel_alert_fg;
+int eof_color_notes_panel_info_bg, eof_color_notes_panel_info_fg;
 
 /* highlight color settings */
 int eof_color_highlight1_raw;	//The raw hex formatted RRGGBB colors that need to be converted
 int eof_color_highlight2_raw;
-int eof_color_highlight1;		//The color used for static highlighting
-int eof_color_highlight2;		//The color used for dynamic highlighting
+int eof_color_highlight3_raw;
+int eof_color_highlight1;		//The color used for static highlighting (notes with flag EOF_NOTE_FLAG_HIGHLIGHT)
+int eof_color_highlight2;		//The color used for dynamic highlighting of non grid snapped notes (notes with temporary flag EOF_NOTE_TFLAG_HIGHLIGHT)
+int eof_color_highlight3;		//The color used for dynamic highlighting of notes in arpeggios (notes with temporary flag EOF_NOTE_TFLAG_HIGHLIGHT2)
+
+/* other colors*/
+int eof_color_tab_notation_bg, eof_color_tab_notation_bg_raw;
+int eof_color_tab_notation_fg, eof_color_tab_notation_fg_raw;
+int eof_color_fhp_marker, eof_color_fhp_marker_raw;
+int eof_color_fhp_number_fg, eof_color_fhp_number_fg_raw;
+int eof_color_fhp_number_bg, eof_color_fhp_number_bg_raw;
+int eof_color_fill, eof_color_fill_raw;
+int eof_color_fill_accent, eof_color_fill_accent_raw;
+int eof_color_piano_roll, eof_color_piano_roll_raw;
+int eof_color_beat_1, eof_color_beat_1_raw;
+int eof_color_beat_2, eof_color_beat_2_raw;
+int eof_color_beat_3, eof_color_beat_3_raw;
+int eof_color_seek_line, eof_color_seek_line_raw;
+int eof_color_lane_line, eof_color_lane_line_raw;
 
 /* GP import drum note mappings */
 unsigned char gp_drum_import_lane_1[EOF_GP_DRUM_MAPPING_COUNT] = {0};
@@ -560,6 +589,24 @@ unsigned char gp_drum_import_lane_5[EOF_GP_DRUM_MAPPING_COUNT] = {0};
 unsigned char gp_drum_import_lane_5_cymbal[EOF_GP_DRUM_MAPPING_COUNT] = {0};
 unsigned char gp_drum_import_lane_6[EOF_GP_DRUM_MAPPING_COUNT] = {0};
 
+/* Musical MIDI export drum note mappings */
+unsigned char mm_drum_export_bass = 36;
+unsigned char mm_drum_export_snare = 38;
+unsigned char mm_drum_export_snare_rim_shot = 40;
+unsigned char mm_drum_export_yellow_tom = 41;
+unsigned char mm_drum_export_hi_hat = 42;
+unsigned char mm_drum_export_hi_hat_pedal = 44;
+unsigned char mm_drum_export_hi_hat_open = 46;
+unsigned char mm_drum_export_blue_tom = 47;
+unsigned char mm_drum_export_blue_cymbal = 55;
+unsigned char mm_drum_export_green_tom = 50;
+unsigned char mm_drum_export_green_cymbal = 49;
+unsigned char mm_drum_export_purple_tom = 48;
+unsigned char mm_drum_export_cross_stick = 37;
+unsigned char mm_drum_export_ride_cymbal = 0;
+unsigned char mm_drum_export_china_cymbal = 0;
+unsigned char mm_drum_export_ride_bell = 0;
+
 /* Drums Rock note mappings */
 unsigned char drums_rock_remap_lane_1 = 4;			//Lane 4 is kick drum in Drums Rock
 unsigned char drums_rock_remap_lane_2 = 3;			//Lane 3 is snare
@@ -572,7 +619,7 @@ unsigned char drums_rock_remap_lane_5_cymbal = 2;		//Lane 2 is crash cymbal
 unsigned char drums_rock_remap_lane_6 = 2;			//Lane 6 is not standard in Rock Band, remap same as crash cymbal
 
 /* Grid line settings */
-int eof_color_grid_lines;
+int eof_color_grid_lines, eof_color_grid_lines_raw;
 unsigned eof_grid_line_opacity;
 unsigned eof_grid_line_solid, eof_grid_line_gap;			//Used to configure the grid lines to be drawn as dotted lines
 
@@ -597,8 +644,9 @@ double eof_get_porpos_sp(EOF_SONG *sp, unsigned long pos)
 {
 	double porpos = 0.0, blength, rpos;
 	unsigned long beat;
+	unsigned char intervalvalue, intervalnum;
 
-//	eof_log("eof_get_porpos() entered", 3);
+//	eof_log("eof_get_porpos_sp() entered", 3);
 
 	if(!sp || (sp->beats < 2))
 		return 0.0;	//Invalid parameters
@@ -607,6 +655,12 @@ double eof_get_porpos_sp(EOF_SONG *sp, unsigned long pos)
 	if(!eof_beat_num_valid(sp, beat))
 	{	//If eof_get_beat() returned error
 		beat = sp->beats - 1;	//Assume the note position is relative to the last beat marker
+	}
+	if(pos == sp->beat[beat]->pos)
+		return 0.0;
+	if(eof_is_any_beat_interval_position(pos, NULL, &intervalvalue, &intervalnum, NULL, eof_prefer_midi_friendly_grid_snapping))
+	{	//If this position is considered a beat interval, perform cleaner math
+		return (((double)intervalnum / (double)intervalvalue)) * 100.0;
 	}
 	if(beat < sp->beats - 1)
 	{
@@ -637,6 +691,41 @@ double eof_get_porpos_sp_abs(EOF_SONG *sp, unsigned long pos)
 	abspos = eof_get_porpos_sp(sp, pos);	//abspos is the percentage into a beat the specified timestamp is
 	abspos += ((double)beat * 100.0);		//abspos is the number of beats (as a percentage) that the specified timestamp is relative to the project's first beat
 	return abspos;
+}
+
+double eof_get_beatpos_abs(EOF_SONG *sp, unsigned long pos)
+{
+	double porpos = 0.0, blength, rpos;
+	unsigned long beat;
+	unsigned char intervalvalue, intervalnum;
+
+//	eof_log("eof_get_beatpos_abs() entered", 3);
+
+	if(!sp || (sp->beats < 2))
+		return 0.0;	//Invalid parameters
+
+	beat = eof_get_beat(sp, pos);
+	if(!eof_beat_num_valid(sp, beat))
+	{	//If eof_get_beat() returned error
+		beat = sp->beats - 1;	//Assume the note position is relative to the last beat marker
+	}
+	if(pos == sp->beat[beat]->pos)
+		return beat;
+	if(eof_is_any_beat_interval_position(pos, NULL, &intervalvalue, &intervalnum, NULL, eof_prefer_midi_friendly_grid_snapping))
+	{	//If this position is considered a beat interval, perform cleaner math
+		return ((double)beat + ((double)intervalnum / (double)intervalvalue));
+	}
+	if(beat < sp->beats - 1)
+	{
+		blength = sp->beat[beat + 1]->fpos - sp->beat[beat]->fpos;
+	}
+	else
+	{
+		blength = sp->beat[sp->beats - 1]->fpos - sp->beat[sp->beats - 2]->fpos;
+	}
+	rpos = (double)pos - sp->beat[beat]->fpos;
+	porpos = (double)beat + (rpos / blength);
+	return porpos;
 }
 
 long eof_put_porpos(unsigned long beat, double porpos, double offset)
@@ -693,112 +782,6 @@ long eof_put_porpos_sp(EOF_SONG *sp, unsigned long beat, double porpos, double o
 		return ((sp->beat[cbeat]->fpos + (eof_get_beat_length(sp, cbeat) * fporpos) / 100.0) + 0.5);	//Round up to nearest millisecond
 	}
 	return -1;	//Error
-}
-
-void eof_reset_lyric_preview_lines(void)
-{
-//	eof_log("eof_reset_lyric_preview_lines() entered", 3);
-
-	eof_preview_line[0] = 0;
-	eof_preview_line[1] = 0;
-	eof_preview_line_lyric[0] = 0;
-	eof_preview_line_lyric[1] = 0;
-	eof_preview_line_end_lyric[0] = 0;
-	eof_preview_line_end_lyric[1] = 0;
-}
-
-void eof_find_lyric_preview_lines(void)
-{
-//	eof_log("eof_find_lyric_preview_lines() entered");
-
-	unsigned long i, j;
-	int current_line = -1;
-	int next_line = -1;
-	unsigned long dist = 0;
-	int beyond = 1;
-	int adj_eof_music_pos = eof_music_pos.value - eof_av_delay;	//The current seek position of the chart, adjusted for AV delay
-
-	for(i = 0; i < eof_song->vocal_track[0]->lines; i++)
-	{
-		if((adj_eof_music_pos >= eof_song->vocal_track[0]->line[i].start_pos) && (adj_eof_music_pos <= eof_song->vocal_track[0]->line[i].end_pos))
-		{
-			current_line = i;
-			break;
-		}
-	}
-	for(i = 0; i < eof_song->vocal_track[0]->lines; i++)
-	{
-		if(adj_eof_music_pos <= eof_song->vocal_track[0]->line[i].end_pos)
-		{
-			beyond = 0;
-			break;
-		}
-	}
-	if(beyond)
-	{
-		eof_preview_line[0] = -1;
-		eof_preview_line_lyric[0] = 0;
-		eof_preview_line_end_lyric[0] = 0;
-		return;
-	}
-	if(current_line >= 0)
-	{
-		eof_preview_line[0] = current_line;
-		for(i = 0; i < eof_song->vocal_track[0]->lyrics; i++)
-		{
-			if((eof_song->vocal_track[0]->lyric[i]->pos >= eof_song->vocal_track[0]->line[eof_preview_line[0]].start_pos) && (eof_song->vocal_track[0]->lyric[i]->pos <= eof_song->vocal_track[0]->line[eof_preview_line[0]].end_pos))
-			{
-				eof_preview_line_lyric[0] = i;
-				for(j = i; j < eof_song->vocal_track[0]->lyrics; j++)
-				{
-					if(eof_song->vocal_track[0]->lyric[j]->pos > eof_song->vocal_track[0]->line[eof_preview_line[0]].end_pos)
-					{
-						break;
-					}
-				}
-				eof_preview_line_end_lyric[0] = j;
-				break;
-			}
-		}
-		for(i = 0; i < eof_song->vocal_track[0]->lines; i++)
-		{
-			if((eof_song->vocal_track[0]->line[current_line].start_pos < eof_song->vocal_track[0]->line[i].start_pos) && (!dist || (eof_song->vocal_track[0]->line[i].start_pos - eof_song->vocal_track[0]->line[current_line].start_pos < dist)))
-			{
-				next_line = i;
-				dist = eof_song->vocal_track[0]->line[i].start_pos - eof_song->vocal_track[0]->line[current_line].start_pos;
-			}
-		}
-		if(next_line >= 0)
-		{
-			eof_preview_line[1] = next_line;
-			for(i = 0; i < eof_song->vocal_track[0]->lyrics; i++)
-			{
-				if((eof_song->vocal_track[0]->lyric[i]->pos >= eof_song->vocal_track[0]->line[eof_preview_line[1]].start_pos) && (eof_song->vocal_track[0]->lyric[i]->pos <= eof_song->vocal_track[0]->line[eof_preview_line[1]].end_pos))
-				{
-					eof_preview_line_lyric[1] = i;
-					for(j = i; j < eof_song->vocal_track[0]->lyrics; j++)
-					{
-						if(eof_song->vocal_track[0]->lyric[j]->pos > eof_song->vocal_track[0]->line[eof_preview_line[1]].end_pos)
-						{
-							break;
-						}
-					}
-					eof_preview_line_end_lyric[1] = j;
-					break;
-				}
-			}
-		}
-		else
-		{
-			eof_preview_line[1] = -1;
-			eof_preview_line_lyric[1] = 0;
-			eof_preview_line_end_lyric[1] = 0;
-		}
-	}
-	else
-	{
-		eof_preview_line[0] = -1;
-	}
 }
 
 void eof_emergency_stop_music(void)
@@ -1249,148 +1232,216 @@ int eof_set_display_mode(unsigned long width, unsigned long height)
 	return 1;
 }
 
-void eof_cat_track_difficulty_string(char *str)
+void eof_cat_track_difficulty_string(char *str, unsigned long buffersize)
 {
+	char *ptr;
+
 	if(!str)
 		return;	//Invalid parameter
 
+	if(eof_vocals_selected)
+	{
+		if(eof_note_type == EOF_NOTE_VOCALS)
+			(void) ustrzcat(str, buffersize, " PART VOCALS");
+		else if(eof_note_type == EOF_NOTE_HARM1)
+			(void) ustrzcat(str, buffersize, " HARM1");
+		else if(eof_note_type == EOF_NOTE_HARM2)
+			(void) ustrzcat(str, buffersize, " HARM2");
+		else
+			(void) ustrzcat(str, buffersize, " HARM3");
+
+		return;
+	}
+
 	if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_ALT_NAME)
 	{	//If this track has an alternate name, append the track's alternate name
-		(void) ustrcat(str, eof_song->track[eof_selected_track]->altname);
+		(void) ustrzcat(str, buffersize, eof_song->track[eof_selected_track]->altname);
 	}
 	else
 	{	//Otherwise append the track's native name
-		(void) ustrcat(str, eof_song->track[eof_selected_track]->name);
+		(void) ustrzcat(str, buffersize, eof_song->track[eof_selected_track]->name);
 	}
-	if(!eof_vocals_selected)
-	{	//If the vocal track isn't active, append other information such as the current difficulty
-		char *ptr;
 
-		(void) ustrcat(str, "  ");
-		if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
-		{	//If this track is not limited to 5 difficulties
-			char diff_string[15] = {0};			//Used to generate the string for a numbered difficulty
-			(void) snprintf(diff_string, sizeof(diff_string) - 1, " Diff: %u", eof_note_type);
-			if(eof_track_diff_populated_status[eof_note_type])
-			{	//If this difficulty is populated
-				diff_string[0] = '*';
-			}
-			(void) ustrcat(str, diff_string);
+	//Append other information such as the current difficulty
+	(void) ustrzcat(str, buffersize, "  ");
+	if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
+	{	//If this track is not limited to 5 difficulties
+		char diff_string[15] = {0};			//Used to generate the string for a numbered difficulty
+		(void) snprintf(diff_string, sizeof(diff_string) - 1, " Diff: %u", eof_note_type);
+		if(eof_track_diff_populated_status[eof_note_type])
+		{	//If this difficulty is populated
+			diff_string[0] = '*';
 		}
-		else if(eof_selected_track == EOF_TRACK_DANCE)
-		{	//If the dance track is active
-			ptr = eof_dance_tab_name[eof_note_type];
-			(void) ustrcat(str, ptr);					//Append the active dance difficulty name
-		}
+		(void) ustrzcat(str, buffersize, diff_string);
+	}
+	else if(eof_selected_track == EOF_TRACK_DANCE)
+	{	//If the dance track is active
+		ptr = eof_dance_tab_name[eof_note_type];
+		(void) ustrzcat(str, buffersize, ptr);					//Append the active dance difficulty name
+	}
+	else
+	{
+		if(eof_track_is_beatable_mode(eof_song, eof_selected_track))
+			ptr = eof_beatable_tab_name[eof_note_type];
 		else
-		{
-			if(eof_track_is_beatable_mode(eof_song, eof_selected_track))
-				ptr = eof_beatable_tab_name[eof_note_type];
-			else
-				ptr = eof_note_type_name[eof_note_type];
-			(void) ustrcat(str, ptr);					//Append the active track difficulty name
-		}
+			ptr = eof_note_type_name[eof_note_type];
+		(void) ustrzcat(str, buffersize, ptr);					//Append the active track difficulty name
 	}
 
 	if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_ALT_NAME)
 	{	//If this track has an alternate name, append the track's native name
-		(void) ustrcat(str, " (");
-		(void) ustrcat(str, eof_song->track[eof_selected_track]->name);
-		(void) ustrcat(str, ")");
+		(void) ustrzcat(str, buffersize, " (");
+		(void) ustrzcat(str, buffersize, eof_song->track[eof_selected_track]->name);
+		(void) ustrzcat(str, buffersize, ")");
 	}
 }
 
+#ifdef ALLEGRO_WINDOWS
+	// This intercepts messages BEFORE Allegro can see them
+	static LRESULT CALLBACK eof_unicode_title_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+	{
+		if (msg == WM_SETTEXT)
+		{
+			// If Allegro tries to overwrite the text with its ANSI buffer,
+			// intercept it and pass it to the Unicode capable Windows function instead
+			return DefWindowProcW(hwnd, WM_SETTEXT, 0, lp);
+		}
+
+		return CallWindowProc((FARPROC)eof_original_allegro_window_proc, hwnd, msg, wp, lp);	//Otherwise pass the event to the original Allegro window event handler
+	}
+#endif
+
 void eof_fix_window_title(void)
 {
+	static int unicode_handler_installed = 0;	//Tracks whether the Allegro window event processor was replaced
+
 	eof_log("eof_fix_window_title() entered", 2);
 
 	if(eof_changes)
 	{
-		(void) ustrcpy(eof_window_title, "*EOF - ");
+		(void) ustrzcpy(eof_window_title, sizeof(eof_window_title), "*EOF - ");
 	}
 	else
 	{
-		(void) ustrcpy(eof_window_title, "EOF - ");
+		(void) ustrzcpy(eof_window_title, sizeof(eof_window_title), "EOF - ");
 	}
 	if(eof_song && eof_song_loaded)
 	{
-		eof_cat_track_difficulty_string(eof_window_title);	//Append the track difficulty's title to the window title
+		if(eof_check_string(eof_song->tags->artist))
+		{	//If the artist name is defined
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), eof_song->tags->artist);	//Append it to the window title
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), " - ");
+		}
+		if(eof_check_string(eof_song->tags->title))
+		{	//If the song title is defined
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), eof_song->tags->title);	//Append it to the window title
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), " - ");
+		}
+		eof_cat_track_difficulty_string(eof_window_title, sizeof(eof_window_title));	//Append the track difficulty's title to the window title
 
 		if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
 		{	//If this is a pro guitar track being displayed
 			EOF_PRO_GUITAR_TRACK *tp = eof_song->pro_guitar_track[eof_song->track[eof_selected_track]->tracknum];
 			if(tp->note == tp->technote)
 			{	//If tech view is enabled
-				(void) ustrcat(eof_window_title, "(Tech view)");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Tech view)");
 			}
 			if(eof_fingering_view)
 			{	//If fingering view is enabled
-				(void) ustrcat(eof_window_title, "(Fingering view)");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Fingering view)");
 			}
 			if(eof_flat_dd_view && eof_track_has_dynamic_difficulty(eof_song, eof_selected_track))
 			{
-				(void) ustrcat(eof_window_title, "(Flat DD view)");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Flat DD view)");
 			}
 			if(eof_legacy_view)
 			{	//If legacy view is enabled
-				(void) ustrcat(eof_window_title, "(Legacy view)");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Legacy view)");
 			}
 		}
 
 		if(eof_track_is_ghl_mode(eof_song, eof_selected_track))
 		{	//If GHL mode is enabled for the active track
-			(void) ustrcat(eof_window_title, "(GHL)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(GHL)");
 		}
 		if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_DRUMS_ROCK)
 		{
 			if(eof_song->track[eof_selected_track]->flags & EOF_TRACK_FLAG_DRUMS_ROCK_REMAP)
 			{	//If note remapping is also enabled
-				(void) ustrcat(eof_window_title, "(Drums Rock, remapped)");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Drums Rock, remapped)");
 			}
 			else
 			{
-				(void) ustrcat(eof_window_title, "(Drums Rock)");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Drums Rock)");
 			}
 		}
 		if(eof_track_is_beatable_mode(eof_song, eof_selected_track))
 		{
-			(void) ustrcat(eof_window_title, "(BEATABLE)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(BEATABLE)");
 			if(eof_note_type == 4)
-				(void) ustrcat(eof_window_title, " ! This difficulty won't export !");
+				(void) ustrzcat(eof_window_title, sizeof(eof_window_title), " ! This difficulty won't export !");
 		}
 		if(eof_song->tags->tempo_map_locked)
 		{	//If the tempo map is locked
-			(void) ustrcat(eof_window_title, "(Tempo map locked)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Tempo map locked)");
 		}
 		if(eof_song->tags->click_drag_disabled)
 		{	//If click and drag is disabled
-			(void) ustrcat(eof_window_title, "(Click+drag disabled)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Click+drag disabled)");
 		}
 		if(eof_song->tags->double_bass_drum_disabled && (eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR))
 		{	//If expert+ bass drum is disabled and a drum track is active
-			(void) ustrcat(eof_window_title, "(Expert+ drums off)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Expert+ drums off)");
 		}
 		if(eof_silence_loaded)
 		{	//If no chart audio is actually loaded
-			(void) ustrcat(eof_window_title, "(No audio loaded)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(No audio loaded)");
 		}
 		if(eof_song_has_stored_tempo_track(eof_song))
 		{	//If the project has a stored tempo track
-			(void) ustrcat(eof_window_title, "(Stored tempo map)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Stored tempo map)");
 		}
 		if(eof_phase_cancellation)
 		{	//If center panned vocals are being removed
-			(void) ustrcat(eof_window_title, "(Phase cancellation)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Phase cancellation)");
 		}
 		if(eof_center_isolation)
 		{	//If center panned vocals are being amplified
-			(void) ustrcat(eof_window_title, "(Center isolation)");
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Center isolation)");
+		}
+		if(eof_rocksmith_focus)
+		{	//If Rocksmith focused interface is enabled
+			(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "(Rocksmith focus)");
 		}
 	}
 	else
 	{
-		(void) ustrcat(eof_window_title, "No Song");
+		(void) ustrzcat(eof_window_title, sizeof(eof_window_title), "No Song");
 	}
+
+#ifdef ALLEGRO_WINDOWS
+	HWND hwnd = win_get_window();
+	if(!unicode_handler_installed)
+	{	//If Allegro's window event processor hasn't been replaced yet
+		SetLastError(0);
+		eof_original_allegro_window_proc = (WNDPROC)SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)eof_unicode_title_window_proc);
+		if(GetLastError() == 0)
+		{	//If the installation of the callback function succeeded
+			unicode_handler_installed = 1;
+		}
+	}
+	if(unicode_handler_installed)
+	{	//Call the Unicode-aware set Window title function if applicable
+		wchar_t utf16title[1024] = {0};
+		if(uconvert(eof_window_title, U_UTF8, (char *)(&utf16title[0]), U_UNICODE, 2048))
+		{	//If the window title string was converted to UTF16
+			SetWindowTextW(hwnd, utf16title);
+		}
+		eof_window_title_dirty = 0;
+		return;
+	}
+#endif
+
 	set_window_title(eof_window_title);
 	eof_window_title_dirty = 0;
 }
@@ -1426,13 +1477,11 @@ void eof_prepare_undo(int type)
 	}
 	eof_redo_toggle = 0;
 	eof_undo_toggle = 1;
-	eof_fix_window_title();	//Redraw the window title to reflect the chart is modified
+	eof_window_title_dirty = 1;	//Redraw the window title to reflect the chart is modified
 	eof_window_title_dirty = 1;	//Indicate that the window title will need to be redrawn during the next normal render, to reflect whatever change is to follow this undo state
-	eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the SP solution structure so it's rebuilt
-	eof_ch_sp_solution = NULL;
 	if(!eof_disable_backups && (eof_change_count % 10 == 0))
 	{	//If automatic backups are not disabled, backup the EOF project every 10 undo states
-		(void) replace_extension(fn, eof_filename, "backup.eof.bak", 1024);
+		(void) replace_extension(fn, eof_filename, "backup.eof.bak", sizeof(fn));
 		eof_log("\tSaving periodic backup", 1);
 		if(!eof_save_song(eof_song, fn))
 		{
@@ -1440,6 +1489,7 @@ void eof_prepare_undo(int type)
 		}
 //		allegro_message("backup saved\n%s", eof_temp_filename);
 	}
+	eof_grid_snap_data_generated = 0;		//Assume that any chart alteration could have invalidated any existing grid snap temporary flag status for existing notes
 }
 
 long eof_get_previous_note(long cnote, int function)
@@ -1602,6 +1652,7 @@ void eof_determine_phrase_status(EOF_SONG *sp, unsigned long track)
 	char tremolos[EOF_MAX_PHRASES] = {0};
 	char arpeggios[EOF_MAX_PHRASES] = {0};
 	char sliders[EOF_MAX_PHRASES] = {0};
+	char kick_drum_lanes[EOF_MAX_PHRASES] = {0};
 	unsigned long notepos, flags, tflags, numphrases, numnotes;
 	unsigned char notetype;
 	EOF_PHRASE_SECTION *sectionptr = NULL;
@@ -1650,12 +1701,13 @@ void eof_determine_phrase_status(EOF_SONG *sp, unsigned long track)
 			notetype = eof_get_note_type(sp, track, i);
 			flags = eof_get_note_flags(sp, track, i);
 			tflags = eof_get_note_tflags(sp, track, i);
-			flags &= (~EOF_NOTE_FLAG_HOPO);
+			flags &= (~EOF_NOTE_FLAG_HOPO);		//Clear various boolean flags that will be set again if appropriate
 			flags &= (~EOF_NOTE_FLAG_SP);
 			flags &= (~EOF_NOTE_FLAG_IS_TRILL);
 			flags &= (~EOF_NOTE_FLAG_IS_TREMOLO);
+			flags &= (~EOF_DRUM_NOTE_FLAG_IS_KICK_LANE);
 			tflags &= (~EOF_NOTE_TFLAG_SOLO_NOTE);
-			if(((sp->track[track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) && (sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)) || (track == EOF_TRACK_KEYS))
+			if(eof_track_is_legacy_guitar(sp, track) || (track == EOF_TRACK_KEYS))
 			{	//Only clear the is slider flag if this is a legacy guitar or keys track
 				if(!eof_track_is_beatable_mode(sp, track))
 				{	//And this isn't a BEATABLE track
@@ -1745,7 +1797,7 @@ void eof_determine_phrase_status(EOF_SONG *sp, unsigned long track)
 			}
 
 			/* mark and check sliders */
-			if(((sp->track[track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) && (sp->track[track]->track_format == EOF_LEGACY_TRACK_FORMAT)) || (track == EOF_TRACK_KEYS))
+			if(eof_track_is_legacy_guitar(sp, track) || (track == EOF_TRACK_KEYS))
 			{	//Only check the is slider flag if this is a legacy guitar or keys track
 				numphrases = eof_get_num_sliders(sp, track);
 				for(j = 0; j < numphrases; j++)
@@ -1755,6 +1807,21 @@ void eof_determine_phrase_status(EOF_SONG *sp, unsigned long track)
 					{	//If the note is in this slider section
 						flags |= EOF_GUITAR_NOTE_FLAG_IS_SLIDER;
 						sliders[j] = 1;
+					}
+				}
+			}
+
+			/* mark and check kick drum lanes */
+			if(eof_track_is_drum(sp, track))
+			{	//Only check the is kick drum lane flag if this is a drum track
+				numphrases = eof_get_num_kick_drum_lanes(sp, track);
+				for(j = 0; j < numphrases; j++)
+				{	//For each kick drum lane section in the active track
+					sectionptr = eof_get_kick_drum_lane(sp, track, j);
+					if((notepos >= sectionptr->start_pos) && (notepos <= sectionptr->end_pos))
+					{	//If the note is in this kick drum lane section
+						flags |= EOF_DRUM_NOTE_FLAG_IS_KICK_LANE;
+						kick_drum_lanes[j] = 1;
 					}
 				}
 			}
@@ -1826,6 +1893,16 @@ void eof_determine_phrase_status(EOF_SONG *sp, unsigned long track)
 		if(!sliders[j - 1])
 		{	//If the section's note count taken above was 0
 			eof_track_delete_slider(sp, track, j - 1);
+		}
+	}
+
+	/* delete kick drum lanes with no notes */
+	numphrases = eof_get_num_kick_drum_lanes(sp, track);
+	for(j = numphrases; j > 0; j--)
+	{	//For each kick drum lane section in the active track (in reverse order)
+		if(!kick_drum_lanes[j - 1])
+		{	//If the section's note count taken above was 0
+			eof_track_delete_kick_drum_lane(sp, track, j - 1);
 		}
 	}
 
@@ -2088,7 +2165,7 @@ int eof_load_ogg_quick(char * filename)
 		}
 	}
 
-	(void) ustrcpy(eof_loaded_ogg_name,filename);	//Store the loaded OGG filename
+	(void) ustrzcpy(eof_loaded_ogg_name, sizeof(eof_loaded_ogg_name), filename);	//Store the loaded OGG filename
 	eof_loaded_ogg_name[1023] = '\0';	//Guarantee NULL termination
 
 	return loaded;
@@ -2118,7 +2195,7 @@ int eof_load_ogg(char * filename, char function)
 	ptr = filename;	//The name of the file to cite if it fails to load
 	if(!eof_music_data)
 	{	//If the referenced file couldn't be buffered to memory, have the user browse for another file
-		(void) replace_filename(output, filename, "", 1024);	//Get the path of the target file's parent directory (the project folder)
+		(void) replace_filename(output, filename, "", sizeof(output));	//Get the path of the target file's parent directory (the project folder)
 		if(exists(eof_ffmpeg_executable_path))
 		{	//If FFMPEG is linked, use the more inclusive file filter
 			returnedfn = ncd_file_select(0, output, "Select Music File", eof_filter_ffmpeg_files);
@@ -2131,11 +2208,11 @@ int eof_load_ogg(char * filename, char function)
 		if(returnedfn)
 		{	//User selected an audio file, write a suitably named OGG into the chart's destination folder
 			ptr = returnedfn;	//The name of the file to cite if it fails to load
-			(void) replace_filename(output, filename, "", 1024);	//Store the path of the file's parent folder
+			(void) replace_filename(output, filename, "", sizeof(output));	//Store the path of the file's parent folder
 
 			if(!eof_audio_to_ogg(returnedfn, output, dest_name, (function == 2 ? 1 : 0), 1))
 			{	//If the file copy or conversion to create guitar.ogg (or a suitably named OGG file if function == 2) succeeded (prompt before overwrite)
-				(void) replace_filename(output, filename, dest_name, 1024);
+				(void) replace_filename(output, filename, dest_name, sizeof(output));
 			}
 			else
 			{	//eof_audio_to_ogg() failed to convert the audio
@@ -2183,11 +2260,11 @@ int eof_load_ogg(char * filename, char function)
 		{	//If the second attempt didn't succeed, attempt to load silent audio
 			if(function)
 			{	//If the calling function allows defaulting to second_of_silence.ogg
-				get_executable_name(output, 1024);	//Get EOF's executable path
+				get_executable_name(output, sizeof(output));	//Get EOF's executable path
 				#ifdef ALLEGRO_MACOSX
 					(void) strncat(output, "/Contents/Resources/eof/", sizeof(output) - strlen(output) - 1);
 				#endif
-				(void) replace_filename(output, output, "second_of_silence.ogg", 1024);
+				(void) replace_filename(output, output, "second_of_silence.ogg", sizeof(output));
 				load_silence = 1;	//Track that the function is attempting to load no chart audio, just the silent placeholder
 			}
 		}
@@ -2216,10 +2293,10 @@ int eof_load_ogg(char * filename, char function)
 				else
 				{
 					loaded = 1;
-					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tLoaded OGG file \"%s\" (%lums)", filename, eof_music_length);
+					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tLoaded OGG file \"%s\" (%lums)", output, eof_music_length);
 					eof_log(eof_log_string, 1);
 					eof_truncate_chart(eof_song);	//Remove excess beat markers and update the eof_chart_length variable
-					(void) ustrcpy(eof_loaded_ogg_name, output);	//Store the loaded OGG filename
+					(void) ustrzcpy(eof_loaded_ogg_name, sizeof(eof_loaded_ogg_name), output);	//Store the loaded OGG filename
 					eof_loaded_ogg_name[1023] = '\0';	//Guarantee NULL termination
 
 					if(load_silence)
@@ -2268,7 +2345,7 @@ int eof_load_ogg(char * filename, char function)
 		}
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_log("\teof_load_ogg() completed", 2);
 
 	return loaded;
@@ -2540,7 +2617,6 @@ void eof_read_global_keys(void)
 		if(KEY_EITHER_CTRL && (eof_key_char == 'z') && (eof_undo_count > 0))
 		{
 			eof_menu_edit_undo();
-			eof_reset_lyric_preview_lines();	//Rebuild the preview lines
 			while(key[KEY_Z])
 			{	//Wait for user to release Z key to avoid multiple undos without multiple key presses
 				Idle(10);
@@ -2552,7 +2628,6 @@ void eof_read_global_keys(void)
 		if(KEY_EITHER_CTRL && !KEY_EITHER_SHIFT && (eof_key_char == 'r') && eof_redo_toggle)
 		{
 			eof_menu_edit_redo();
-			eof_reset_lyric_preview_lines();	//Rebuild the preview lines
 		}
 
 		/* decrease tempo by 1BPM (-) */
@@ -2560,8 +2635,6 @@ void eof_read_global_keys(void)
 		/* decrease tempo by .01BPM (SHIFT+CTRL+-) */
 		if(eof_key_code == KEY_MINUS)	//Use the scan code because CTRL+- cannot be reliably detected via ASCII value
 		{
-			int updated = 0;
-
 			if(KEY_EITHER_SHIFT)
 			{	//If SHIFT is held
 				eof_shift_used = 1;	//Track that the SHIFT key was used
@@ -2575,7 +2648,6 @@ void eof_read_global_keys(void)
 				}
 				eof_menu_beat_adjust_bpm(tempochange);
 				eof_use_key();
-				updated = 1;
 			}
 			else
 			{	//If SHIFT is not held
@@ -2585,12 +2657,7 @@ void eof_read_global_keys(void)
 					eof_menu_beat_adjust_bpm(tempochange);
 
 					eof_use_key();
-					updated = 1;
 				}
-			}
-			if(updated && (eof_song->tags->highlight_unsnapped_notes || eof_notes_panel_wants_grid_snap_data))
-			{	//If one of the valid shortcuts for this command (ie. not CTRL+-) was intercepted, and unsnapped notes are to be highlighted or tracked for the notes panel
-				eof_song_reapply_all_dynamic_highlighting();
 			}
 		}
 
@@ -2599,8 +2666,6 @@ void eof_read_global_keys(void)
 		/* increase tempo by .01BPM (SHIFT+CTRL+(plus)) */
 		if(eof_key_code == KEY_EQUALS)	//Use the scan code because CTRL+= cannot be reliably detected via ASCII value
 		{
-			int updated = 0;
-
 			if(KEY_EITHER_SHIFT)
 			{	//If SHIFT is held
 				eof_shift_used = 1;	//Track that the SHIFT key was used
@@ -2614,7 +2679,6 @@ void eof_read_global_keys(void)
 				}
 				eof_menu_beat_adjust_bpm(tempochange);
 				eof_use_key();
-				updated = 1;
 			}
 			else
 			{	//The SHIFT key is not held
@@ -2623,12 +2687,7 @@ void eof_read_global_keys(void)
 					tempochange = 1.0;
 					eof_menu_beat_adjust_bpm(tempochange);
 					eof_use_key();
-					updated = 1;
 				}
-			}
-			if(updated && (eof_song->tags->highlight_unsnapped_notes || eof_notes_panel_wants_grid_snap_data))
-			{	//If one of the valid shortcuts for this command (ie. not CTRL++) was intercepted, and unsnapped notes are to be highlighted or tracked for the notes panel
-				eof_song_reapply_all_dynamic_highlighting();
 			}
 		}
 	}//If a song is loaded
@@ -3028,7 +3087,7 @@ void eof_logic(void)
 		{
 			eof_set_music_pos(&eof_music_pos, eof_music_actual_pos);
 		}
-		if(eof_play_selection && (eof_music_pos.value - eof_av_delay > eof_music_end_pos))
+		if(eof_play_selection && (EOF_SEEK_POS > eof_music_end_pos))
 		{
 			eof_music_paused = 1;
 			eof_set_music_pos(&eof_music_pos, eof_music_rewind_pos);
@@ -3056,10 +3115,6 @@ void eof_logic(void)
 	if(eof_vocals_selected)
 	{
 		eof_lyric_logic();
-	}
-	if(eof_song_loaded)
-	{
-		eof_find_lyric_preview_lines();
 	}
 	eof_update_midi_timers();
 	eof_frame++;
@@ -3103,7 +3158,7 @@ void eof_render_extended_ascii_fonts(void)
 		sprintf(buffer, "%u:", ch);
 		buffer[4] = (unsigned char)ch;
 		buffer[5] = '\0';
-		eof_convert_from_extended_ascii(buffer, 200);
+		eof_convert_from_extended_ascii(buffer, sizeof(buffer));
 
 		textprintf_ex(eof_window_info->screen, font, x, 12*ctr,  eof_color_white, eof_color_black, "%s", buffer);
 	//	textprintf_ex(eof_window_info->screen, eof_allegro_font, x, 12*ctr,  eof_color_white, eof_color_black, "%s", buffer);
@@ -3134,7 +3189,7 @@ void eof_render_info_window(void)
 		eof_window_info = eof_window_note_lower_left;	//Render info panel at the lower left of EOF's program window
 		if(!eof_background)
 		{	//If a background image was NOT loaded
-			clear_to_color(eof_window_info->screen, eof_color_gray);	//Clear the info panel portion of the screen
+			clear_to_color(eof_window_info->screen, eof_color_fill);	//Clear the info panel portion of the screen
 		}
 	}
 
@@ -3146,6 +3201,7 @@ void eof_render_info_window(void)
 
 	if(!eof_info_panel)
 	{	//If the info panel isn't properly initialized
+		eof_log("!Information panel is not initialized, disabling.", 1);
 		eof_disable_info_panel = 1;		//Properly disable the panel
 		return;
 	}
@@ -3243,24 +3299,24 @@ void eof_render_fret_catalog_window(void)
 			{
 				lpos = 20 - (pos - 140);
 			}
+
 			// draw fretboard area
-			rectfill(eof_window_info->screen, 0, EOF_EDITOR_RENDER_OFFSET + 25, eof_window_info->w - 1, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_black);
-			// draw fretboard area
+			rectfill(eof_window_info->screen, 0, EOF_EDITOR_RENDER_OFFSET + 25, eof_window_info->w - 1, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_piano_roll);
 			for(i = 0; i < numlanes; i++)
 			{
 				if(!i || (i + 1 >= numlanes))
 				{	//Ensure the top and bottom lines extend to the left of the piano roll
-					hline(eof_window_info->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, eof_color_white);
+					hline(eof_window_info->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, eof_color_lane_line);
 				}
 				else if(eof_song->catalog->entry[eof_selected_catalog_entry].flags != EOF_TRACK_VOCALS)
 				{	//Otherwise, if not drawing the vocal editor, draw the other fret lines from the first beat marker to the end of the chart
-					hline(eof_window_info->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, eof_color_white);
+					hline(eof_window_info->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.note_y[i], lpos + (eof_chart_length) / eof_zoom, eof_color_lane_line);
 				}
 			}
-			vline(eof_window_info->screen, lpos + (eof_chart_length) / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 35, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 11, eof_color_white);
+			vline(eof_window_info->screen, lpos + (eof_chart_length) / eof_zoom, EOF_EDITOR_RENDER_OFFSET + 35, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 11, eof_color_lane_line);
 
 			// render information about the entry
-			if(eof_song->track[eof_song->catalog->entry[eof_selected_catalog_entry].flags]->track_format != EOF_VOCAL_TRACK_FORMAT)
+			if(!eof_track_is_vocal_track(eof_song, eof_song->catalog->entry[eof_selected_catalog_entry].flags))
 			{	//If the catalog entry is not from a vocal track, determine the name of the active difficulty
 				if(eof_song->track[eof_song->catalog->entry[eof_selected_catalog_entry].flags]->flags & EOF_TRACK_FLAG_UNLIMITED_DIFFS)
 				{	//If this track is not limited to 5 difficulties
@@ -3290,14 +3346,14 @@ void eof_render_fret_catalog_window(void)
 				}
 				if(xcoord >= 0)
 				{	//If this beat line would render visibly, render it
-					vline(eof_window_info->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 35, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 10, eof_color_white);
+					vline(eof_window_info->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 35, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 10, eof_color_beat_1);
 				}
 			}
 			if(eof_song->catalog->entry[eof_selected_catalog_entry].flags == EOF_TRACK_VOCALS)
 			{	//If drawing a vocal catalog entry
 				// clear lyric text area
-				rectfill(eof_window_info->screen, 0, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1, eof_window_info->w - 1, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, eof_color_black);
-				hline(eof_window_info->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, lpos + (eof_chart_length) / eof_zoom, eof_color_white);
+				rectfill(eof_window_info->screen, 0, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1, eof_window_info->w - 1, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, eof_color_piano_roll);
+				hline(eof_window_info->screen, lpos, EOF_EDITOR_RENDER_OFFSET + 15 + eof_screen_layout.lyric_y + 1 + 16, lpos + (eof_chart_length) / eof_zoom, eof_color_lane_line);
 
 				for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
 				{	//For each lyric
@@ -3305,6 +3361,8 @@ void eof_render_fret_catalog_window(void)
 					{	//If this lyric is after the end of the catalog entry
 						break;	//Stop processing lyrics
 					}
+					if(eof_song->vocal_track[tracknum]->lyric[i]->type != eof_note_type_v)
+						continue;	//If the lyric isn't in the active vocal set, skip it
 					if(eof_song->vocal_track[tracknum]->lyric[i]->pos >= eof_song->catalog->entry[eof_selected_catalog_entry].start_pos)
 					{	//If this lyric is in the catalog entry, render it
 						if(eof_lyric_draw(eof_song->vocal_track[tracknum]->lyric[i], i == eof_hover_note_2 ? 2 : 0, eof_window_info) > 0)
@@ -3332,7 +3390,7 @@ void eof_render_fret_catalog_window(void)
 			if(pos > zoom)
 			{
 				xcoord = lpos + (eof_music_catalog_pos - eof_av_delay) / eof_zoom;	//eof_music_catalog_pos is normally stored with its position skewed by the AV delay
-				vline(eof_window_info->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 25, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_green);
+				vline(eof_window_info->screen, xcoord, EOF_EDITOR_RENDER_OFFSET + 25, EOF_EDITOR_RENDER_OFFSET + eof_screen_layout.fretboard_h - 1, eof_color_seek_line);
 			}
 		}//if(eof_song->catalog->entries > 0)
 	}//If show catalog is selected
@@ -3379,15 +3437,16 @@ void eof_render_lyric_preview(BITMAP * bp)
 	unsigned long currentlength = 0;	//Used to track the length of the preview line being built
 	unsigned long lyriclength = 0;		//The length of the lyric being added
 	char *tempstring = NULL;			//The code to render in green needs special handling to suppress the / character
-	EOF_PHRASE_SECTION *linenum = NULL;	//Used to find the background color to render the lyric lines in (green for overdrive, otherwise transparent)
-	int bgcol1 = -1, bgcol2 = -1;
-
+	int bgcol[2] = {-1, -1};
 	char lline[2][MAX_LYRIC_PREVIEW_LENGTH+1] = {{0}};
 	unsigned long i, x;
 	int offset = -1;
 	int space;	//Track the spacing for lyric preview, taking pitch shift and grouping logic into account
+	unsigned line_set = eof_note_type_v;		//The vocal set whose lines will be used
+	EOF_PHRASE_SECTION *previews[2] = {0};	//The pointers to the first and second lyric lines to preview, or NULL if not applicable
+	EOF_VOCAL_TRACK *vp = NULL;
 
-	if(!bp)
+	if(!bp || !eof_song)
 	{
 		return;
 	}
@@ -3395,9 +3454,46 @@ void eof_render_lyric_preview(BITMAP * bp)
 //If the active track is being overridden by a stored MIDI track
 	if(eof_track_overridden_by_stored_MIDI_track(eof_song, eof_selected_track))
 	{
-		textout_centre_ex(bp, font, "A stored MIDI track overrides this track", bp->w / 2, 20, eof_color_red, bgcol1);
-		textout_centre_ex(bp, font, "View Song>Manage Stored MIDI tracks", bp->w / 2, 36, eof_color_red, bgcol2);
+		textout_centre_ex(bp, font, "A stored MIDI track overrides this track", bp->w / 2, 20, eof_color_red, bgcol[0]);
+		textout_centre_ex(bp, font, "View Song>Manage Stored MIDI tracks", bp->w / 2, 36, eof_color_red, bgcol[1]);
 		return;
+	}
+
+	if(eof_note_type_v == 3)
+		line_set = 2;		//In Rock Band, HARM3 does not define its own lyric lines and uses those from HARM2 instead
+
+//Find lyric line in effect at the seek position (or allow for it to start after the seek position if eof_render_2_lyric_preview_lines preference is enabled)
+	vp = eof_song->vocal_track[0];
+	for(x = 0; x < vp->lines; x++)
+	{	//For each lyric line
+		if(vp->line[x].start_pos > EOF_SEEK_POS)
+		{	//If this lyric line and all remaining lyric lines begin after the seek position
+			if(!eof_render_2_lyric_preview_lines)
+				break;	//If the preference to allow previewing a line after the seek position isn't enabled, stop looking for the line in effect at the seek position
+		}
+		if(vp->line[x].difficulty != line_set)
+			continue;	//If this lyric line isn't in the applicable vocal set, skip it
+		if(vp->line[x].end_pos >= EOF_SEEK_POS)
+		{	//If the seek position is at/before this lyric line
+			previews[0] = &vp->line[x];	//This is the first preview line
+			x++;		//The for loop looking for the second lyric preview line will begin looking AFTER this line
+			break;
+		}
+	}
+
+//Find first lyric line starting AFTER the one chosen in the above loop
+	for(; x < vp->lines; x++)
+	{	//For each of the remaining lyric lines that weren't checked in the above loop
+		if(vp->line[x].difficulty == line_set)
+		{	//If this lyric line is in the applicable vocal set
+			if(eof_note_type_v == 3)
+			{	//Special case:  HARM3 uses HARM2's lyric lines, which may include lines whose timestamps don't contain lyrics in HARM3
+				if(!eof_time_range_is_populated(eof_song, EOF_TRACK_VOCALS, vp->line[x].start_pos, vp->line[x].end_pos, eof_note_type_v))
+					continue;	//If that turns out to be the case, skip this line so that only a lyric line populated with lyrics from HARM3 will be reflected in the preview
+			}
+			previews[1] = &vp->line[x];	//This is the second preview line
+			break;
+		}
 	}
 
 //Build both lyric preview lines
@@ -3406,27 +3502,33 @@ void eof_render_lyric_preview(BITMAP * bp)
 		space = 0;			//The first lyric will have no space inserted in front of it
 		currentlength = 0;	//Reset preview line length counter
 
-		linenum = eof_find_lyric_line(eof_preview_line_lyric[x]);	//Find the line structure representing this lyric preview
-		if(linenum && (linenum->flags & EOF_LYRIC_LINE_FLAG_OVERDRIVE))	//If this line is overdrive
-		{
-			if(x == 0)	//This is the first preview line
-				bgcol1 = makecol(64, 128, 64);	//Render the line's text with an overdrive green background
-			else		//This is the second preview line
-				bgcol2 = makecol(64, 128, 64);	//Render the line's text with an overdrive green background
+		if(previews[x] == NULL)
+			continue;	//If this line is not to be created, skip it
+
+		if(previews[x]->flags & EOF_LYRIC_LINE_FLAG_OVERDRIVE)
+		{	//If this line has overdrive
+			bgcol[x] = makecol(64, 128, 64);		//Render the line's text with an overdrive green background
 		}
 
-		for(i = eof_preview_line_lyric[x]; i < eof_preview_line_end_lyric[x]; i++)
-		{	//For each lyric in the preview line
-			lyriclength = ustrlen(eof_song->vocal_track[0]->lyric[i]->text);	//This value will be used multiple times
+		for(i = 0; i < vp->lyrics; i++)
+		{	//For each lyric
+			if(vp->lyric[i]->pos > previews[x]->end_pos)
+				break;		//If this lyric and all remaining lyrics are after the end of the lyric line whose preview is being generated, stop processing lyrics
+			if(vp->lyric[i]->type != eof_note_type_v)
+				continue;	//If this lyric doesn't apply to the target vocal set, skip it
+			if(vp->lyric[i]->pos < previews[x]->start_pos)
+				continue;	//If this lyric starts before the lyric line whose preview is being generated, skip it
+
+			lyriclength = ustrlen(vp->lyric[i]->text);	//This value will be used multiple times
 
 		//Perform grouping logic
-			if((eof_song->vocal_track[0]->lyric[i]->text[0] != '+'))
+			if((vp->lyric[i]->text[0] != '+'))
 			{	//If the lyric is not a pitch shift
 				if(space)
 				{	//If space is nonzero, append a space if possible
 					if(currentlength+1 <= MAX_LYRIC_PREVIEW_LENGTH)
 					{	//If appending a space would NOT cause an overflow
-						(void) ustrcat(lline[x], " ");
+						(void) ustrzcat(lline[x], sizeof(lline[0]), " ");
 						currentlength++;	//Track the length of this preview line
 					}
 					else
@@ -3434,7 +3536,7 @@ void eof_render_lyric_preview(BITMAP * bp)
 				}
 			}
 
-			if(ustrchr(eof_song->vocal_track[0]->lyric[i]->text, '-') || ustrchr(eof_song->vocal_track[0]->lyric[i]->text, '='))
+			if(ustrchr(vp->lyric[i]->text, '-') || ustrchr(vp->lyric[i]->text, '='))
 			{	//If the lyric contains a hyphen or an equal sign
 				space = 0;	//The next syllable will group with this one
 			}
@@ -3456,7 +3558,7 @@ void eof_render_lyric_preview(BITMAP * bp)
 				break;													//Stop building this line's preview
 
 		//Append string
-			(void) ustrcat(lline[x], eof_song->vocal_track[0]->lyric[i]->text);
+			(void) ustrzcat(lline[x], sizeof(lline[0]), vp->lyric[i]->text);
 			currentlength += lyriclength;									//Track the length of this preview line
 
 		//Truncate a '/' character off the end of the lyric line if it exists (TB:RB notation for a forced line break)
@@ -3465,8 +3567,8 @@ void eof_render_lyric_preview(BITMAP * bp)
 		}//For each lyric in the preview line
 	}//For each of the two lyric preview lines to build
 
-	textout_centre_ex(bp, font, lline[0], bp->w / 2, 20, eof_color_white, bgcol1);
-	textout_centre_ex(bp, font, lline[1], bp->w / 2, 36, eof_color_white, bgcol2);
+	textout_centre_ex(bp, font, lline[0], bp->w / 2, 20, eof_color_white, bgcol[0]);
+	textout_centre_ex(bp, font, lline[1], bp->w / 2, 36, eof_color_white, bgcol[1]);
 	if((offset >= 0) && (eof_hover_lyric >= 0))
 	{
 		if(eof_song->vocal_track[0]->lyric[eof_hover_lyric]->text[strlen(eof_song->vocal_track[0]->lyric[eof_hover_lyric]->text)-1] == '/')
@@ -3503,7 +3605,7 @@ void eof_render_lyric_window(void)
 	if(eof_display_second_piano_roll)	//If a second piano roll is being rendered instead of the 3D preview
 		return;							//Return immediately
 
-	clear_to_color(eof_window_3d->screen, eof_color_gray);
+	clear_to_color(eof_window_3d->screen, eof_color_fill);
 
 	/* render the 29 white keys */
 	for(i = 0; i < 29; i++)
@@ -3633,7 +3735,7 @@ void eof_render_3d_window(void)
 		return;	//Don't draw the 3D window
 	}
 
-	if(eof_song->track[eof_selected_track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(eof_song, eof_selected_track))
 	{	//If this is a vocal track
 		eof_render_lyric_window();
 		return;
@@ -3664,7 +3766,7 @@ void eof_render_3d_window(void)
 
 	if(!eof_background)
 	{	//If a background image was NOT loaded
-		clear_to_color(eof_window_3d->screen, eof_color_gray);	//Clear the 3D preview portion of the screen
+		clear_to_color(eof_window_3d->screen, eof_color_fill);	//Clear the 3D preview portion of the screen
 	}
 	numlanes = eof_count_track_lanes(eof_song, eof_selected_track);
 	lastlane = numlanes - 1;	//This variable begins lane numbering at 0 instead of 1
@@ -3716,7 +3818,7 @@ void eof_render_3d_window(void)
 		seek_x2_projection = ocd3d_project_x(48 + 4 * 56, 0);
 		eof_3d_fretboard_coordinates_cached = 1;
 	}
-	polygon(eof_window_3d->screen, 4, fretboardpoint, eof_color_black);
+	polygon(eof_window_3d->screen, 4, fretboardpoint, eof_color_piano_roll);
 
 	/* render solo sections */
 	numsolos = eof_get_num_solos(eof_song, eof_selected_track);
@@ -3893,7 +3995,7 @@ void eof_render_3d_window(void)
 		if((bz >= eof_3d_min_depth) && (bz <= eof_3d_max_depth))
 		{	//If the beat is visible
 			y_projection = ocd3d_project_y(200 + offset_y_3d, bz);
-			hline(eof_window_3d->screen, ocd3d_project_x(48, bz), y_projection, ocd3d_project_x(48 + 4 * 56, bz), (eof_song->beat[i]->has_ts && (eof_song->beat[i]->beat_within_measure == 0)) ? eof_color_white : eof_color_dark_silver);
+			hline(eof_window_3d->screen, ocd3d_project_x(48, bz), y_projection, ocd3d_project_x(48 + 4 * 56, bz), (eof_song->beat[i]->has_ts && (eof_song->beat[i]->beat_within_measure == 0)) ? eof_color_beat_1 : eof_color_beat_2);
 			if(eof_song->beat[i]->contains_tempo_change || eof_song->beat[i]->contains_ts_change)
 			{	//If this beat contains either a tempo or TS change
 				if(eof_song->beat[i]->contains_tempo_change)
@@ -3922,11 +4024,11 @@ void eof_render_3d_window(void)
 		oby = fretboardpoint[5];	//This is the front edge of the 3D piano roll
 		oey = fretboardpoint[1];	//This is the back edge of the 3D piano roll
 
-		line(eof_window_3d->screen, obx, oby, oex, oey, eof_color_white);
+		line(eof_window_3d->screen, obx, oby, oex, oey, eof_color_lane_line);
 	}
 
 	/* draw the position marker */
-	line(eof_window_3d->screen, seek_x1_projection, seek_y_projection, seek_x2_projection, seek_y_projection, eof_color_green);
+	line(eof_window_3d->screen, seek_x1_projection, seek_y_projection, seek_x2_projection, seek_y_projection, eof_color_seek_line);
 
 	if(eof_track_has_dynamic_difficulty(eof_song, eof_selected_track) && eof_flat_dd_view)
 		dd_view = 1;	//Track whether to perform the more logic intense dynamic difficulty checking
@@ -3979,7 +4081,7 @@ void eof_render_3d_window(void)
 	if(eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
 	{	//If a pro guitar/bass track is active
 		unsigned long popupmessage;
-		if(eof_find_effective_rs_popup_message(eof_music_pos.value - eof_av_delay, &popupmessage))
+		if(eof_find_effective_rs_popup_message(EOF_SEEK_POS, &popupmessage))
 		{	//If there is a popup message in effect at the current position
 			textout_centre_ex(eof_window_3d->screen, font, eof_song->pro_guitar_track[tracknum]->popupmessage[popupmessage].name, eof_window_3d->screen->w / 2, 4, eof_color_white, eof_color_black);
 		}
@@ -4060,13 +4162,13 @@ void eof_render(void)
 		{	//If a background image was loaded
 			if((eof_screen->h > eof_background->h + 5) || (eof_screen->w > eof_background->w + 5))
 			{	//If the program window is more than 5 pixels taller/wider than the background image
-				clear_to_color(eof_screen, eof_color_gray);	//Clear the screen to ensure that remnants of the previous frame don't get left
+				clear_to_color(eof_screen, eof_color_fill);	//Clear the screen to ensure that remnants of the previous frame don't get left
 			}
 			blit(eof_background, eof_screen, 0, 0, 0, 0, eof_screen->w, eof_screen->h);	//Display it
 		}
 		else
 		{	//Otherwise just draw a blank screen
-			clear_to_color(eof_screen, eof_color_light_gray);
+			clear_to_color(eof_screen, eof_color_fill_accent);
 		}
 		#ifndef ALLEGRO_LEGACY
 			if(!eof_full_screen_3d && !eof_screen_zoom)
@@ -4086,7 +4188,6 @@ void eof_render(void)
 			eof_log("\tRebuilding beat stats.", 3);
 			eof_process_beat_statistics(eof_song, eof_selected_track);	//Rebuild them (from the perspective of the specified track)
 		}
-		eof_ch_sp_solution_wanted = 0;	//The rendering of the info and notes panels will change this to 1 if any CH SP scoring information is needed for expansion macros
 		if(!eof_full_screen_3d)
 		{	//In full screen 3D view, don't render the info window yet, it will just be overwritten by the 3D window
 //			eof_log("\tRendering Information panel.", 3);
@@ -4100,7 +4201,6 @@ void eof_render(void)
 			eof_render_editor_window_2();	//Render the secondary piano roll if applicable
 			eof_render_notes_window();		//Render the notes panel if applicable
 		}
-		eof_ch_sp_solution_rebuild();	//Build SP CH solution data if necessary
 	}
 	else
 	{	//If no project is loaded
@@ -4111,7 +4211,7 @@ void eof_render(void)
 		}
 		else
 		{	//Otherwise just draw a blank screen
-			clear_to_color(eof_screen, eof_color_gray);
+			clear_to_color(eof_screen, eof_color_fill);
 		}
 		#ifndef ALLEGRO_LEGACY
 			if(eof_screen_zoom)
@@ -4159,12 +4259,12 @@ void eof_render(void)
 			}
 			else
 			{	//Otherwise just draw a blank screen
-				clear_to_color(eof_screen, eof_color_gray);
+				clear_to_color(eof_screen, eof_color_fill);
 			}
 			stretch_blit(temp_3d, eof_screen, 0, 0, EOF_SCREEN_PANEL_WIDTH, eof_screen_height, xpos, 20, EOF_SCREEN_PANEL_WIDTH * 2, eof_screen_height);
 		}
 		destroy_bitmap(temp_3d);	//Destroy the copy of the 3D preview
-		rectfill(eof_screen, EOF_SCREEN_PANEL_WIDTH * 2 + 1, 0, eof_screen->w - 1, eof_screen->h - 1, eof_color_gray);	//Erase the portion to the right of the scaled 3D preview (2 panel widths), in case the window width was increased, otherwise the normal sized 3D preview will be visible
+		rectfill(eof_screen, EOF_SCREEN_PANEL_WIDTH * 2 + 1, 0, eof_screen->w - 1, eof_screen->h - 1, eof_color_fill);	//Erase the portion to the right of the scaled 3D preview (2 panel widths), in case the window width was increased, otherwise the normal sized 3D preview will be visible
 		eof_window_info->y = 0;	//Re-position the info window to the top left corner of EOF's program window
 		eof_render_info_window();
 		#ifndef ALLEGRO_LEGACY
@@ -4491,13 +4591,7 @@ int eof_load_data(void)
 	eof_color_cyan = makecol(0, 255, 255);
 	eof_color_dark_cyan = makecol(0, 160, 160);
 
-	//Recreate the colors read from the config file to ensure they are in the correct color system
-	//The original RRGGBB hex values need to be retained to write to config file upon exit
-	eof_color_waveform_trough = eof_remake_color(eof_color_waveform_trough_raw);
-	eof_color_waveform_peak = eof_remake_color(eof_color_waveform_peak_raw);
-	eof_color_waveform_rms = eof_remake_color(eof_color_waveform_rms_raw);
-	eof_color_highlight1 = eof_remake_color(eof_color_highlight1_raw);
-	eof_color_highlight2 = eof_remake_color(eof_color_highlight2_raw);
+	eof_remake_all_colors();	//Apply all loaded colors
 
 	gui_fg_color = agup_fg_color;
 	gui_bg_color = agup_bg_color;
@@ -4596,35 +4690,20 @@ int eof_initialize(int argc, char * argv[])
 		al_init_native_dialog_addon();
 	#endif
 
-	if((argc >= 3) && !ustricmp(argv[1], "-ch_sp_path_worker"))
-	{	//If this EOF instance was launched as a worker process to perform star power pathing (must be second parameter)
-		ch_sp_path_worker = 1;
-	}
-	if((argc >= 4) && !ustricmp(argv[3], "-ch_sp_path_worker_logging"))
-	{	//If this EOF instance was is being called with logging manually enabled (must be fourth parameter)
-		char * fnptr = get_filename(argv[2]);	//Get a pointer to the filename of the job file path
-		(void) replace_extension(temp_filename, fnptr, "", sizeof(temp_filename));	//Strip away the extension to get the worker number
-		ch_sp_path_worker_number = atol(temp_filename);	//Convert it to a number
-		ch_sp_path_worker_logging = 1;
-	}
-
-	if(!ch_sp_path_worker)
-	{	//Don't bother setting up the sound system if EOF is acting as a worker process
-		if(install_sound(DIGI_AUTODETECT, MIDI_AUTODETECT, NULL))
-		{	//If Allegro failed to initialize the sound AND midi
+	if(install_sound(DIGI_AUTODETECT, MIDI_AUTODETECT, NULL))
+	{	//If Allegro failed to initialize the sound AND midi
 //			allegro_message("Can't set up MIDI!  Error: %s\nAttempting to init audio only",allegro_error);
-			if(install_sound(DIGI_AUTODETECT, MIDI_NONE, NULL))
-			{
-				allegro_message("Can't set up sound!  Error: %s",allegro_error);
-				return 0;
-			}
-			eof_midi_initialized = 0;	//Couldn't set up MIDI
-		}
-		else
+		if(install_sound(DIGI_AUTODETECT, MIDI_NONE, NULL))
 		{
-			install_timer();	//Needed to use midi_out()
-			eof_midi_initialized = 1;
+			allegro_message("Can't set up sound!  Error: %s",allegro_error);
+			return 0;
 		}
+		eof_midi_initialized = 0;	//Couldn't set up MIDI
+	}
+	else
+	{
+		install_timer();	//Needed to use midi_out()
+		eof_midi_initialized = 1;
 	}
 
 	InitIdleSystem();
@@ -4658,8 +4737,8 @@ int eof_initialize(int argc, char * argv[])
 	//Ensure the current working directory is EOF's program folder
 	if(!file_exists("eof.dat", 0, NULL))
 	{	//If eof.dat doesn't exist in the current working directory (ie. opening a file with EOF over command line)
-		get_executable_name(temp_filename, 1024);
-		(void) replace_filename(temp_filename, temp_filename, "", 1024);
+		get_executable_name(temp_filename, sizeof(temp_filename));
+		(void) replace_filename(temp_filename, temp_filename, "", sizeof(temp_filename));
 		if(eof_chdir(temp_filename))
 		{
 			allegro_message("Could not load program data!\n%s\nMove EOF to a file path without any special (ie. accented) characters if applicable.", temp_filename);
@@ -4680,19 +4759,25 @@ int eof_initialize(int argc, char * argv[])
 	(void) setlocale(LC_ALL, "C");
 
 	//Start the logging system (unless the user disabled it via preferences)
-	if(!ch_sp_path_worker || ch_sp_path_worker_logging)
-	{	//Don't start logging if this is a worker process (unless the separate parameter was provided to enable logging)
-		eof_start_logging();
-		seconds = time(NULL);
-		caltime = localtime(&seconds);
-		(void) strftime(eof_log_string, sizeof(eof_log_string) - 1, "Logging started during program initialization at %c", caltime);
-		eof_log(eof_log_string, 0);
-		eof_log(EOF_VERSION_STRING, 0);
-	}
+	eof_start_logging();
+	seconds = time(NULL);
+	caltime = localtime(&seconds);
+	(void) strftime(eof_log_string, sizeof(eof_log_string) - 1, "Logging started during program initialization at %c", caltime);
+	eof_log(eof_log_string, 0);
+	eof_log(EOF_VERSION_STRING, 0);
 
-	if(!ch_sp_path_worker)
-		show_mouse(NULL);
-	eof_load_config("eof.cfg");
+	show_mouse(NULL);
+	#ifdef ALLEGRO_LEGACY
+		ALLEGRO_PATH * path = al_get_standard_path(ALLEGRO_USER_SETTINGS_PATH);
+		if(path)
+		{
+			al_set_path_filename(path, "eof.cfg");
+			eof_load_config(al_path_cstr(path, '/'));
+			al_destroy_path(path);
+		}
+	#else
+		eof_load_config("eof.cfg");
+	#endif
 	if((eof_log_level >= 0) && (eof_log_level <= 3))
 	{	//If the logging level is valid
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "Logging level set to %s", logging_level[(unsigned)eof_log_level]);
@@ -4712,8 +4797,8 @@ int eof_initialize(int argc, char * argv[])
 	}
 	if((eof_songs_path[0] == '\0') || !eof_folder_exists(eof_songs_path))
 	{	//If the user-specified song folder couldn't be loaded from the config file above, or if the folder does not exist
-		get_executable_name(eof_songs_path, 1024);	//Set it to EOF's program file folder
-		(void) replace_filename(eof_songs_path, eof_songs_path, "", 1024);
+		get_executable_name(eof_songs_path, sizeof(eof_songs_path));	//Set it to EOF's program file folder
+		(void) replace_filename(eof_songs_path, eof_songs_path, "", sizeof(eof_songs_path));
 	}
 	put_backslash(eof_songs_path);	//Append a file separator if necessary
 
@@ -4759,15 +4844,6 @@ int eof_initialize(int argc, char * argv[])
 	gui_ctext_proc = d_agup_ctext_proc;
 	gui_text_list_proc = d_agup_text_list_proc;
 	gui_edit_proc = d_hackish_edit_proc;
-
-	/* divert to the Clone Hero SP pathing behavior if applicable */
-	if(ch_sp_path_worker)
-	{
-		eof_log("Changing to SP path worker mode", 1);
-		eof_ch_sp_path_worker(argv[2]);
-		eof_quit = 1;	//Signal the main function to exit
-		return 1;
-	}
 
 	/* create file filters */
 	eof_filter_eof_files = ncdfs_filter_list_create();
@@ -4905,6 +4981,14 @@ int eof_initialize(int argc, char * argv[])
 		return 0;
 	}
 	ncdfs_filter_list_add(eof_filter_ffmpeg_files, "ogg;mp3;wav;flac;ape;wma;aac;aif;alac;m4a;mka;opus", "FFMPEG Audio Files (*.ogg,*.mp3,*.wav,*.flac,*.ape,*.wma,*.aac,*.aif.*.alac,*.m4a,*.mka,*.opus)", 1);
+
+	eof_filter_theme_files = ncdfs_filter_list_create();
+	if(!eof_filter_theme_files)
+	{
+		allegro_message("Could not create file list filter (*.theme.txt)");
+		return 0;
+	}
+	ncdfs_filter_list_add(eof_filter_theme_files, "theme.txt", "Color themes (*.theme.txt)", 1);
 
 	/* check availability of MP3 conversion tools */
 	if(!eof_supports_mp3)
@@ -5105,11 +5189,11 @@ int eof_initialize(int argc, char * argv[])
 								allegro_message("Unable to load last undo state. File could be corrupt!");
 								return 0;
 							}
-							(void) ustrcpy(eof_filename, ptr);		//Set the full project path
-							(void) replace_filename(eof_song_path, eof_filename, "", 1024);		//Set the song folder path
-							(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);	//Set the last loaded song path
-							(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));	//Set the project filename
-							(void) append_filename(temp_filename, eof_song_path, eof_song->tags->ogg[0].filename, 1024);	//Construct the full OGG path
+							(void) ustrzcpy(eof_filename, sizeof(eof_filename), ptr);		//Set the full project path
+							(void) replace_filename(eof_song_path, eof_filename, "", sizeof(eof_song_path));		//Set the song folder path
+							(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));	//Set the last loaded song path
+							(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));	//Set the project filename
+							(void) append_filename(temp_filename, eof_song_path, eof_song->tags->ogg[0].filename, sizeof(temp_filename));	//Construct the full OGG path
 							if(!eof_load_ogg(temp_filename, 1))	//If user does not provide audio, fail over to using silent audio
 							{
 								allegro_message("Failed to load OGG!");
@@ -5166,11 +5250,11 @@ int eof_initialize(int argc, char * argv[])
 				}
 
 				/* check song.ini and prompt user to load any external edits */
-				(void) replace_filename(temp_filename, eof_song_path, "song.ini", 1024);
+				(void) replace_filename(temp_filename, eof_song_path, "song.ini", sizeof(temp_filename));
 				(void) eof_import_ini(eof_song, temp_filename, warn);	//Read song.ini and prompt to replace values of existing settings in the project if they are different (unless user preference suppresses the prompts)
 
 				/* attempt to load the OGG profile OGG */
-				(void) append_filename(temp_filename, eof_song_path, eof_song->tags->ogg[0].filename, 1024);
+				(void) append_filename(temp_filename, eof_song_path, eof_song->tags->ogg[0].filename, sizeof(temp_filename));
 				if(!eof_load_ogg(temp_filename, 1))	//If user does not provide audio, fail over to using silent audio
 				{
 					allegro_message("Failed to load OGG!");
@@ -5206,7 +5290,7 @@ int eof_initialize(int argc, char * argv[])
 			}
 			else if(!ustricmp(get_extension(argv[i]), "rba"))
 			{
-				(void) replace_filename(temp_filename, argv[i], "eof_rba_import.tmp", 1024);
+				(void) replace_filename(temp_filename, argv[i], "eof_rba_import.tmp", sizeof(temp_filename));
 
 				if(eof_extract_rba_midi(argv[i], temp_filename) == 0)
 				{	//If this was an RBA file and the MIDI was extracted successfully
@@ -5264,7 +5348,7 @@ int eof_initialize(int argc, char * argv[])
 					return 0;
 				}
 				eof_song_loaded = 1;
-				(void) replace_filename(eof_last_gh_path, eof_filename, "", 1024);
+				(void) replace_filename(eof_last_gh_path, eof_filename, "", sizeof(eof_last_gh_path));
 			}
 			else if(!ustricmp(get_extension(argv[i]), "rif"))
 			{	//Import a Bandfuse chart via command line
@@ -5279,7 +5363,7 @@ int eof_initialize(int argc, char * argv[])
 					return 0;
 				}
 				eof_song_loaded = 1;
-				(void) replace_filename(eof_last_bf_path, eof_filename, "", 1024);
+				(void) replace_filename(eof_last_bf_path, eof_filename, "", sizeof(eof_last_bf_path));
 			}
 			else if(!ustricmp(get_extension(argv[i]), "xml"))
 			{	//Import a Rocksmith arrangement or Go PlayAlong XML file via command line
@@ -5374,8 +5458,8 @@ int eof_initialize(int argc, char * argv[])
 		{	//If the user hasn't been prompted to set a song path yet
 			char exepath[1024] = {0};
 
-			get_executable_name(exepath, 1024);	//Set it to EOF's program file folder
-			(void) replace_filename(exepath, exepath, "", 1024);
+			get_executable_name(exepath, sizeof(exepath));	//Set it to EOF's program file folder
+			(void) replace_filename(exepath, exepath, "", sizeof(exepath));
 			put_backslash(exepath);	//Append a file separator if necessary
 
 			if(!ustrcmp(eof_songs_path, exepath))
@@ -5417,6 +5501,14 @@ int eof_initialize(int argc, char * argv[])
 		eof_enable_notes_panel = 0;	//Toggle this because the function call below will toggle it back to on
 		(void) eof_display_notes_panel();
 	}
+
+	//Display the waveform graph automatically if enabled by preference
+	if(eof_auto_show_waveform && eof_song_loaded)
+	{	//If the user preference is enabled and a project was loaded
+		eof_log("\tAuto-creating waveform", 1);
+		(void) eof_menu_song_waveform();	//Toggle the waveform graph on
+	}
+
 	#ifdef ALLEGRO_LEGACY
 		eof_set_up_native_menus(eof_main_menu);
 	#endif
@@ -5438,8 +5530,15 @@ void eof_exit(void)
 	//Delete the undo/redo related files
 	(void) eof_validate_temp_folder();	//Attempt to set the current working directory if it isn't EOF's executable/resource folder
 
-	if(!ch_sp_path_worker)
-	{	//None of these are applicable if this EOF instance was a worker process
+	#ifdef ALLEGRO_LEGACY
+		ALLEGRO_PATH * path = al_get_standard_path(ALLEGRO_USER_SETTINGS_PATH);
+		if(path)
+		{
+			al_set_path_filename(path, "eof.cfg");
+			eof_save_config(al_path_cstr(path, '/'));
+			al_destroy_path(path);
+		}
+	#else
 		eof_save_config("eof.cfg");
 		if(!exists("eof.cfg"))
 		{
@@ -5461,26 +5560,26 @@ void eof_exit(void)
 		{
 			eof_log("\tConfiguration saved", 3);
 		}
-		(void) snprintf(fn, sizeof(fn) - 1, "%seof%03u.redo", eof_temp_path_s, eof_log_id);	//Get the name of this EOF instance's redo file
-		(void) delete_file(fn);	//And delete it if it exists
-		(void) snprintf(fn, sizeof(fn) - 1, "%seof%03u.redo.ogg", eof_temp_path_s, eof_log_id);	//Get the name of this EOF instance's redo OGG
-		(void) delete_file(fn);	//And delete it if it exists
-		if(eof_undo_states_initialized > 0)
-		{
-			for(i = 0; i < EOF_MAX_UNDO; i++)
-			{	//For each undo slot
-				if(eof_undo_filename[i])
-				{
-					(void) delete_file(eof_undo_filename[i]);	//Delete the undo file
-					(void) snprintf(fn, sizeof(fn) - 1, "%s.ogg", eof_undo_filename[i]);	//Get the filename of any associated undo OGG
-					(void) delete_file(fn);	//And delete it if it exists
-				}
+	#endif
+	(void) snprintf(fn, sizeof(fn) - 1, "%seof%03u.redo", eof_temp_path_s, eof_log_id);	//Get the name of this EOF instance's redo file
+	(void) delete_file(fn);	//And delete it if it exists
+	(void) snprintf(fn, sizeof(fn) - 1, "%seof%03u.redo.ogg", eof_temp_path_s, eof_log_id);	//Get the name of this EOF instance's redo OGG
+	(void) delete_file(fn);	//And delete it if it exists
+	if(eof_undo_states_initialized > 0)
+	{
+		for(i = 0; i < EOF_MAX_UNDO; i++)
+		{	//For each undo slot
+			if(eof_undo_filename[i])
+			{
+				(void) delete_file(eof_undo_filename[i]);	//Delete the undo file
+				(void) snprintf(fn, sizeof(fn) - 1, "%s.ogg", eof_undo_filename[i]);	//Get the filename of any associated undo OGG
+				(void) delete_file(fn);	//And delete it if it exists
 			}
 		}
-		(void) snprintf(eof_autoadjust_path, sizeof(eof_autoadjust_path) - 1, "%seof.autoadjust", eof_temp_path_s);
-		(void) delete_file(eof_autoadjust_path);
-		eof_destroy_undo();
 	}
+	(void) snprintf(eof_autoadjust_path, sizeof(eof_autoadjust_path) - 1, "%seof.autoadjust", eof_temp_path_s);
+	(void) delete_file(eof_autoadjust_path);
+	eof_destroy_undo();
 
 	//Free the file filters (they will not have been set to a non NULL value if EOF launched via command line as a worker process
 	if(eof_filter_music_files)
@@ -5525,6 +5624,8 @@ void eof_exit(void)
 		free(eof_filter_beatable_files);
 	if(eof_filter_ffmpeg_files)
 		free(eof_filter_ffmpeg_files);
+	if(eof_filter_theme_files)
+		free(eof_filter_theme_files);
 	if(eof_os_clipboard)
 		free(eof_os_clipboard);
 
@@ -5548,6 +5649,7 @@ void eof_exit(void)
 	eof_destroy_ogg();	//Frees chart audio
 	eof_destroy_song(eof_song);	//Frees memory used by any currently loaded chart
 	eof_destroy_waveform(eof_waveform);	//Frees memory used by any currently loaded waveform data
+	eof_destroy_heatmap();
 	eof_waveform = NULL;
 	eof_destroy_spectrogram(eof_spectrogram);	//Frees memory used by any currently loaded spectrogram data
 	eof_spectrogram = NULL;
@@ -5569,8 +5671,6 @@ void eof_exit(void)
 	}
 
 	eof_destroy_shape_definitions();
-
-	eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the cached Clone Hero SP solution structure if applicable
 
 	//Stop the logging system
 	seconds = time(NULL);
@@ -5631,6 +5731,13 @@ void eof_init_after_load(char initaftersavestate)
 	{	//Validate eof_selected_track, to ensure a valid track was loaded from the config file
 		eof_selected_track = EOF_TRACK_GUITAR;
 	}
+	if(eof_rocksmith_focus)
+	{	//If non Rocksmith related menu items are to be hidden
+		if(!eof_track_is_vocal_track(eof_song, eof_selected_track) && !eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
+		{	//If the last active track was neither the vocal track nor any pro guitar track
+			eof_selected_track = EOF_TRACK_PRO_GUITAR;	//Default to the first pro guitar track
+		}
+	}
 	(void) eof_menu_track_selected_track_number(eof_selected_track, 1);
 	if(eof_zoom <= 0)
 	{	//Validate eof_zoom, to ensure a valid zoom level was loaded from the config file
@@ -5677,7 +5784,7 @@ void eof_init_after_load(char initaftersavestate)
 	eof_prepare_menus();
 	eof_sort_notes(eof_song);
 	eof_fixup_notes(eof_song);
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_cleanup_beat_flags(eof_song);	//Make corrections to beat statuses if necessary
 	eof_sort_events(eof_song);
 	eof_delete_blank_events(eof_song);
@@ -5685,32 +5792,8 @@ void eof_init_after_load(char initaftersavestate)
 	eof_scale_fretboard(0);			//Recalculate the 2D screen positioning based on the current track
 
 	///Lyric line fixes
-	/* correct lyric line difficulties if necessary */
-	if(eof_song->vocal_track[0]->lines)
-	{	//If there are any lyric lines
-		int multiple_diffs = 0;	//Set to nonzero if any lyrics outside difficulty 0 are encountered
-		unsigned long ctr;
-
-		for(ctr = 0; ctr < eof_get_track_size(eof_song, EOF_TRACK_VOCALS); ctr++)
-		{
-			if(eof_get_note_type(eof_song, EOF_TRACK_VOCALS, ctr) != 0)
-			{
-				multiple_diffs = 1;
-				break;
-			}
-		}
-		if(!multiple_diffs)
-		{	//If all defined lyrics were in difficulty 0
-			for(ctr = 0; ctr < eof_song->vocal_track[0]->lines; ctr++)
-			{	//For each lyric line
-				eof_song->vocal_track[0]->line[ctr].difficulty = 0xFF;	//Initialize the line's difficulty to 0xFF (all difficulties)
-			}
-		}
-	}
-
 	eof_sort_and_merge_overlapping_sections(eof_song->vocal_track[0]->line, &eof_song->vocal_track[0]->lines);	//Sort and remove overlapping lyric lines
 	eof_check_and_log_lyric_line_errors(eof_song, 0);
-	eof_reset_lyric_preview_lines();
 
 	eof_log("\tInitialization after load complete", 1);
 }
@@ -5878,35 +5961,25 @@ void eof_start_logging(void)
 		srand(time(NULL));	//Seed the random number generator with the current time
 		// coverity[dont_call]
 		eof_log_id = ((unsigned int) rand()) % 1000;	//Create a 3 digit random number to represent this EOF instance
-		get_executable_name(log_filename, 1024);	//Get the path of the EOF binary that is running
-		if(ch_sp_path_worker_logging)
-		{	//If this is a worker process, use the process number in the log file name
-			char tempstr[10];
+		get_executable_name(log_filename, sizeof(log_filename));	//Get the path of the EOF binary that is running
+		(void) replace_filename(log_filename, log_filename, "eof_log.txt", sizeof(log_filename));
 
-			(void) snprintf(tempstr, sizeof(tempstr) - 1, "%lu.log", ch_sp_path_worker_number);
-			(void) replace_filename(log_filename, log_filename, tempstr, 1024);
+		#ifndef ALLEGRO_WINDOWS
+		//For non Windows builds, try to set the log's parent folder to ~/Library/Logs
+		char *homepath = getenv("HOME");
+		if(homepath)
+		{	//If the HOME environment variable was read
+			(void) snprintf(log_filename, sizeof(log_filename) - 1, "%s/Library/Logs/eof_log.txt", homepath);
 		}
 		else
-		{	//Normal EOF process
-			(void) replace_filename(log_filename, log_filename, "eof_log.txt", 1024);
-
-			#ifndef ALLEGRO_WINDOWS
-			//For non Windows builds, try to set the log's parent folder to ~/Library/Logs
-			char *homepath = getenv("HOME");
-			if(homepath)
-			{	//If the HOME environment variable was read
-				(void) snprintf(log_filename, sizeof(log_filename) - 1, "%s/Library/Logs/eof_log.txt", homepath);
+		{	//Otherwise try one other method to identify the user's home folder
+			struct passwd *pwd = getpwuid(getuid());
+			if(pwd)
+			{
+				(void) snprintf(log_filename, sizeof(log_filename) - 1, "%s/Library/Logs/eof_log.txt", pwd->pw_dir);
 			}
-			else
-			{	//Otherwise try one other method to identify the user's home folder
-				struct passwd *pwd = getpwuid(getuid());
-				if(pwd)
-				{
-					(void) snprintf(log_filename, sizeof(log_filename) - 1, "%s/Library/Logs/eof_log.txt", pwd->pw_dir);
-				}
-			}
-			#endif
 		}
+		#endif
 		eof_log_fp = fopen(log_filename, "w");
 
 		if(eof_log_fp == NULL)
@@ -6043,7 +6116,7 @@ void eof_log_notes(EOF_SONG *sp, unsigned long track)
 void eof_log_cwd(void)
 {
 	char cwd[1024];
-	if(!getcwd(cwd, 1024))
+	if(!getcwd(cwd, sizeof(cwd)))
 	{	//Couldn't obtain current working directory
 		eof_log("\tCould not detect working directory", 1);
 		return;
@@ -6065,7 +6138,7 @@ void eof_log_cwd(void)
 			return 0;	//Memory allocation failed, return failure
 		for(i = 0; i < eof_windows_argc; i++)
 		{
-			eof_windows_argv[i] = malloc(1024 * sizeof(char));
+			eof_windows_argv[i] = calloc(1024, sizeof(char));
 			if(eof_windows_argv[i] == NULL)
 			{	//If the allocation failed
 				while(i > 0)
@@ -6076,7 +6149,6 @@ void eof_log_cwd(void)
 				free(eof_windows_argv);
 				return 0;	//Return failure
 			}
-			memset(eof_windows_argv[i], 0, 1024);
 			(void) uconvert((char *)eof_windows_internal_argv[i], U_UNICODE, eof_windows_argv[i], U_UTF8, 4096);
 		}
 		retval = eof_initialize(eof_windows_argc, eof_windows_argv);
@@ -6151,6 +6223,10 @@ int main(int argc, char * argv[])
 		{
 			eof_quit = init_failed = 1;
 		}
+		if(!eof_dont_check_for_updates)
+		{	//If checking for updates wasn't suppressed in preferences
+			eof_check_update();
+		}
 	#else
 		if(!eof_initialize(argc, argv))
 		{
@@ -6159,6 +6235,9 @@ int main(int argc, char * argv[])
 	#endif
 
 	#ifdef ALLEGRO_LEGACY
+		ALLEGRO_PATH * path;
+
+		/* initialize everything needed to handle logic timing */
 		timer = al_create_timer(1.0 / (float)eof_logic_rate);
 		if(!timer)
 		{
@@ -6173,6 +6252,16 @@ int main(int argc, char * argv[])
 		}
 		al_register_event_source(queue, al_get_timer_event_source(timer));
 		al_start_timer(timer);
+
+		/* set up everything needed so we can get the correct folders for saving data */
+		al_set_org_name("tcubedsoftware");
+		al_set_app_name("EOF");
+		path = al_get_standard_path(ALLEGRO_USER_SETTINGS_PATH);
+		if(path)
+		{
+			al_make_directory(al_path_cstr(path, '/'));
+			al_destroy_path(path);
+		}
 	#endif
 
 	eof_log("\tEntering main program loop", 1);
@@ -6746,7 +6835,6 @@ void eof_seek_and_render_position(unsigned long track, unsigned char diff, unsig
 	(void) eof_menu_track_selected_track_number(track, 1);	//Change the active track
 	eof_note_type = diff;					//Change the active difficulty
 	eof_set_seek_position(pos + eof_av_delay);		//Change the seek position
-	eof_find_lyric_preview_lines();
 	eof_render();						//Render the screen
 }
 
@@ -6942,12 +7030,12 @@ int eof_validate_temp_folder(void)
 	char correct_wd[1024], cwd[1024];
 
 	//Determine the CWD and what it is supposed to be
-	if(!getcwd(cwd, 1024))
+	if(!getcwd(cwd, sizeof(cwd)))
 	{	//Couldn't obtain current working directory
 		return 1;
 	}
 	put_backslash(cwd);	//Append a file separator if necessary
-	get_executable_name(correct_wd, 1024);
+	get_executable_name(correct_wd, sizeof(correct_wd));
 	#ifdef ALLEGRO_MACOSX
 		if(exe_is_bundle(correct_wd))
 		{
@@ -6955,10 +7043,10 @@ int eof_validate_temp_folder(void)
 		}
 		else
 		{
-			(void) replace_filename(correct_wd, correct_wd, "", 1024);
+			(void) replace_filename(correct_wd, correct_wd, "", sizeof(correct_wd));
 		}
 	#else
-		(void) replace_filename(correct_wd, correct_wd, "", 1024);
+		(void) replace_filename(correct_wd, correct_wd, "", sizeof(correct_wd));
 	#endif
 
 	//Change CWD if necessary
@@ -6980,7 +7068,7 @@ int eof_validate_temp_folder(void)
 	if(eof_folder_exists(eof_temp_path))
 		return 0;	//If this folder already exists
 
-	if(!getcwd(cwd, 1024))
+	if(!getcwd(cwd, sizeof(cwd)))
 	{	//Couldn't obtain current working directory
 		return 1;
 	}
@@ -7202,6 +7290,135 @@ void eof_draw_dashed_line(BITMAP *bmp, int x1, int y1, int x2, int y2, int color
 {
 	eof_draw_dashed_pixel(NULL, drawpixels, skippixels, 0);	//Initialize this function
 	do_line(bmp, x1, y1, x2, y2, color, eof_draw_dashed_pixel);
+}
+
+void eof_build_heatmap(void)
+{
+	double slicetime;	//The length of time (in milliseconds) that one pixel's width of the map represents
+	unsigned long ctr, ctr2, tracksize, start, end, slicestart, sliceend, gemcount;
+
+	if(!eof_window_editor || (eof_window_editor->w < 3) || !eof_song)
+		return;	//Logic error
+
+	//Allocate/re-allocate memory as appropriate
+	if(eof_heatmap && (eof_heatmap_size != eof_window_editor->w - 2))
+	{	//If the program window size has changed since the heatmap array was allocated
+		free(eof_heatmap);	//Free the memory so it can be re-allocated
+		eof_heatmap = NULL;
+	}
+	if(!eof_heatmap)
+	{	//if the heatmap array isn't allocated
+		eof_log("Building heatmap", 1);
+		eof_heatmap_size = eof_window_editor->w - 2;	//The first two pixels of the seek bar would render with a silver border and black padding
+		eof_heatmap = (unsigned short *)malloc(eof_heatmap_size * sizeof(unsigned short));
+		if(!eof_heatmap)
+		{
+			eof_log("!Could not allocate memory for heatmap", 1);
+			eof_display_heatmap = 0;
+			return;
+		}
+	}
+
+	//Create the heatmap data
+	slicetime = (double)eof_chart_length / (double)eof_heatmap_size;	//The chart's total length divided by the number of pixels in the program window
+	memset(eof_heatmap, 0, sizeof(unsigned short) * eof_heatmap_size);	//Clear the counter values in this array
+	tracksize = eof_get_track_size(eof_song, eof_selected_track);
+	for(ctr = 0; ctr < tracksize; ctr++)
+	{	//For each note in the active track
+		if(eof_get_note_type(eof_song, eof_selected_track, ctr) != eof_note_type)
+			continue;	//If this note isn't in the active difficulty, skip it
+
+		//Find which slices of the heatmap the note occupies
+		start = eof_get_note_pos(eof_song, eof_selected_track, ctr);
+		end = start + eof_get_note_length(eof_song, eof_selected_track, ctr);
+		slicestart = (double)start / slicetime + 0.5;	//Find which slice of the heatmap this note begins in
+		sliceend = (double)end / slicetime + 0.5;	//Find which slice of the heatmap this note ends in
+		if(sliceend >= eof_heatmap_size)
+			sliceend = eof_heatmap_size - 1;		//Bounds check
+
+		//Count up the number of gems occupying each slice of the heatmap
+		if(eof_track_is_vocal_track(eof_song, eof_selected_track))
+		{	//If this is a vocal track, count the lyric as one
+			gemcount = 1;
+		}
+		else
+		{	//Otherwise count the number of gems in the note
+			gemcount = eof_note_count_colors(eof_song, eof_selected_track, ctr);		//The number of gems in this note
+		}
+		for(ctr2 = slicestart; ctr2 <= sliceend; ctr2++)
+		{	//For each slice of the heatmap occupied by this note
+			eof_heatmap[ctr2] += gemcount;	//Add the number of gems to this heatmap slice's count
+		}
+	}
+}
+
+void eof_render_heatmap(void)
+{
+	//The variables tracking the defined RGB colors of the hot and cold values of the heatmap
+	int hot_red = (eof_color_heatmap_hot & 0xFF0000) >> 16;
+	int hot_green = (eof_color_heatmap_hot & 0x00FF00) >> 8;
+	int hot_blue = eof_color_heatmap_hot & 0x0000FF;
+	int cold_red = (eof_color_heatmap_cold & 0xFF0000) >> 16;
+	int cold_green = (eof_color_heatmap_cold & 0x00FF00) >> 8;
+	int cold_blue = eof_color_heatmap_cold & 0x0000FF;
+	int red_diff = hot_red - cold_red;
+	int green_diff = hot_green - cold_green;
+	int blue_diff = hot_blue - cold_blue;
+	int cold_color = makecol(cold_red, cold_green, cold_blue);	//Cache this as much of the heatmap will be without gems
+
+	int slice_red, slice_green, slice_blue, slice_color;	//The color variables for one slice of the heatmap
+	unsigned long ctr;
+	unsigned short heatmap_max = 0;	//The highest count found in the heatmap
+	double gradient;					//The fraction representing how far between the minimum and maximum count a specific slice of heatmap is
+
+	if(!eof_display_heatmap)
+		return;	//Don't render the heatmap if it isn't enabled
+
+	eof_build_heatmap();	//Build the heatmap data based on the active track difficulty
+	if(!eof_heatmap)
+		return;	//Don't render the heatmap if the data wasn't successfully created
+
+	//Find the highest count in the heatmap array
+	for(ctr = 0; ctr < eof_heatmap_size; ctr++)
+	{	//For each slice (one pixel width's worth) of the heatmap
+		if(eof_heatmap[ctr] > heatmap_max)
+			heatmap_max = eof_heatmap[ctr];
+	}
+
+	//Draw the heatmap
+	for(ctr = 0; ctr < eof_heatmap_size; ctr++)
+	{	//For each slice (one pixel width's worth) of the heatmap
+		if(!eof_heatmap[ctr])
+		{	//If there are no gems in this heatmap segment
+			slice_color = cold_color;	//Draw the cold color
+		}
+		else
+		{	//Otherwise the correct color must be calculated
+			gradient = (double)eof_heatmap[ctr] / (double)heatmap_max;
+			slice_red = cold_red + (gradient * red_diff) + 0.5;			//Find the red color intensity of this slice
+			if(slice_red > hot_red)
+				slice_red = hot_red;		//Cap at the defined hot value
+			slice_green = cold_green + (gradient * green_diff) + 0.5;	//Find the green color intensity of this slice
+			if(slice_green > hot_green)
+				slice_green = hot_green;	//Cap at the defined hot value
+			slice_blue = cold_blue + (gradient * blue_diff) + 0.5;		//Find the blue color intensity of this slice
+			if(slice_blue > hot_blue)
+				slice_blue = hot_blue;	//Cap at the defined hot value
+			slice_color = makecol(slice_red, slice_green, slice_blue);	//Build the RGB color for this slice
+		}
+		vline(eof_window_editor->screen, ctr + 2, eof_screen_layout.scrollbar_y, eof_window_editor->h - 2, slice_color);	//Draw this slice of the heatmap in that color (take into account that the first two pixels of the seek bar would render with a silver border and black padding)
+	}
+}
+
+void eof_destroy_heatmap(void)
+{
+	if(eof_heatmap)
+	{
+		eof_log("Heatmap destroyed", 1);
+		free(eof_heatmap);
+		eof_heatmap = NULL;
+		eof_heatmap_size = 0;
+	}
 }
 
 END_OF_MAIN()

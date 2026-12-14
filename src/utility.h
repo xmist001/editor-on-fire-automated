@@ -2,6 +2,7 @@
 #define EOF_UTILITY_H
 
 #include "song.h"
+#include "agup/agup.h"
 
 typedef struct
 {
@@ -58,7 +59,9 @@ int eof_string_is_hexadecimal(char *string);
 
 int eof_is_illegal_filename_character(char c);	//Returns nonzero if the specified character is not legal for use in a filename in Windows
 
-int eof_remake_color(int hexrgb);	//Accepts a color in hexadecimal RGB format and returns the result of makecol() passed each relevant byte
+int eof_remake_color(int hexrgb);
+	//Accepts a color in hexadecimal RGB format and returns the result of makecol() passed each relevant byte
+	//If hexrgb is -1, -1 is returned to properly allow the transparency value to be handled
 
 PACKFILE *eof_pack_fopen_retry(const char *filename, const char *mode, unsigned count);
 	//Attempts to open the specified file in the specified mode up to [count] number of times, with a 1ms delay between each attempt
@@ -90,8 +93,10 @@ int eof_get_clipboard(void);
 	//Returns nonzero on error
 int eof_set_clipboard(char *text);
 	//Deletes and recreates os_clipboard.txt to include the specified text
-	//In Windows, then attempts to write the specified text to the OS clipboard
+	//In Windows, then attempts to write the specified text to the OS clipboard using Set-Clipboard
 	//Returns nonzero on error
+void eof_write_utf8_bom(PACKFILE *fp);
+	//Writes the UTF-8 byte order mark sequence (0xEF, 0xBB, 0xBF) to the specified file stream
 
 unsigned long eof_pack_read_vlv(PACKFILE *fp, unsigned long *byte_counter);
 	//Reads and returns a variable length value from the specified PACKFILE handle, returns ULONG_MAX on error
@@ -134,5 +139,31 @@ unsigned long eof_pos_distance(unsigned long p1, unsigned long p2);
 	//Returns the difference between the two integer numbers as a positive value
 double eof_fpos_distance(double p1, double p2);
 	//Returns the difference between the two floating point numbers as a positive value
+
+void eof_get_config_hex_conditional(char *section, char *name, int *var);
+	//Calls get_config_hex(section, name) and if the returned value is NOT 0x010203, stores that value into *var
+	//Used to only update a variable if it is defined in the config file, instead of forcing it to reset to a default value
+int eof_random_hex(void);
+	//Generate a random color that is NOT 0x010203
+
+int eof_parse_four_digit_year(char *input, char *output);
+	//Parses the input string and the first four consecutive digits that are read (if they exist) from the input string are written to the output string and the latter is NULL terminated
+	//output is required to be a buffer at least 5 bytes long
+	//Returns nonzero if a matching character pattern is found, otherwise 0
+
+int eof_download_file(char *url, char *dest, unsigned long delay, unsigned long delaycount);
+	//On Windows platform only, downloads the specified URL to the specified destination file
+	//Before the download occurs, the target filename is deleted to ensure it can be determined if the destination file is written
+	//After the download starts, delays by the specified number of milliseconds of delay before checking if the file exists on disk, and if not, will re-run the delay and re-check the specified count of times before determining success or failure
+	//Returns nonzero on success
+unsigned long eof_parse_build_version(char *str);
+	//Parses an EOF build string expected to be formatted as #.# to define the version and major revision numbers, with an optional string "RC##" following to define the release candidate
+	//Returns this information as a four number formatted as: (major revision * 1000) + (minor revision * 100) + release candidate number
+unsigned long eof_parse_mmddyyyy(char *str);
+	//Parses the string expecting a date in mm-dd-yyyy format
+	//Returns this information as a number in yyyymmdd format: (year * ten thousand) + (month * one hundred) + day
+int eof_check_update(void);
+	//On Windows platform only, downloads information about the latest published main and hotfix build of EOF from the Ignition website and checks whether it's newer than the running build
+	//If it is, prompts the user whether to launch the Ignition page to see the latest version
 
 #endif

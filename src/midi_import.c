@@ -8,6 +8,7 @@
 #include "menu/beat.h"
 #include "menu/note.h"
 #include "note.h"
+#include "rs.h"
 #include "song.h"	//Include before beat.h for EOF_SONG struct definition
 #include "utility.h"
 #include "beat.h"
@@ -36,7 +37,7 @@ typedef struct
 	int type;		//The destination track to import to
 	int game	;	//Is set to 0 to indicate a Frets on Fire, Rock Band or Guitar Hero style MIDI is being imported, 1 to indicate a Power Gig MIDI is being imported, 2 to indicate a Guitar Hero animation track is being imported or 3 to indicate an LLPLUS MIDI is being imported
 	int game2;	//Used to track a potential game format detection, since the presence of LLPLUS notes may be ambiguous unless no other mandatory criteria (such as Rock Band style track names) are encountered
-	unsigned char diff;	//Some tracks (such as the pro keys and Power Gig tracks) have all of their contents applicable to a single difficulty level
+	unsigned char diff;	//Some tracks (such as the pro keys, harmonies and Power Gig tracks) have all of their contents applicable to a single difficulty level
 	unsigned long tracknum;
 } EOF_IMPORT_MIDI_EVENT_LIST;
 
@@ -379,6 +380,7 @@ EOF_SONG * eof_import_midi(const char * fn)
 	char backup_filename[1024] = {0};
 	char ttit[256] = {0};
 	EOF_PHRASE_SECTION *phraseptr = NULL, *phraseptr2 = NULL;
+	unsigned long *phrasecount;
 	unsigned long bitmask;
 	char chord0name[100] = "", chord1name[100] = "", chord2name[100] = "", chord3name[100] = "", *chordname = NULL;	//Used for chord name import
 	char debugstring[400] = {0};
@@ -403,7 +405,7 @@ EOF_SONG * eof_import_midi(const char * fn)
 	long picked_track;
 	char used_track[EOF_MAX_IMPORT_MIDI_TRACKS] = {0};	//for Rock Band songs, we need to ignore certain tracks
 	unsigned char lane = 0;				//Used to track the lane referenced by a MIDI on/off note
-	char diff = -1;						//Used to track the difficulty referenced by a MIDI on/off note (-1 means difficulty undetermined)
+	char diff = -1;						//Used to track the difficulty or vocal part referenced by a MIDI on/off note (-1 means difficulty undetermined)
 	unsigned char lane_chart[EOF_MAX_FRETS] = {1, 2, 4, 8, 16, 32};	//Maps each lane to a note bitmask value
 	unsigned long note_count[EOF_MAX_IMPORT_MIDI_TRACKS] = {0};
 	unsigned long first_note;
@@ -454,12 +456,12 @@ EOF_SONG * eof_import_midi(const char * fn)
 	{	//If the user did not disable automatic backups
 		/* backup "notes.mid" if it exists in the folder with the imported MIDI
 		   as it will be overwritten upon save */
-		(void) replace_filename(eof_temp_filename, fn, "notes.mid", 1024);
+		(void) replace_filename(eof_temp_filename, fn, "notes.mid", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			/* do not overwrite an existing backup, this prevents the original backed up MIDI from
 			   being overwritten if the user imports the MIDI again */
-			(void) replace_filename(backup_filename, fn, "notes.mid.backup", 1024);
+			(void) replace_filename(backup_filename, fn, "notes.mid.backup", sizeof(backup_filename));
 			if(!exists(backup_filename))
 			{
 				(void) eof_copy_file(eof_temp_filename, backup_filename);
@@ -468,12 +470,12 @@ EOF_SONG * eof_import_midi(const char * fn)
 
 		/* backup "song.ini" if it exists in the folder with the imported MIDI
 		   as it will be overwritten upon save */
-		(void) replace_filename(eof_temp_filename, fn, "song.ini", 1024);
+		(void) replace_filename(eof_temp_filename, fn, "song.ini", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			/* do not overwrite an existing backup, this prevents the original backed up song.ini from
 			   being overwritten if the user imports the MIDI again */
-			(void) replace_filename(backup_filename, fn, "song.ini.backup", 1024);
+			(void) replace_filename(backup_filename, fn, "song.ini.backup", sizeof(backup_filename));
 			if(!exists(backup_filename))
 			{
 				(void) eof_copy_file(eof_temp_filename, backup_filename);
@@ -489,7 +491,7 @@ EOF_SONG * eof_import_midi(const char * fn)
 	}
 
 	/* read INI file */
-	(void) replace_filename(backup_filename, fn, "song.ini", 1024);
+	(void) replace_filename(backup_filename, fn, "song.ini", sizeof(backup_filename));
 	eof_midi_import_drum_accent_velocity = 127;		//By default, assume drum notes with a velocity of 127 are accent notes if the INI file doesn't define otherwise
 	eof_midi_import_drum_ghost_velocity = 1;		//By default, assume drum notes with a velocity of 1 are ghost notes if the INI file doesn't define otherwise
 	(void) eof_import_ini(sp, backup_filename, 0);
@@ -758,12 +760,12 @@ EOF_SONG * eof_import_midi(const char * fn)
 
 								if(!ustricmp(text, "PART DRUM"))
 								{	//If this MIDI track is using the incorrect name of "PART DRUM"
-									(void) ustrcpy(text, "PART DRUMS");	//Correct the name
+									(void) ustrzcpy(text, sizeof(text), "PART DRUMS");	//Correct the name
 								}
 
 								if(!ustricmp(text, "T1 GEMS"))
 								{	//If this MIDI track is using Guitar Hero 1's guitar track name
-									(void) ustrcpy(text, "PART GUITAR");	//Correct the name
+									(void) ustrzcpy(text, sizeof(text), "PART GUITAR");	//Correct the name
 								}
 
 								if(!ustricmp(text, "BEAT"))
@@ -940,8 +942,8 @@ EOF_SONG * eof_import_midi(const char * fn)
 								if(eof_import_events[i]->type > 0)
 									break;	//If the track name has been matched, skip the below processing
 
-								if(ustrstr(text,"PART") || (ustrstr(text,"HARM") == text))
-								{	//If this is a track name that contains the word "PART" in the name (or begins with "HARM")
+								if(ustrstr(text,"PART"))
+								{	//If this is a track name that wasn't recognized above but contains the word "PART" in the name
 									eof_clear_input();
 									if(alert("Unsupported track:", text, "Import raw data?", "&Yes", "&No", 'y', 'n') == 1)
 									{	//If the user opts to import the raw track data
@@ -1521,6 +1523,8 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 			midinote = eof_import_events[i]->event[j]->d1;	//Simplify
 			if(eof_midi_tracks[picked_track].track_format == EOF_VOCAL_TRACK_FORMAT)
 			{	//If parsing a vocal track
+				diff = eof_import_events[i]->diff;	//Apply the vocal part number applicable to this track based on whether it's the main vocal track or a harmony track
+
 				/* note on */
 				if(eof_import_events[i]->event[j]->type == 0x90)
 				{
@@ -1529,12 +1533,14 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 					{
 						sp->vocal_track[0]->line[sp->vocal_track[0]->lines].start_pos = event_realtime;
 						sp->vocal_track[0]->line[sp->vocal_track[0]->lines].flags=0;	//Init flags for this line as 0
+						sp->vocal_track[0]->line[sp->vocal_track[0]->lines].difficulty = diff;	//Apply this lyric line to the appropriate vocal part
 						last_105 = sp->vocal_track[0]->lines;
 					}
 					else if(midinote == 106)
 					{
 						sp->vocal_track[0]->line[sp->vocal_track[0]->lines].start_pos = event_realtime;
 						sp->vocal_track[0]->line[sp->vocal_track[0]->lines].flags=0;	//Init flags for this line as 0
+						sp->vocal_track[0]->line[sp->vocal_track[0]->lines].difficulty = diff;	//Apply this lyric line to the appropriate vocal part
 						last_106 = sp->vocal_track[0]->lines;
 					}
 					/* overdrive */
@@ -1547,8 +1553,11 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 						for(k = 0; k < note_count[picked_track]; k++)
 						{
 							if(sp->vocal_track[0]->lyric[k]->pos == event_realtime)
-							{
-								break;
+							{	//If this note on event is at the same position as an existing lyric
+								if(sp->vocal_track[0]->lyric[k]->type == diff)
+								{	//If this note on event is in the same vocal part as that existing lyric
+									break;	//This is the lyric that corresponds with the note on event
+								}
 							}
 						}
 						/* no note associated with this lyric so create a new note */
@@ -1558,6 +1567,7 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 							sp->vocal_track[0]->lyric[note_count[picked_track]]->pos = event_realtime;
 							sp->vocal_track[0]->lyric[note_count[picked_track]]->midi_pos = event_miditime;
 							sp->vocal_track[0]->lyric[note_count[picked_track]]->length = 100;
+							sp->vocal_track[0]->lyric[note_count[picked_track]]->type = diff;	//Apply this lyric to the appropriate vocal part
 							if(gridsnap)
 								sp->vocal_track[0]->lyric[note_count[picked_track]]->tflags |= EOF_NOTE_TFLAG_RESNAP;	//Track that the lyric is expected to be grid snapped after MIDI import completes
 							note_count[picked_track]++;
@@ -1607,11 +1617,11 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 					else if((midinote == 96) || (midinote == 97))
 					{
 					}
-					else if((midinote >= EOF_LYRIC_PITCH_MIN) && (midinote <= EOF_LYRIC_PITCH_MAX))
-					{
+					else if(!midinote || ((midinote >= EOF_LYRIC_PITCH_MIN) && (midinote <= EOF_LYRIC_PITCH_MAX)))
+					{	//If this MIDI note is in the usable range of pitches, or is pitchless (pitch 0)
 						if(note_count[picked_track] > 0)
 						{
-							sp->vocal_track[0]->lyric[note_count[picked_track] - 1]->length = event_realtime - sp->vocal_track[0]->lyric[note_count[picked_track] - 1]->pos;
+							sp->vocal_track[0]->lyric[note_count[picked_track] - 1]->length = event_realtime - sp->vocal_track[0]->lyric[note_count[picked_track] - 1]->pos;	//Correct the length of this imported lyric
 						}
 					}
 				}
@@ -1652,8 +1662,11 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 						for(k = 0; k < note_count[picked_track]; k++)
 						{
 							if(sp->vocal_track[0]->lyric[k]->pos == event_realtime)
-							{
-								break;
+							{	//If this lyric note is at the same position
+								if(sp->vocal_track[0]->lyric[k]->type == diff)
+								{	//If this lyric note is in the same vocal part
+									break;	//This is the vocal note that corresponds with the lyric event
+								}
 							}
 						}
 						/* no note associated with this lyric so create a new note */
@@ -1678,6 +1691,7 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 								sp->vocal_track[0]->lyric[note_count[picked_track]]->midi_pos = event_miditime;
 								sp->vocal_track[0]->lyric[note_count[picked_track]]->pos = event_realtime;
 								sp->vocal_track[0]->lyric[note_count[picked_track]]->length = 100;
+								sp->vocal_track[0]->lyric[note_count[picked_track]]->type = diff;	//Apply this lyric to the appropriate vocal part
 								if(!linetrack)
 								{	//If this is the first lyric in this line of lyrics
 									linestart = event_realtime;	//This is the starting position
@@ -2188,15 +2202,23 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 							}
 						}//store forced HOPO marker
 
-						/* solos, star power, tremolos and trills */
+						/* solos, slider (tap), star power, kick drum lanes, tremolos and trills */
 						phraseptr = NULL;
 						if((midinote == 103) && (eof_get_num_solos(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//Legacy solos are marked with note 103
 							phraseptr = eof_get_solo(sp, picked_track, eof_get_num_solos(sp, picked_track));
 						}
+						else if((midinote == 104) && (eof_get_num_sliders(sp, picked_track) < EOF_MAX_PHRASES))
+						{	//Sliders (tap notes) are marked with note 104
+							phraseptr = eof_get_slider(sp, picked_track, eof_get_num_sliders(sp, picked_track));
+						}
 						else if((midinote == 116) && (eof_get_num_star_power_paths(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//Star power is marked with note 116
 							phraseptr = eof_get_star_power_path(sp, picked_track, eof_get_num_star_power_paths(sp, picked_track));
+						}
+						else if((midinote == 125) && (eof_get_num_kick_drum_lanes(sp, picked_track) < EOF_MAX_PHRASES))
+						{	//Kick drum lanes are marked with note 125
+							phraseptr = eof_get_kick_drum_lane(sp, picked_track, eof_get_num_kick_drum_lanes(sp, picked_track));
 						}
 						else if((midinote == 126) && (eof_get_num_tremolos(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//Tremolos are marked with note 126
@@ -2477,7 +2499,7 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 									}
 								}
 							}
-						}/* detect forced HOPO */
+						}/* detect forced HOPO and enhanced open markers */
 
 						/* rb pro markers */
 						if(prodrums)
@@ -2537,29 +2559,58 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 								}
 						}
 
+						phrasecount = NULL;
 						if((midinote == 103) && (eof_get_num_solos(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//End of a solo phrase
-							phraseptr = eof_get_solo(sp, picked_track, eof_get_num_solos(sp, picked_track));
-							phraseptr->end_pos = event_realtime;
-							eof_set_num_solos(sp, picked_track, eof_get_num_solos(sp, picked_track) + 1);
+							if(eof_lookup_track_section_type(sp, picked_track, EOF_SOLO_SECTION, &phrasecount, &phraseptr))
+							{	//If the solo phrase in progress was found
+								phraseptr[*phrasecount].end_pos = event_realtime;	//Update the end position of the phrase entry that was written to when the note on event was processed
+								(*phrasecount)++;	//Increment the phrase count
+							}
+						}
+						else if((midinote == 104) && (eof_get_num_sliders(sp, picked_track) < EOF_MAX_PHRASES))
+						{	//End of a slider/tap phrase
+							if(eof_lookup_track_section_type(sp, picked_track, EOF_SLIDER_SECTION, &phrasecount, &phraseptr))
+							{	//If the slider phrase in progress was found
+								phraseptr[*phrasecount].end_pos = event_realtime;	//Update the end position of the phrase entry that was written to when the note on event was processed
+								(*phrasecount)++;	//Increment the phrase count
+							}
 						}
 						else if((midinote == 116) && (eof_get_num_star_power_paths(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//End of a star power phrase
-							phraseptr = eof_get_star_power_path(sp, picked_track, eof_get_num_star_power_paths(sp, picked_track));
-							phraseptr->end_pos = event_realtime;
-							eof_set_num_star_power_paths(sp, picked_track, eof_get_num_star_power_paths(sp, picked_track) + 1);
+							if(eof_lookup_track_section_type(sp, picked_track, EOF_SP_SECTION, &phrasecount, &phraseptr))
+							{	//If the star power phrase in progress was found
+								phraseptr[*phrasecount].end_pos = event_realtime;	//Update the end position of the phrase entry that was written to when the note on event was processed
+								(*phrasecount)++;	//Increment the phrase count
+							}
+						}
+						else if((midinote == 125) && (eof_get_num_kick_drum_lanes(sp, picked_track) < EOF_MAX_PHRASES))
+						{	//End of a kick drum lane phrase
+							if(eof_lookup_track_section_type(sp, picked_track, EOF_KICK_DRUM_LANE, &phrasecount, &phraseptr))
+							{	//If the kick drum lane phrase in progress was found
+								phraseptr[*phrasecount].end_pos = event_realtime;	//Update the end position of the phrase entry that was written to when the note on event was processed
+								(*phrasecount)++;	//Increment the phrase count
+							}
 						}
 						else if((midinote == 126) && (eof_get_num_tremolos(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//End of a tremolo phrase
-							phraseptr = eof_get_tremolo(sp, picked_track, eof_get_num_tremolos(sp, picked_track));
-							phraseptr->end_pos = event_realtime;
-							eof_set_num_tremolos(sp, picked_track, eof_get_num_tremolos(sp, picked_track) + 1);
+							if(eof_lookup_track_section_type(sp, picked_track, EOF_TREMOLO_SECTION, &phrasecount, &phraseptr))
+							{	//If the tremolo phrase in progress was found
+								phraseptr[*phrasecount].end_pos = event_realtime;	//Update the end position of the phrase entry that was written to when the note on event was processed
+								(*phrasecount)++;	//Increment the phrase count
+							}
 						}
 						else if((midinote == 127) && (eof_get_num_trills(sp, picked_track) < EOF_MAX_PHRASES))
 						{	//End of a trill phrase
-							phraseptr = eof_get_trill(sp, picked_track, eof_get_num_trills(sp, picked_track));
-							phraseptr->end_pos = event_realtime;
-							eof_set_num_trills(sp, picked_track, eof_get_num_trills(sp, picked_track) + 1);
+							if(eof_lookup_track_section_type(sp, picked_track, EOF_TRILL_SECTION, &phrasecount, &phraseptr))
+							{	//If the trill phrase in progress was found
+								phraseptr[*phrasecount].end_pos = event_realtime;	//Update the end position of the phrase entry that was written to when the note on event was processed
+								(*phrasecount)++;	//Increment the phrase count
+							}
+						}
+						if(phrasecount)
+						{	//If a phrase was added above, remove any overlapping duplicates
+							eof_sort_and_merge_overlapping_sections(phraseptr, phrasecount);
 						}
 					}//If the MIDI is in Rock Band/FoF/Phase Shift notation
 
@@ -2632,6 +2683,7 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 				{	//Sysex event
 					if((eof_import_events[i]->event[j]->d1 == 8) && (!strncmp(eof_import_events[i]->event[j]->dp, "PS", 3)))
 					{	//If this is a custom Sysex Phase Shift marker (8 bytes long, beginning with the NULL terminated string "PS")
+						phrasecount = NULL;
 						switch(eof_import_events[i]->event[j]->dp[3])
 						{	//Check the value of the message ID
 							case 0:	//Phrase marker
@@ -2714,7 +2766,7 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 										}
 									break;
 									case 4:	//Slider
-										if((sp->track[picked_track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) && (sp->track[picked_track]->track_format == EOF_LEGACY_TRACK_FORMAT))
+										if(eof_track_is_legacy_guitar(sp, picked_track))
 										{	//Only parse slider phrases for legacy guitar tracks
 											(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tSysex marker:  Slider (deltapos=%lu, pos=%lu, status=%d)", event_miditime, event_realtime, eof_import_events[i]->event[j]->dp[6]);
 											eof_log(eof_log_string, 2);
@@ -2725,13 +2777,13 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 											}
 											else if(eof_import_events[i]->event[j]->dp[6] == 0)
 											{	//End of phrase
-												phraseptr = eof_get_slider(sp, picked_track, eof_get_num_sliders(sp, picked_track));
-												if(phraseptr)
-												{	//If another slider can be added
+												if(eof_lookup_track_section_type(sp, picked_track, EOF_SLIDER_SECTION, &phrasecount, &phraseptr) && (*phrasecount < EOF_MAX_PHRASES))
+												{	//If the slider phrase in progress was found and another can be added
 													phraseptr->start_pos = sliderpos[0];
 													phraseptr->end_pos = event_realtime;
 													phraseptr->name[0] = '\0';	//Ensure the section name string is empty
-													eof_set_num_sliders(sp, picked_track, eof_get_num_sliders(sp, picked_track) + 1);
+													(*phrasecount)++;			//Increment the phrase count
+													eof_sort_and_merge_overlapping_sections(phraseptr, phrasecount);	//Remove any duplicate, overlapping slider
 												}
 												else
 												{
@@ -3743,6 +3795,8 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 
 					if(event_realtime != sp->beat[k]->pos)
 					{	//If the event is not on a beat position, it will be added as a floating text event
+						(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tTrack-specific text event (deltapos=%lu, pos=%lu, text=\"%s\")", event_miditime, event_realtime, eof_import_events[i]->event[j]->text);
+						eof_log(eof_log_string, 2);
 						eof_log("\t\t\t\t!This text event is being added as a floating (off-beat) text event", 1);
 						flags = EOF_EVENT_FLAG_FLOATING_POS;	//The call to eof_song_add_text_event() will receive this as a floating text event
 						pos = event_realtime;					//with a millisecond timestamp instead of an assigned beat index
@@ -3758,9 +3812,12 @@ assert(anchorlist != NULL);	//This would mean eof_add_to_tempo_list() failed
 		eof_track_resize(sp, picked_track, note_count[picked_track]);
 		if(eof_import_events[i]->game == 0)
 		{	//If this is not a Power Gig formatted MIDI, only allow one MIDI track to import into each track in the project
-			if(eof_get_track_size(sp, picked_track) > 0)
-			{	//If at least one note was imported
-				used_track[picked_track] = 1;	//Note that this track has been imported, duplicate instances of the track will be ignored
+			if(picked_track != 6)
+			{	//If this isn't a vocal track (which can have contents defined by PART VOCALS and up to 3 harmony tracks
+				if(eof_get_track_size(sp, picked_track) > 0)
+				{	//If at least one note was imported
+					used_track[picked_track] = 1;	//Note that this track has been imported, duplicate instances of the track will be ignored
+				}
 			}
 		}
 	}//For each imported track
@@ -3771,10 +3828,13 @@ eof_log("\tThird pass complete", 1);
 
 	/* delete empty lyric lines */
 	for(i = sp->vocal_track[0]->lines; i > 0; i--)
-	{
+	{	//For each lyric line
 		lc = 0;
 		for(j = 0; j < sp->vocal_track[0]->lyrics; j++)
-		{
+		{	//For each lyric
+			if(sp->vocal_track[0]->line[i-1].difficulty != sp->vocal_track[0]->lyric[j]->type)
+				continue;	//If this lyric isn't in the same vocal set as the lyric line, skip it
+
 			if((sp->vocal_track[0]->lyric[j]->pos >= sp->vocal_track[0]->line[i-1].start_pos) && (sp->vocal_track[0]->lyric[j]->pos <= sp->vocal_track[0]->line[i-1].end_pos))
 			{
 				lc++;
@@ -3935,14 +3995,14 @@ eof_log("\tThird pass complete", 1);
 	}
 
 //Update path variables
-	(void) ustrcpy(eof_filename, fn);
-	(void) replace_filename(eof_song_path, fn, "", 1024);
-	(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
-	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));
+	(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
+	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 //Load guitar.ogg automatically if it's present, otherwise prompt user to browse for audio
-	(void) append_filename(nfn, eof_song_path, "guitar.ogg", 1024);
+	(void) append_filename(nfn, eof_song_path, "guitar.ogg", sizeof(nfn));
 	ogg_profile_name = sp->tags->ogg[0].filename;	//Store the pointer to the OGG profile filename to be updated by eof_load_ogg()
 	if(!eof_load_ogg(nfn, 2))	//If user does not provide audio, fail over to using silent audio
 	{
@@ -3996,7 +4056,7 @@ eof_log("\tThird pass complete", 1);
 	/* convert solos to star power for GH charts using FoFiX's method */
 	for(i = 1; i < sp->tracks; i++)
 	{	//For each track
-		if(sp->track[i]->track_format == EOF_LEGACY_TRACK_FORMAT)
+		if(eof_track_is_legacy_track(sp, i))
 		{	//Only perform this conversion for legacy tracks
 			if(!eof_ini_star_power_tag_present && (eof_get_num_star_power_paths(sp, i) < 2))
 			{	//If EOF's star power INI tag wasn't read, and this track has less than two star power sections
@@ -4010,6 +4070,61 @@ eof_log("\tThird pass complete", 1);
 				}
 				eof_set_num_star_power_paths(sp, i, eof_get_num_star_power_paths(sp, i) + eof_get_num_solos(sp, i));
 				eof_set_num_solos(sp, i, 0);
+			}
+		}
+	}
+
+	///Rock Band, Clone Hero and YARG don't include a note starting at a solo, slider (tap) or star power phrase's end position as being in the phrase's scope
+	for(i = 1; i < sp->tracks; i++)
+	{	//For each track
+		if(eof_track_is_legacy_track(sp, i) || eof_track_is_pro_guitar_track(sp, i))
+		{	//Only perform this conversion for legacy and pro guitar tracks
+			//Modify solo phrases as necessary
+			for(j = 0; j < eof_get_num_solos(sp, i); j++)
+			{	//For each solo phrase
+				phraseptr = eof_get_solo(sp, i, j);
+				if(phraseptr)
+				{	//If the phrase was found
+					if(eof_find_note_at_pos(sp, i, 0xFF, phraseptr->end_pos) != ULONG_MAX)
+					{	//If there is a note in any difficulty at this phrase's end position
+						if(phraseptr->end_pos)
+						{	//If the phrase can be shortened
+							phraseptr->end_pos--;	//Shorten it by 1ms to exclude the note at the end position
+						}
+					}
+				}
+			}
+
+			//Modify slider (tap) phrases as necessary
+			for(j = 0; j < eof_get_num_sliders(sp, i); j++)
+			{	//For each slider phrase
+				phraseptr = eof_get_slider(sp, i, j);
+				if(phraseptr)
+				{	//If the phrase was found
+					if(eof_find_note_at_pos(sp, i, 0xFF, phraseptr->end_pos) != ULONG_MAX)
+					{	//If there is a note in any difficulty at this phrase's end position
+						if(phraseptr->end_pos)
+						{	//If the phrase can be shortened
+							phraseptr->end_pos--;	//Shorten it by 1ms to exclude the note at the end position
+						}
+					}
+				}
+			}
+
+			//Modify star power phrases as necessary
+			for(j = 0; j < eof_get_num_star_power_paths(sp, i); j++)
+			{	//For each star power phrase
+				phraseptr = eof_get_star_power_path(sp, i, j);
+				if(phraseptr)
+				{	//If the phrase was found
+					if(eof_find_note_at_pos(sp, i, 0xFF, phraseptr->end_pos) != ULONG_MAX)
+					{	//If there is a note in any difficulty at this phrase's end position
+						if(phraseptr->end_pos)
+						{	//If the phrase can be shortened
+							phraseptr->end_pos--;	//Shorten it by 1ms to exclude the note at the end position
+						}
+					}
+				}
 			}
 		}
 	}
@@ -4103,6 +4218,18 @@ eof_log("\tThird pass complete", 1);
 			}
 		}
 	}
+
+//Apply the last-set arrangement types for each pro guitar track, but ONLY for empty tracks, since the contents of populated tracks should only depend on the imported MIDI
+	if(!eof_get_track_size_all(sp, EOF_TRACK_PRO_BASS))
+		eof_apply_arrangement_string(sp, EOF_TRACK_PRO_BASS);
+	if(!eof_get_track_size_all(sp, EOF_TRACK_PRO_GUITAR))
+		eof_apply_arrangement_string(sp, EOF_TRACK_PRO_GUITAR);
+	if(!eof_get_track_size_all(sp, EOF_TRACK_PRO_BASS_22))
+		eof_apply_arrangement_string(sp, EOF_TRACK_PRO_BASS_22);
+	if(!eof_get_track_size_all(sp, EOF_TRACK_PRO_GUITAR_22))
+		eof_apply_arrangement_string(sp, EOF_TRACK_PRO_GUITAR_22);
+	if(!eof_get_track_size_all(sp, EOF_TRACK_PRO_GUITAR_B))
+		eof_apply_arrangement_string(sp, EOF_TRACK_PRO_GUITAR_B);
 
 //#ifdef EOF_DEBUG_MIDI_IMPORT
 eof_log("\tMIDI import complete", 1);

@@ -323,56 +323,56 @@ EOF_SONG * eof_import_chart(const char * fn)
 	{	//If the user did not disable automatic backups
 		/* backup "song.ini" if it exists in the folder with the imported MIDI
 		as it will be overwritten upon save */
-		(void) replace_filename(eof_temp_filename, fn, "song.ini", 1024);
+		(void) replace_filename(eof_temp_filename, fn, "song.ini", sizeof(eof_temp_filename));
 		if(exists(eof_temp_filename))
 		{
 			/* do not overwrite an existing backup, this prevents the original backed up song.ini from
 			being overwritten if the user imports the MIDI again */
-			(void) replace_filename(backup_filename, fn, "song.ini.backup", 1024);
+			(void) replace_filename(backup_filename, fn, "song.ini.backup", sizeof(backup_filename));
 			if(!exists(backup_filename))
 			{
 				(void) eof_copy_file(eof_temp_filename, backup_filename);
 			}
 		}
 	}
-	memcpy(backup_filename, fn, 1024);	//Back up the filename that is passed, if the calling function passed the file selection dialog's return path, that buffer will be clobbered if a file dialog to select the audio is launched
-										//This path will be used later to set the song and project paths at the end of the import
+	memcpy(backup_filename, fn, sizeof(backup_filename));	//Back up the filename that is passed, if the calling function passed the file selection dialog's return path, that buffer will be clobbered if a file dialog to select the audio is launched
+													//This path will be used later to set the song and project paths at the end of the import
 
 	/* identify/convert audio file to load */
-	(void) replace_filename(eof_song_path, fn, "", 1024);	//Set the project folder path
-	(void) replace_filename(oggfn, fn, "guitar.ogg", 1024);	//Look for guitar.ogg by default
+	(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));	//Set the project folder path
+	(void) replace_filename(oggfn, fn, "guitar.ogg", sizeof(oggfn));	//Look for guitar.ogg by default
 	if((chart->audiofile != NULL) && !exists(oggfn))
 	{	//If the imported chart defines which audio file to use AND guitar.ogg doesn't exist
-		(void) replace_filename(oggfn, fn, chart->audiofile, 1024);
+		(void) replace_filename(oggfn, fn, chart->audiofile, sizeof(oggfn));
 	}
 	if(!exists(oggfn))
 	{	//If neither guitar.ogg nor the file specified in the chart file exist, look for OGG files in the chart directory
 		/* start file selector at chart directory */
-		(void) replace_filename(searchpath, fn, "*.ogg", 1024);
+		(void) replace_filename(searchpath, fn, "*.ogg", sizeof(searchpath));
 		if(al_findfirst(searchpath, &info, FA_ALL))
 		{
-			(void) ustrcpy(oldoggpath, eof_last_ogg_path);
-			(void) replace_filename(eof_last_ogg_path, fn, "", 1024);
+			(void) ustrzcpy(oldoggpath, sizeof(oldoggpath), eof_last_ogg_path);
+			(void) replace_filename(eof_last_ogg_path, fn, "", sizeof(eof_last_ogg_path));
 		}
 
 		/* if there is only one OGG file, load it */
 		else if(al_findnext(&info))
 		{
-			(void) replace_filename(oggfn, fn, info.name, 1024);
+			(void) replace_filename(oggfn, fn, info.name, sizeof(oggfn));
 		}
 		al_findclose(&info);
 	}
 
 	if(exists(oggfn))
 	{	//If an existing audio file has been identified
-		(void) replace_filename(searchpath, oggfn, "", 1024);		//Store the path of the file's parent folder
+		(void) replace_filename(searchpath, oggfn, "", sizeof(searchpath));		//Store the path of the file's parent folder
 		ret = eof_audio_to_ogg(oggfn, searchpath, dest_name, 1, 1);	//Create a suitably named OGG in the folder, converting to OGG if necessary (prompt before overwrite)
 		if(ret != 0)
 		{	//If guitar.ogg was not created successfully
 			DestroyFeedbackChart(chart, 1);
 			return NULL;
 		}
-		(void) replace_filename(oggfn, fn, dest_name, 1024);	//Update the name of the OGG file that eof_load_ogg() is to access
+		(void) replace_filename(oggfn, fn, dest_name, sizeof(oggfn));	//Update the name of the OGG file that eof_load_ogg() is to access
 	}
 
 	/* create empty song */
@@ -389,7 +389,7 @@ EOF_SONG * eof_import_chart(const char * fn)
 	{
 		DestroyFeedbackChart(chart, 1);
 		eof_destroy_song(sp);
-		(void) ustrcpy(eof_last_ogg_path, oldoggpath); // remember previous OGG directory if we fail
+		(void) ustrzcpy(eof_last_ogg_path, sizeof(eof_last_ogg_path), oldoggpath); // remember previous OGG directory if we fail
 		return NULL;
 	}
 
@@ -424,7 +424,7 @@ EOF_SONG * eof_import_chart(const char * fn)
 	}
 
 	/* read INI file */
-	(void) replace_filename(oggfn, fn, "song.ini", 1024);
+	(void) replace_filename(oggfn, fn, "song.ini", sizeof(oggfn));
 	(void) eof_import_ini(sp, oggfn, 0);
 
 	/* set up beat markers */
@@ -830,6 +830,13 @@ EOF_SONG * eof_import_chart(const char * fn)
 					(void) eof_track_add_trill(sp, track, notepos, endpos);
 				}
 
+				/* kick drum lane */
+				else if(current_track->isdrums && (current_note->gemcolor == 72))
+				{
+					unsigned long endpos = eof_chartpos_to_msec(chart, current_note->chartpos + current_note->duration, NULL);
+					(void) eof_track_add_kick_drum_lane(sp, track, notepos, endpos);
+				}
+
 				/* import regular note */
 				else
 				{
@@ -1106,7 +1113,7 @@ EOF_SONG * eof_import_chart(const char * fn)
 			else
 			{	//Otherwise consider this an ending to the previous line in progress and the beginning of a new line
 				lyric_off = eof_chartpos_to_msec(chart, current_event->chartpos, NULL) - 1.0;	//End the previous line 1ms before the beginning of this line
-				(void) eof_vocal_track_add_line(sp->vocal_track[0], lyric_on, lyric_off, 0, 0xFF);
+				(void) eof_vocal_track_add_line(sp->vocal_track[0], lyric_on, lyric_off, 0, 0, 0);
 				lyric_on = pos;
 			}
 		}
@@ -1114,7 +1121,7 @@ EOF_SONG * eof_import_chart(const char * fn)
 		{	//If this is a Clone Hero end of lyric line marker (and such a marker is expected), add the lyric line definition to the vocal track
 			lyric_off = eof_chartpos_to_msec(chart, current_event->chartpos, NULL);	//Store the real timestamp associated with the end of the lyric line
 			lyric_status = 0;
-			(void) eof_vocal_track_add_line(sp->vocal_track[0], lyric_on, lyric_off + 0.5, 0, 0xFF);
+			(void) eof_vocal_track_add_line(sp->vocal_track[0], lyric_on, lyric_off + 0.5, 0, 0, 0);
 		}
 		else
 		{
@@ -1138,6 +1145,8 @@ EOF_SONG * eof_import_chart(const char * fn)
 
 				if(pos != sp->beat[b]->pos)
 				{	//If the event is not on a beat position, it will be added as a floating text event
+					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\t\tTrack-specific text event (deltapos=%lu, pos=%lu, text=\"%s\")", current_event->chartpos, pos, current_event->text);
+					eof_log(eof_log_string, 2);
 					eof_log("\t\t\t\t!This text event is being added as a floating (off-beat) text event", 1);
 					flags = EOF_EVENT_FLAG_FLOATING_POS;	//The call to eof_song_add_text_event() will receive this as a floating text event
 					b = pos;								//with a millisecond timestamp instead of an assigned beat index
@@ -1209,7 +1218,7 @@ EOF_SONG * eof_import_chart(const char * fn)
 	{	//If the user did not suppress converting these types of chords into open notes
 		for(ctr = 1; ctr < sp->tracks; ctr++)
 		{	//For each track
-			if(sp->track[ctr]->track_format != EOF_LEGACY_TRACK_FORMAT)
+			if(!eof_track_is_legacy_track(sp, ctr))
 			{	//If this isn't a legacy track
 				continue;	//Skip it
 			}
@@ -1229,7 +1238,7 @@ EOF_SONG * eof_import_chart(const char * fn)
 	/* check if Clone Hero's open strum notation ("N 7 #" lane 8 note) was found */
 	for(ctr = 1; ctr < sp->tracks; ctr++)
 	{	//For each track
-		if(sp->track[ctr]->track_format != EOF_LEGACY_TRACK_FORMAT)
+		if(!eof_track_is_legacy_track(sp, ctr))
 		{	//If this isn't a legacy track
 			continue;	//Skip it
 		}
@@ -1265,11 +1274,11 @@ EOF_SONG * eof_import_chart(const char * fn)
 	}
 
 //Update path variables
-	(void) ustrcpy(eof_filename, backup_filename);
-	(void) replace_filename(eof_song_path, backup_filename, "", 1024);
-	(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-	(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
-	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+	(void) ustrzcpy(eof_filename, sizeof(eof_filename), backup_filename);
+	(void) replace_filename(eof_song_path, backup_filename, "", sizeof(eof_song_path));
+	(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+	(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
+	(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 	cur_time = clock();
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tFeedback import completed in %.2f seconds", (((double)cur_time - (double)start_time) / CLOCKS_PER_SEC));
@@ -2135,6 +2144,10 @@ struct FeedbackChart *ImportFeedback(const char *filename, int *error)
 					else if(B == 66)
 					{	//Special drum roll
 						curnote->gemcolor = 71;
+					}
+					else if(B == 67)
+					{	//Kick drum lane
+						curnote->gemcolor = 72;
 					}
 					else
 					{

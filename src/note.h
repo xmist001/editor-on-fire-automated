@@ -56,11 +56,11 @@ unsigned long eof_find_lyric_number(EOF_LYRIC * np);
 	//Finds the lyric in the lyric[] array and returns its index, or 0 on error or lyric not found
 	//error checking can be achieved by testing if(!returnval && (lyric[returnval] != np))
 
-BITMAP *eof_create_fret_number_bitmap(EOF_PRO_GUITAR_NOTE *note, char *text, unsigned char stringnum, unsigned long padding, int textcol, int fillcol, FONT *font);
+BITMAP *eof_create_fret_number_bitmap(EOF_PRO_GUITAR_NOTE *note, char *text, unsigned char stringnum, unsigned long padding, int textcol, int fillcol, int boxcol, FONT *fontptr);
 	//Used to create a bordered rectangle bitmap with the specified string number, for use in the editor or 3D window, returns NULL on error
 	//The specified font is used, allowing the mono-spaced symbol and regular fonts to be used interchangeably
 	//If note is NULL, a bitmap containing the string in the text pointer is used instead
-BITMAP *eof_create_text_bitmap(char *text, unsigned long padding, int textcol, int fillcol, FONT *font, double scale);
+BITMAP *eof_create_text_bitmap(char *text, unsigned long padding, int textcol, int fillcol, FONT *fontptr, double scale);
 	//Used to create a bordered rectangle bitmap with the specified text in the specified font, allowing the mono-spaced symbol and regular fonts to be used interchangeably
 	//Scale is a multiplier for the bitmap's height and width
 	//Returns the created bitmap, or NULL upon error
@@ -73,7 +73,7 @@ int eof_note_compare(EOF_SONG *sp, unsigned long track1, unsigned long note1, un
 	//1. The track is a legacy format track and both notes have the same bitmask
 	//2. The track is a vocal format track and both lyrics have the same pitch
 	//3. The track is a pro guitar format track and both notes have the same bitmask (legacy bitmasks are not compared) and active frets have matching values
-	//If the thorough parameter is nonzero, the notes' flags, extended flags and accent bitmasks must also be identical, and their lengths must be within 3ms of each other for them to match
+	//If the thorough parameter is nonzero, the notes' flags, extended flags, accent and ghost bitmasks must also be identical, and the notes must both have sustain or both have no sustain
 	// *The highlight status is not required to match
 	//If the notes do not match, or are from differently formatted tracks, 1 is returned
 	//If the thorough parameter is greater than 0, string mute status is also compared if the notes are pro guitar notes

@@ -1314,7 +1314,7 @@ int eof_gh_read_vocals_note(filebuffer *fb, EOF_SONG *sp)
 	(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tLyric phrase at %lu ms", phrasestart);
 	eof_log(eof_log_string, 1);
 #endif
-		(void) eof_vocal_track_add_line(tp, phrasestart, phrasestart, 0, 0xFF);	//Add the phrase with a temporary end position
+		(void) eof_vocal_track_add_line(tp, phrasestart, phrasestart, 0, 0, 0);	//Add the phrase with a temporary end position
 	}
 	eof_process_gh_lyric_phrases(sp);	//Create proper end positions for each lyric phrase
 
@@ -1331,8 +1331,8 @@ EOF_SONG * eof_import_gh(const char * fn)
 	eof_log("eof_import_gh() entered", 1);
 
 	//Build the paths to guitar.ogg and song.ini ahead of time, as fn can be clobbered by browsing for an external section names file during GH import below
-	(void) replace_filename(oggfn, fn, "guitar.ogg", 1024);
-	(void) replace_filename(inifn, fn, "song.ini", 1024);
+	(void) replace_filename(oggfn, fn, "guitar.ogg", sizeof(oggfn));
+	(void) replace_filename(inifn, fn, "song.ini", sizeof(inifn));
 	eof_allocate_ucode_table();
 	eof_gh_unicode_encoding_detected = 0;	//Reset this condition
 	sp = eof_import_gh_note(fn);	//Attempt to load as a "NOTE" format GH file
@@ -1366,7 +1366,7 @@ EOF_SONG * eof_import_gh(const char * fn)
 			{
 				/* do not overwrite an existing backup, this prevents the original backed up song.ini from
 				being overwritten if the user imports the MIDI again */
-				(void) replace_filename(backup_filename, inifn, "song.ini.backup", 1024);
+				(void) replace_filename(backup_filename, inifn, "song.ini.backup", sizeof(backup_filename));
 				if(!exists(backup_filename))
 				{
 					(void) eof_copy_file(eof_temp_filename, backup_filename);
@@ -1396,11 +1396,11 @@ EOF_SONG * eof_import_gh(const char * fn)
 		}
 
 //Update path variables
-		(void) ustrcpy(eof_filename, fn);
-		(void) replace_filename(eof_song_path, fn, "", 1024);
-		(void) replace_filename(eof_last_eof_path, eof_filename, "", 1024);
-		(void) ustrcpy(eof_loaded_song_name, get_filename(eof_filename));
-		(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", 1024);
+		(void) ustrzcpy(eof_filename, sizeof(eof_filename), fn);
+		(void) replace_filename(eof_song_path, fn, "", sizeof(eof_song_path));
+		(void) replace_filename(eof_last_eof_path, eof_filename, "", sizeof(eof_last_eof_path));
+		(void) ustrzcpy(eof_loaded_song_name, sizeof(eof_loaded_song_name), get_filename(eof_filename));
+		(void) replace_extension(eof_loaded_song_name, eof_loaded_song_name, "eof", sizeof(eof_loaded_song_name));
 
 //Load guitar.ogg automatically if it's present, otherwise prompt user to browse for audio
 		ogg_profile_name = sp->tags->ogg[0].filename;	//Store the pointer to the OGG profile filename to be updated by eof_load_ogg()
@@ -2756,7 +2756,7 @@ int eof_gh_read_vocals_qb(filebuffer *fb, EOF_SONG *sp, const char *songname, un
 			(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tLyric phrase at %lu ms", phrasestart);
 			eof_log(eof_log_string, 1);
 #endif
-			(void) eof_vocal_track_add_line(tp, phrasestart, phrasestart, 0, 0xFF);	//Add the phrase with a temporary end position
+			(void) eof_vocal_track_add_line(tp, phrasestart, phrasestart, 0, 0, 0);	//Add the phrase with a temporary end position
 		}
 	}
 	eof_process_gh_lyric_phrases(sp);	//Create proper end positions for each lyric phrase
@@ -3407,7 +3407,7 @@ int eof_ghl_import_common(const char *fn)
 
 //Configure the active instrument track as a GHL track as appropriate
 	tracknum = eof_song->track[eof_selected_track]->tracknum;
-	if(eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT)
+	if(eof_track_is_legacy_track(eof_song, eof_selected_track))
 	{
 		tp = eof_song->legacy_track[tracknum];
 		eof_song->track[eof_selected_track]->flags = EOF_TRACK_FLAG_GHL_MODE | EOF_TRACK_FLAG_SIX_LANES;	//Configure the track as a GHL track
@@ -3882,7 +3882,7 @@ int eof_ghl_import_common(const char *fn)
 				}
 				else
 				{
-					(void) eof_vocal_track_add_line(eof_song->vocal_track[0], linestart, lineend, 0, 0xFF);
+					(void) eof_vocal_track_add_line(eof_song->vocal_track[0], linestart, lineend, 0, 0, 0);
 					(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tGHL:  \t\tAdded lyric line from %lums to %lums", linestart, lineend);
 					eof_log(eof_log_string, 1);
 					linestarted = 0;
@@ -4031,13 +4031,13 @@ int eof_ghl_import_common(const char *fn)
 //End the lyric line if one was in progress
 	if(linestarted)
 	{
-		(void) eof_vocal_track_add_line(eof_song->vocal_track[0], linestart, lineend, 0, 0xFF);
+		(void) eof_vocal_track_add_line(eof_song->vocal_track[0], linestart, lineend, 0, 0, 0);
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tGHL:  \t\tAdded lyric line from %lums t %lums", linestart, lineend);
 		eof_log(eof_log_string, 1);
 	}
 
 //Apply disjointed and crazy status where appropriate
-	if(note_imported && (eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT))
+	if(note_imported && eof_track_is_legacy_track(eof_song, eof_selected_track))
 	{	//If instrument notes were imported
 		eof_track_sort_notes(eof_song, eof_selected_track);
 		eof_track_find_crazy_notes(eof_song, eof_selected_track, 1);	//Mark overlapping notes with crazy status, but not notes that start at the exact same timestamp (will be given disjointed status below where appropriate)
@@ -4052,7 +4052,7 @@ int eof_ghl_import_common(const char *fn)
 	eof_scale_fretboard(0);	//Recalculate the 2D screen positioning based on the current track
 	eof_set_3D_lane_positions(eof_selected_track);	//Update xchart[] to reflect a different number of lanes being represented in the 3D preview window
 	eof_set_color_set();
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	eof_render();
 	eof_filebuffer_close(fb);	//Close the file buffer
 	eof_beat_stats_cached = 0;	//Mark the cached beat stats as not current since sections may have been added
@@ -4075,7 +4075,7 @@ int eof_export_ghl(EOF_SONG *sp, unsigned long track, char *fn)
 	//Validate parameters
 	if(!sp || (track >= sp->tracks) || (sp->beats < 2) || !fn)
 		return 1;	//Invalid parameters
-	if((sp->track[track]->track_format != EOF_VOCAL_TRACK_FORMAT) && !eof_track_is_ghl_mode(sp, track))
+	if(!eof_track_is_vocal_track(sp, track) && !eof_track_is_ghl_mode(sp, track))
 	{	//For now, only export vocals and legacy GHL mode guitar/bass
 		return 1;	//Invalid parameters
 	}
@@ -4133,7 +4133,7 @@ int eof_export_ghl(EOF_SONG *sp, unsigned long track, char *fn)
 			numevents++;	//It will export as a section event
 		}
 	}
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 	{	//If a vocal track is being exported
 		for(ctr = 0; ctr < eof_get_track_size(sp, track); ctr++)
 		{	//For each lyric
@@ -4183,7 +4183,7 @@ int eof_export_ghl(EOF_SONG *sp, unsigned long track, char *fn)
 	eventindex++;
 
 	//Add the track specific events to the list
-	if(sp->track[track]->track_format == EOF_VOCAL_TRACK_FORMAT)
+	if(eof_track_is_vocal_track(sp, track))
 	{	//If a vocal track is being exported
 		char *old_string = NULL, *new_string = NULL;
 		int prefix = 0;
@@ -5121,7 +5121,7 @@ int eof_gh_read_sections_qb(filebuffer *fb, EOF_SONG *sp, char undo)
 									(void) eof_song_add_text_event(sp, beatnum, buffer2, 0, flags, 0);	//Add the text event
 								}
 								found = 1;
-								break;	//Break from practice section search loop
+///								break;	//Break from practice section search loop (this is a redundant break statement)
 							}
 						}
 					}
@@ -5547,7 +5547,7 @@ int eof_import_array_txt(const char *filename, char *undo_made, int *prompt1, in
 	}
 	else if(format == 1)
 	{	//Import notes
-		if(eof_song->track[eof_selected_track]->track_format != EOF_LEGACY_TRACK_FORMAT)
+		if(!eof_track_is_legacy_track(eof_song, eof_selected_track))
 		{	//If a legacy track isn't active
 			allegro_message("Cannot import GH instrument notes in a pro guitar or vocal track.");
 			failed = 11;	//Invalid destination track
@@ -6085,7 +6085,7 @@ unsigned long eof_import_array_txt_folder(const char *filename, char *undo_made,
 	if(!filename || !undo_made || !prompt1 || !prompt2 || !prompt3)
 		return 0;	//Invalid parameters
 
-	(void) replace_filename(searchpath, filename, "*.txt", 1024);	//Build the search string to find all text files in the specified file's folder path
+	(void) replace_filename(searchpath, filename, "*.txt", sizeof(searchpath));	//Build the search string to find all text files in the specified file's folder path
 	done = al_findfirst(searchpath, &info, FA_ALL);
 	if(done)
 	{	//If no file matches are found
@@ -6096,7 +6096,7 @@ unsigned long eof_import_array_txt_folder(const char *filename, char *undo_made,
 
 	while(!done)
 	{
-		(void) replace_filename(searchpath, searchpath, info.name, 1024);	//Build the path to this search result
+		(void) replace_filename(searchpath, searchpath, info.name, sizeof(searchpath));	//Build the path to this search result
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tImporting \"%s\"", searchpath);
 		eof_log(eof_log_string, 1);
 		retval = eof_import_array_txt(searchpath, undo_made, prompt1, prompt2, prompt3);	//Attempt to import this search result

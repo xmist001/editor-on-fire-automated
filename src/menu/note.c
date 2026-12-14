@@ -11,7 +11,6 @@
 #include "../midi.h"
 #include "../mix.h"
 #include "../note.h"
-#include "../pathing.h"
 #include "../rs.h"	//For eof_is_string_muted()
 #include "../tuning.h"	//For eof_rs_check_chord_name()
 #include "edit.h"
@@ -33,10 +32,12 @@ char eof_handshape_menu_mark_text[32] = "&Mark";
 char eof_trill_menu_mark_text[32] = "&Mark";
 char eof_tremolo_menu_mark_text[32] = "&Mark";
 char eof_slider_menu_mark_text[32] = "&Mark";
+char eof_kick_drum_lane_menu_mark_text[32] = "&Mark";
 char eof_trill_menu_text[32] = "&TrIll";
 char eof_tremolo_menu_text[32] = "Tre&Molo";
 int eof_menu_note_edit_pro_guitar_note_prompt_suppress = 0;
 int eof_menu_note_edit_pro_guitar_note_prompt_2_suppress = 0;
+char *eof_shared_drum_phrasing_string = "SHARED DRUM PHRASING";
 
 int eof_suppress_pitched_transpose_warning = 0;		//Set to nonzero if user opts to suppress the warning that selected notes could not pitch transpose
 
@@ -106,6 +107,15 @@ MENU eof_menu_delete[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_menu_lyric_line_copy_menu[EOF_TRACKS_MAX] =
+{
+	{"PART &VOCALS", eof_menu_copy_lyric_lines_set_0, NULL, D_SELECTED, NULL},
+	{"HARM&1", eof_menu_copy_lyric_lines_set_1, NULL, 0, NULL},
+	{"HARM&2", eof_menu_copy_lyric_lines_set_2, NULL, 0, NULL},
+	{"HARM&3", eof_menu_copy_lyric_lines_set_3, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_lyric_line_menu[] =
 {
 	{eof_lyric_line_menu_mark_text, eof_menu_lyric_line_mark, NULL, 0, NULL},
@@ -114,6 +124,7 @@ MENU eof_lyric_line_menu[] =
 	{"Edit &Timing", eof_menu_note_lyric_line_edit_timing, NULL, 0, NULL},
 	{"Split &After selected", eof_menu_note_split_lyric_line_after_selected, NULL, 0, NULL},
 	{"Re&Pair timing", eof_menu_note_lyric_line_repair_timing, NULL, 0, NULL},
+	{"&Copy From", NULL, eof_menu_lyric_line_copy_menu, 0, NULL},
 	{"", NULL, NULL, 0, NULL},
 	{"Toggle &Overdrive\t" CTRL_NAME "+,", eof_menu_lyric_line_toggle_overdrive, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
@@ -138,6 +149,16 @@ MENU eof_menu_arpeggio_copy_menu[EOF_TRACKS_MAX] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_rs_focus_menu_arpeggio_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_copy_arpeggio_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_copy_arpeggio_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_copy_arpeggio_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_copy_arpeggio_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_copy_arpeggio_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_arpeggio_menu[] =
 {
 	{eof_arpeggio_menu_mark_text, eof_menu_arpeggio_mark, NULL, 0, NULL},
@@ -148,12 +169,42 @@ MENU eof_arpeggio_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_menu_handshape_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[0], eof_menu_copy_handshape_track_1, NULL, D_SELECTED, NULL},
+	{eof_menu_track_names[1], eof_menu_copy_handshape_track_2, NULL, 0, NULL},
+	{eof_menu_track_names[2], eof_menu_copy_handshape_track_3, NULL, 0, NULL},
+	{eof_menu_track_names[3], eof_menu_copy_handshape_track_4, NULL, 0, NULL},
+	{eof_menu_track_names[4], eof_menu_copy_handshape_track_5, NULL, 0, NULL},
+	{eof_menu_track_names[5], eof_menu_copy_handshape_track_6, NULL, 0, NULL},
+	{eof_menu_track_names[6], eof_menu_copy_handshape_track_7, NULL, 0, NULL},
+	{eof_menu_track_names[7], eof_menu_copy_handshape_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_copy_handshape_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[9], eof_menu_copy_handshape_track_10, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_copy_handshape_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_copy_handshape_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[12], eof_menu_copy_handshape_track_13, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_copy_handshape_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_rs_focus_menu_handshape_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_copy_handshape_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_copy_handshape_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_copy_handshape_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_copy_handshape_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_copy_handshape_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_handshape_menu[] =
 {
 	{eof_handshape_menu_mark_text, eof_menu_handshape_mark, NULL, 0, NULL},
 	{"&Remove", eof_menu_handshape_unmark, NULL, 0, NULL},
 	{"&Erase All", eof_menu_handshape_erase_all, NULL, 0, NULL},
 	{"Edit &Timing", eof_menu_handshape_edit_timing, NULL, 0, NULL},
+	{"&Copy From", NULL, eof_menu_handshape_copy_menu, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -226,6 +277,16 @@ MENU eof_menu_tremolo_copy_menu[EOF_TRACKS_MAX] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_rs_focus_menu_tremolo_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[7], eof_menu_copy_tremolo_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_copy_tremolo_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_copy_tremolo_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_copy_tremolo_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_copy_tremolo_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_tremolo_menu[] =
 {
 	{eof_tremolo_menu_mark_text, eof_menu_tremolo_mark, NULL, 0, NULL},
@@ -262,6 +323,35 @@ MENU eof_slider_menu[] =
 	{"&Erase All", eof_menu_slider_erase_all, NULL, 0, NULL},
 	{"Edit &Timing", eof_menu_slider_edit_timing, NULL, 0, NULL},
 	{"&Copy From", NULL, eof_menu_slider_copy_menu, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_menu_kick_drum_lane_copy_menu[EOF_TRACKS_MAX] =
+{
+	{eof_menu_track_names[0], eof_menu_copy_kick_drum_lane_track_1, NULL, D_SELECTED, NULL},
+	{eof_menu_track_names[1], eof_menu_copy_kick_drum_lane_track_2, NULL, 0, NULL},
+	{eof_menu_track_names[2], eof_menu_copy_kick_drum_lane_track_3, NULL, 0, NULL},
+	{eof_menu_track_names[3], eof_menu_copy_kick_drum_lane_track_4, NULL, 0, NULL},
+	{eof_menu_track_names[4], eof_menu_copy_kick_drum_lane_track_5, NULL, 0, NULL},
+	{eof_menu_track_names[5], eof_menu_copy_kick_drum_lane_track_6, NULL, 0, NULL},
+	{eof_menu_track_names[6], eof_menu_copy_kick_drum_lane_track_7, NULL, 0, NULL},
+	{eof_menu_track_names[7], eof_menu_copy_kick_drum_lane_track_8, NULL, 0, NULL},
+	{eof_menu_track_names[8], eof_menu_copy_kick_drum_lane_track_9, NULL, 0, NULL},
+	{eof_menu_track_names[9], eof_menu_copy_kick_drum_lane_track_10, NULL, 0, NULL},
+	{eof_menu_track_names[10], eof_menu_copy_kick_drum_lane_track_11, NULL, 0, NULL},
+	{eof_menu_track_names[11], eof_menu_copy_kick_drum_lane_track_12, NULL, 0, NULL},
+	{eof_menu_track_names[12], eof_menu_copy_kick_drum_lane_track_13, NULL, 0, NULL},
+	{eof_menu_track_names[13], eof_menu_copy_kick_drum_lane_track_14, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_kick_drum_lane_menu[] =
+{
+	{eof_kick_drum_lane_menu_mark_text, eof_menu_kick_drum_lane_mark, NULL, 0, NULL},
+	{"&Remove", eof_menu_kick_drum_lane_unmark, NULL, 0, NULL},
+	{"&Erase All", eof_menu_kick_drum_lane_erase_all, NULL, 0, NULL},
+	{"Edit &Timing", eof_menu_kick_drum_lane_edit_timing, NULL, 0, NULL},
+	{"&Copy From", NULL, eof_menu_kick_drum_lane_copy_menu, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -302,6 +392,30 @@ MENU eof_note_clear_menu[] =
 	{eof_note_clear_menu_string_4, eof_menu_note_clear_blue, NULL, 0, NULL},
 	{eof_note_clear_menu_string_5, eof_menu_note_clear_purple, NULL, 0, NULL},
 	{eof_note_clear_menu_string_6, eof_menu_note_clear_orange, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_toggle_rimshot_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_toggle_rimshot_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_toggle_rimshot_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_toggle_rimshot_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_toggle_rimshot_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_toggle_rimshot_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_toggle_rimshot_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_toggle_rimshot_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_clear_rimshot_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_clear_rimshot_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_clear_rimshot_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_clear_rimshot_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_clear_rimshot_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_clear_rimshot_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_clear_rimshot_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_clear_rimshot_all, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -353,6 +467,126 @@ MENU eof_note_clear_ghost_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_note_toggle_flat_flam_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_toggle_flat_flam_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_toggle_flat_flam_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_toggle_flat_flam_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_toggle_flat_flam_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_toggle_flat_flam_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_toggle_flat_flam_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_toggle_flat_flam_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_clear_flat_flam_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_clear_flam_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_clear_flam_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_clear_flam_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_clear_flam_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_clear_flam_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_clear_flam_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_clear_flam_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_toggle_flam_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_toggle_flam_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_toggle_flam_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_toggle_flam_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_toggle_flam_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_toggle_flam_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_toggle_flam_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_toggle_flam_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_clear_flam_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_clear_flam_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_clear_flam_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_clear_flam_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_clear_flam_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_clear_flam_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_clear_flam_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_clear_flam_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_toggle_crossstick_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_toggle_crossstick_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_toggle_crossstick_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_toggle_crossstick_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_toggle_crossstick_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_toggle_crossstick_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_toggle_crossstick_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_toggle_crossstick_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_clear_crossstick_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_clear_crossstick_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_clear_crossstick_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_clear_crossstick_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_clear_crossstick_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_clear_crossstick_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_clear_crossstick_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_clear_crossstick_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_toggle_bellzone_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_toggle_bellzone_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_toggle_bellzone_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_toggle_bellzone_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_toggle_bellzone_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_toggle_bellzone_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_toggle_bellzone_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_toggle_bellzone_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_clear_bellzone_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_clear_bellzone_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_clear_bellzone_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_clear_bellzone_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_clear_bellzone_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_clear_bellzone_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_clear_bellzone_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_clear_bellzone_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_toggle_edgezone_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_toggle_edgezone_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_toggle_edgezone_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_toggle_edgezone_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_toggle_edgezone_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_toggle_edgezone_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_toggle_edgezone_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_toggle_edgezone_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_clear_edgezone_menu[] =
+{
+	{eof_note_clear_menu_string_1, eof_menu_note_clear_edgezone_green, NULL, 0, NULL},
+	{eof_note_clear_menu_string_2, eof_menu_note_clear_edgezone_red, NULL, 0, NULL},
+	{eof_note_clear_menu_string_3, eof_menu_note_clear_edgezone_yellow, NULL, 0, NULL},
+	{eof_note_clear_menu_string_4, eof_menu_note_clear_edgezone_blue, NULL, 0, NULL},
+	{eof_note_clear_menu_string_5, eof_menu_note_clear_edgezone_purple, NULL, 0, NULL},
+	{eof_note_clear_menu_string_6, eof_menu_note_clear_edgezone_orange, NULL, 0, NULL},
+	{"&All", eof_menu_note_clear_edgezone_all, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_note_freestyle_menu[] =
 {
 	{"&On", eof_menu_set_freestyle_on, NULL, 0, NULL},
@@ -367,6 +601,30 @@ MENU eof_note_drum_hi_hat_menu[] =
 	{"&Pedal hi hat",eof_menu_note_default_pedal_hi_hat, NULL, 0, NULL},
 	{"&Sizzle hi hat",eof_menu_note_default_sizzle_hi_hat, NULL, 0, NULL},
 	{"&Non hi hat",eof_menu_note_default_no_hi_hat, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_drum_cymbal_menu[] =
+{
+	{"&Toggle cymbal\t" CTRL_NAME "+ALT+C", eof_menu_note_toggle_rb3_cymbal_all, NULL, 0, NULL},
+	{"Toggle &Yellow\t" CTRL_NAME "+Y", eof_menu_note_toggle_rb3_cymbal_yellow, NULL, 0, NULL},
+	{"Toggle &Blue\t" CTRL_NAME "+B", eof_menu_note_toggle_rb3_cymbal_blue, NULL, 0, NULL},
+	{"Toggle &Green\t" CTRL_NAME "+G", eof_menu_note_toggle_rb3_cymbal_green, NULL, 0, NULL},
+	{"&Remove cymbal", eof_menu_note_remove_cymbal, NULL, 0, NULL},
+	{"Mark new notes as &Cymbals", eof_menu_note_default_cymbal, NULL, 0, NULL},
+	{"Toggle Y note as &Open hi hat\tShift+O", eof_menu_note_toggle_hi_hat_open, NULL, 0, NULL},
+	{"Toggle Y note as &Pedal hi hat\tShift+P",eof_menu_note_toggle_hi_hat_pedal, NULL, 0, NULL},
+	{"Toggle Y note as &Sizzle hi hat\tShift+S", eof_menu_note_toggle_hi_hat_sizzle, NULL, 0, NULL},
+	{"Remove &Hi hat status", eof_menu_note_remove_hi_hat_status, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_drum_rimshot_menu[] =
+{
+	{"Toggle &Snare\t" CTRL_NAME "+Shift+R",eof_menu_note_toggle_rimshot, NULL, 0, NULL},
+	{"&Remove snare", eof_menu_note_remove_rimshot, NULL, 0, NULL},
+	{"&Toggle", NULL, eof_note_toggle_rimshot_menu, 0, NULL},
+	{"&Clear", NULL, eof_note_clear_rimshot_menu, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -391,37 +649,68 @@ MENU eof_note_disjointed_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
+MENU eof_note_drum_generic_flam_menu[] =
+{
+	{"&Toggle\tSHIFT+F", eof_menu_note_toggle_generic_flam, NULL, 0, NULL},
+	{"&Remove", eof_menu_note_remove_generic_flam, NULL, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_drum_flat_flam_menu[] =
+{
+	{"&Toggle", NULL, eof_note_toggle_flat_flam_menu, 0, NULL},
+	{"&Clear", NULL, eof_note_clear_flat_flam_menu, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
 MENU eof_note_drum_flam_menu[] =
 {
-	{"&Toggle\tSHIFT+F", eof_menu_note_toggle_flam, NULL, 0, NULL},
-	{"&Remove", eof_menu_note_remove_flam, NULL, 0, NULL},
+	{"&Toggle", NULL, eof_note_toggle_flam_menu, 0, NULL},
+	{"&Clear", NULL, eof_note_clear_flam_menu, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_drum_crossstick_menu[] =
+{
+	{"&Toggle", NULL, eof_note_toggle_crossstick_menu, 0, NULL},
+	{"&Clear", NULL, eof_note_clear_crossstick_menu, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_drum_bellzone_menu[] =
+{
+	{"&Toggle", NULL, eof_note_toggle_bellzone_menu, 0, NULL},
+	{"&Clear", NULL, eof_note_clear_bellzone_menu, 0, NULL},
+	{NULL, NULL, NULL, 0, NULL}
+};
+
+MENU eof_note_drum_edgezone_menu[] =
+{
+	{"&Toggle", NULL, eof_note_toggle_edgezone_menu, 0, NULL},
+	{"&Clear", NULL, eof_note_clear_edgezone_menu, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
 MENU eof_note_drum_menu[] =
 {
-	{"&Toggle cymbal\t" CTRL_NAME "+ALT+C", eof_menu_note_toggle_rb3_cymbal_all, NULL, 0, NULL},
-	{"Toggle Yellow cymbal\t" CTRL_NAME "+Y", eof_menu_note_toggle_rb3_cymbal_yellow, NULL, 0, NULL},
-	{"Toggle Blue cymbal\t" CTRL_NAME "+B", eof_menu_note_toggle_rb3_cymbal_blue, NULL, 0, NULL},
-	{"Toggle Green cymbal\t" CTRL_NAME "+G", eof_menu_note_toggle_rb3_cymbal_green, NULL, 0, NULL},
-	{"Mark as &Non cymbal", eof_menu_note_remove_cymbal, NULL, 0, NULL},
-	{"Mark new notes as &Cymbals", eof_menu_note_default_cymbal, NULL, 0, NULL},
 	{"Toggle expert+ bass drum\t" CTRL_NAME "+E", eof_menu_note_toggle_double_bass, NULL, 0, NULL},
 	{"Remove expert+ bass drum", eof_menu_note_remove_double_bass, NULL, 0, NULL},
 	{"Mark new notes as &Expert+", eof_menu_note_default_double_bass, NULL, 0, NULL},
-	{"Toggle Y note as &Open hi hat\tShift+O", eof_menu_note_toggle_hi_hat_open, NULL, 0, NULL},
-	{"Toggle Y note as &Pedal hi hat\tShift+P",eof_menu_note_toggle_hi_hat_pedal, NULL, 0, NULL},
-	{"Toggle Y note as &Sizzle hi hat\tShift+S", eof_menu_note_toggle_hi_hat_sizzle, NULL, 0, NULL},
-	{"Remove &Hi hat status", eof_menu_note_remove_hi_hat_status, NULL, 0, NULL},
 	{"&Mark new Y notes as", NULL, eof_note_drum_hi_hat_menu, 0, NULL},
-	{"Toggle R note as rim shot\t" CTRL_NAME "+Shift+R",eof_menu_note_toggle_rimshot, NULL, 0, NULL},
-	{"Remove &Rim shot status", eof_menu_note_remove_rimshot, NULL, 0, NULL},
 	{"Toggle &Y cymbal+tom\t" CTRL_NAME "+ALT+Y", eof_menu_note_toggle_rb3_cymbal_combo_yellow, NULL, 0, NULL},
 	{"Toggle &B cymbal+tom\t" CTRL_NAME "+ALT+B", eof_menu_note_toggle_rb3_cymbal_combo_blue, NULL, 0, NULL},
-	{"Toggle G cymbal+tom\t" CTRL_NAME "+ALT+G", eof_menu_note_toggle_rb3_cymbal_combo_green, NULL, 0, NULL},
+	{"Toggle &G cymbal+tom\t" CTRL_NAME "+ALT+G", eof_menu_note_toggle_rb3_cymbal_combo_green, NULL, 0, NULL},
+	{"&Cymbal", NULL, eof_note_drum_cymbal_menu, 0, NULL},
+	{"&Rim shot", NULL, eof_note_drum_rimshot_menu, 0, NULL},
 	{"&Accent", NULL, eof_note_drum_accent_menu, 0, NULL},
-	{"&Ghost", NULL, eof_note_drum_ghost_menu, 0, NULL},
+	{"G&Host", NULL, eof_note_drum_ghost_menu, 0, NULL},
+	{"Gener&Ic flam", NULL, eof_note_drum_generic_flam_menu, 0, NULL},
+	{"F&Lat flam", NULL, eof_note_drum_flat_flam_menu, 0, NULL},
 	{"&Flam", NULL, eof_note_drum_flam_menu, 0, NULL},
+	{"Cro&ss stick", NULL, eof_note_drum_crossstick_menu, 0, NULL},
+	{"Bell z&One", NULL, eof_note_drum_bellzone_menu, 0, NULL},
+	{"E&Dge zone", NULL, eof_note_drum_edgezone_menu, 0, NULL},
+	{"&Kick drum lane", NULL, eof_kick_drum_lane_menu, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -525,6 +814,7 @@ MENU eof_note_rocksmith_toggle_menu[] =
 	{"&Ignore\t" CTRL_NAME "+Shift+I", eof_menu_note_toggle_rs_ignore, NULL, 0, NULL},
 	{"&Linknext\tShift+N", eof_menu_note_toggle_linknext, NULL, 0, NULL},
 	{"&Fingerless", eof_menu_note_toggle_rs_fingerless, NULL, 0, NULL},
+	{"High &Density\t" CTRL_NAME "+ALT+H", eof_menu_note_toggle_rs_high_density, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -538,6 +828,7 @@ MENU eof_note_rocksmith_remove_menu[] =
 	{"&Ignore", eof_menu_note_remove_rs_ignore, NULL, 0, NULL},
 	{"&Linknext", eof_menu_note_remove_linknext, NULL, 0, NULL},
 	{"&Fingerless", eof_menu_note_remove_rs_fingerless, NULL, 0, NULL},
+	{"High &Density", eof_menu_note_remove_rs_high_density, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -547,7 +838,7 @@ MENU eof_note_rocksmith_menu[] =
 	{"&Toggle", NULL, eof_note_rocksmith_toggle_menu, 0, NULL},
 	{"&Remove", NULL, eof_note_rocksmith_remove_menu, 0, NULL},
 	{"Edit frets/fingering\tF", eof_menu_note_edit_pro_guitar_note_frets_fingers_menu, NULL, 0, NULL},
-	{"Edit fingering\t" CTRL_NAME "+F", eof_menu_note_edit_pro_guitar_note_fingers, NULL, 0, NULL},
+	{"S&Electively edit fingering\t" CTRL_NAME "+F", eof_menu_note_selectively_edit_pro_guitar_note_fingers, NULL, 0, NULL},
 	{"Clear fingering", eof_menu_pro_guitar_remove_fingering, NULL, 0, NULL},
 	{"&Lookup fingering", eof_menu_note_lookup_fingering, NULL, 0, NULL},
 	{"Apply &Derived fingering", eof_menu_pro_guitar_apply_derived_fingering, NULL, 0, NULL},
@@ -575,7 +866,7 @@ MENU eof_note_beatable_menu[] =
 
 MENU eof_note_lyrics_menu[] =
 {
-	{"&Edit Lyric\tL", eof_edit_lyric_dialog, NULL, 0, NULL},
+	{"&Edit Lyric\tL / N", eof_edit_lyric_dialog, NULL, 0, NULL},
 	{"Split Lyric\tShift+S", eof_menu_split_lyric, NULL, 0, NULL},
 	{"&Lyric Lines", NULL, eof_lyric_line_menu, 0, NULL},
 	{"&Freestyle", NULL, eof_note_freestyle_menu, 0, NULL},
@@ -594,6 +885,7 @@ MENU eof_note_reflect_menu[] =
 MENU eof_note_name_menu[] =
 {
 	{"&Edit", eof_menu_note_edit_name, NULL, 0, NULL},
+	{"Rename based on lane makeup", eof_menu_note_rename_as_lane_makeup, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -640,16 +932,8 @@ MENU eof_note_move_by_millisecond_menu[] =
 	{NULL, NULL, NULL, 0, NULL}
 };
 
-MENU eof_note_clone_hero_sp_deploy_menu[] =
-{
-	{"&Toggle", eof_menu_note_toggle_ch_sp_deploy, NULL, 0, NULL},
-	{"&Remove", eof_menu_note_remove_ch_sp_deploy, NULL, 0, NULL},
-	{NULL, NULL, NULL, 0, NULL}
-};
-
 MENU eof_note_clone_hero_menu[] =
 {
-	{"S&P deploy", NULL, eof_note_clone_hero_sp_deploy_menu, 0, NULL},
 	{"Convert GHL &Open\t" CTRL_NAME "+G", eof_menu_note_convert_to_ghl_open, NULL, 0, NULL},
 	{"&Swap GHL B/W gems", eof_menu_note_swap_ghl_black_white_gems, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
@@ -672,6 +956,7 @@ MENU eof_note_move_menu[] =
 {
 	{"&Start pos to seek pos\tALT+Left arrow", eof_menu_note_move_note_start, NULL, 0, NULL},
 	{"&End pos to seek pos\tALT+Right arrow", eof_menu_note_move_note_end, NULL, 0, NULL},
+	{"&Note to seek pos\tALT+Down arrow", eof_menu_note_move_note_pos, NULL, 0, NULL},
 	{NULL, NULL, NULL, 0, NULL}
 };
 
@@ -682,7 +967,7 @@ MENU eof_note_menu[] =
 	{"Toggle", NULL, eof_note_toggle_menu, 0, NULL},
 	{"Cle&Ar", NULL, eof_note_clear_menu, 0, NULL},
 	{"Transpose", NULL, eof_note_transpose_menu, 0, NULL},
-	{"Move", NULL, eof_note_move_menu, 0, NULL},
+	{"Mo&Ve", NULL, eof_note_move_menu, 0, NULL},
 	{"&Highlight", NULL, eof_note_highlight_menu, 0, NULL},
 	{"Gr&Id snap", NULL, eof_note_grid_snap_menu, 0, NULL},
 	{"&Solos", NULL, eof_solo_menu, 0, NULL},
@@ -714,9 +999,9 @@ MENU eof_filtered_note_menu[EOF_SCRATCH_MENU_SIZE];	//This will be built by eof_
 DIALOG eof_lyric_dialog[] =
 {
 	/* (proc)             (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)          (dp2) (dp3) */
-	{ eof_window_proc, 0,   48,  314, 106, 2,   23,  0,    0,      0,   0,   "Edit Lyric", NULL, NULL },
+	{ eof_window_proc, 0,   48,  600, 106, 2,   23,  0,    0,      0,   0,   "Edit Lyric", NULL, NULL },
 	{ d_agup_text_proc,   12,  84,  64,  8,   2,   23,  0,    0,      0,   0,   "Text:",      NULL, NULL },
-	{ eof_edit_proc,   48,  80,  254, 20,  2,   23,  0,    0,      255, 0,   eof_etext,    NULL, NULL },
+	{ eof_edit_proc,   48,  80,  534, 20,  2,   23,  0,    0,      255, 0,   eof_etext,    NULL, NULL },
 	{ d_agup_button_proc, 67,  112, 84,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",         NULL, NULL },
 	{ d_agup_button_proc, 163, 112, 78,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Cancel",     NULL, NULL },
 	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
@@ -725,9 +1010,9 @@ DIALOG eof_lyric_dialog[] =
 DIALOG eof_split_lyric_dialog[] =
 {
 	/* (proc)             (x)  (y)  (w)  (h)  (fg) (bg) (key) (flags) (d1) (d2) (dp)           (dp2) (dp3) */
-	{ eof_window_proc, 0,   48,  314, 106, 2,   23,  0,    0,      0,   0,   "Split Lyric", NULL, NULL },
+	{ eof_window_proc, 0,   48,  600, 106, 2,   23,  0,    0,      0,   0,   "Split Lyric", NULL, NULL },
 	{ d_agup_text_proc,   12,  84,  64,  8,   2,   23,  0,    0,      0,   0,   "Text:",       NULL, NULL },
-	{ eof_edit_proc,   48,  80,  254, 20,  2,   23,  0,    0,      255, 0,   eof_etext,     NULL, NULL },
+	{ eof_edit_proc,   48,  80,  534, 20,  2,   23,  0,    0,      255, 0,   eof_etext,     NULL, NULL },
 	{ d_agup_button_proc, 67,  112, 84,  28,  2,   23,  '\r', D_EXIT, 0,   0,   "OK",          NULL, NULL },
 	{ d_agup_button_proc, 163, 112, 78,  28,  2,   23,  0,    D_EXIT, 0,   0,   "Cancel",          NULL, NULL },
 	{ NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
@@ -758,12 +1043,12 @@ DIALOG eof_drum_roll_count_dialog[] =
 void eof_prepare_note_menu(void)
 {
 	int vselected;
-	unsigned long insp = 0, insolo = 0, inll = 0, inarpeggio = 0, intrill = 0, intremolo = 0, inslider = 0, inhandshape = 0;
+	unsigned long insp = 0, insolo = 0, inll = 0, inarpeggio = 0, intrill = 0, intremolo = 0, inslider = 0, inkickdrumlane = 0, inhandshape = 0;
 	unsigned long spstart = 0, ssstart = 0, llstart = 0;
 	unsigned long spend = 0, ssend = 0, llend = 0;
 	unsigned long spp = 0, ssp = 0, llp = 0;
 	unsigned long i, j;
-	unsigned long tracknum;
+	unsigned long tracknum, selected_startpos, selected_endpos;
 	unsigned long sel_start = eof_chart_length, sel_end = 0;
 	EOF_PHRASE_SECTION *sectionptr = NULL;
 	unsigned long track_behavior = 0;
@@ -782,7 +1067,10 @@ void eof_prepare_note_menu(void)
 			if(eof_vocals_selected)
 			{	//PART VOCALS SELECTED
 				for(j = 0; j < eof_song->vocal_track[tracknum]->lines; j++)
-				{
+				{	//For each lyric line
+					if(eof_song->vocal_track[tracknum]->line[j].difficulty != eof_note_type_v)
+						continue;	//If this lyric line isn't in the active vocal set, skip it
+
 					if((sel_end >= eof_song->vocal_track[tracknum]->line[j].start_pos) && (sel_start <= eof_song->vocal_track[tracknum]->line[j].end_pos))
 					{
 						inll = 1;
@@ -791,6 +1079,24 @@ void eof_prepare_note_menu(void)
 						llp = j;
 					}
 				}
+
+				/* lyric lines copy from */
+				eof_menu_lyric_line_copy_menu[0].flags = eof_menu_lyric_line_copy_menu[1].flags = eof_menu_lyric_line_copy_menu[2].flags = D_DISABLED;	//Disable these until they're found to contain lyric lines
+				for(j = 0; j < eof_song->vocal_track[tracknum]->lines; j++)
+				{	//For each lyric line
+					unsigned diff = eof_song->vocal_track[tracknum]->line[j].difficulty;
+					if(diff < 3)
+						eof_menu_lyric_line_copy_menu[diff].flags = 0;	//Enable this as as a source vocal set
+				}
+				if(eof_note_type_v > 3)
+					eof_note_type_v = 3;	//Bounds check
+				if(eof_note_type_v == 3)
+					eof_lyric_line_menu[6].flags = D_DISABLED;						//Note>Lyrics>Lyric Lines>Copy From> (HARM3 can't have lyric lines)
+				else
+					eof_lyric_line_menu[6].flags = 0;
+
+				eof_menu_lyric_line_copy_menu[eof_note_type_v].flags = D_DISABLED;	//Note>Lyrics>Lyric Lines>Copy From>(Can't copy lyric lines from the current vocal set into itself)
+				eof_menu_lyric_line_copy_menu[3].flags = D_DISABLED;				//Note>Lyrics>Lyric Lines>Copy From>HARM3
 			}
 			else
 			{	//PART VOCALS NOT SELECTED
@@ -869,6 +1175,14 @@ void eof_prepare_note_menu(void)
 							inslider = 1;
 						}
 					}
+					for(j = 0; j < eof_get_num_kick_drum_lanes(eof_song, eof_selected_track); j++)
+					{	//For each kick drum lane phrase in the active track
+						sectionptr = eof_get_kick_drum_lane(eof_song, eof_selected_track, j);
+						if((sel_end >= sectionptr->start_pos) && (sel_start <= sectionptr->end_pos))
+						{
+							inkickdrumlane = 1;
+						}
+					}
 				}//If a legacy/pro guitar/bass/keys/drum or the dance track is active
 			}//PART VOCALS NOT SELECTED
 		}//If one or more notes/lyrics are selected
@@ -912,7 +1226,7 @@ void eof_prepare_note_menu(void)
 
 			eof_note_menu[6].flags = 0;	//Note>Solos> submenu
 			eof_note_menu[7].flags = 0; //Note>Star Power> submenu
-			if(((eof_song->track[eof_selected_track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) && (eof_song->track[eof_selected_track]->track_format == EOF_LEGACY_TRACK_FORMAT)) || (eof_selected_track == EOF_TRACK_KEYS))
+			if(eof_track_is_legacy_guitar(eof_song, eof_selected_track) || (eof_selected_track == EOF_TRACK_KEYS))
 			{	//If a legacy guitar or keys note is selected
 				eof_note_menu[14].flags = 0;		//Note>Slider> submenu
 			}
@@ -925,6 +1239,34 @@ void eof_prepare_note_menu(void)
 			{	//If only one note/lyric is selected
 				eof_note_reflect_menu[1].flags = D_DISABLED;	//Note>Reflect>Horizontal
 				eof_note_reflect_menu[2].flags = D_DISABLED;	//Note>Reflect>Both
+			}
+
+			/* Note>Move */
+			selected_startpos = eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current);
+			selected_endpos = selected_startpos + eof_get_note_length(eof_song, eof_selected_track, eof_selection.current);
+			if((EOF_SEEK_POS < selected_endpos) && (vselected == 1))
+			{	//If the seek position is before the selected note's current end position, and only one note is selected
+				eof_note_move_menu[0].flags = 0;		//Note>Move>Start pos to seek pos
+			}
+			else
+			{
+				eof_note_move_menu[0].flags = D_DISABLED;
+			}
+			if((EOF_SEEK_POS > selected_startpos) && (vselected == 1))
+			{	//If the seek position is after the selected note's current start position, and only one note is selected
+				eof_note_move_menu[1].flags = 0;		//Note>Move>End pos to seek pos
+			}
+			else
+			{
+				eof_note_move_menu[1].flags = D_DISABLED;
+			}
+			if((EOF_SEEK_POS != selected_startpos) && (vselected == 1))
+			{	//If the seek position is not at the selected note's current start position, and only one note is selected
+				eof_note_move_menu[2].flags = 0;		//Note>Move>Note to seek pos
+			}
+			else
+			{
+				eof_note_move_menu[2].flags = D_DISABLED;
 			}
 		}//ONE OR MORE NOTES/LYRICS SELECTED
 		else
@@ -943,13 +1285,13 @@ void eof_prepare_note_menu(void)
 		{
 			eof_star_power_menu[1].flags = 0;	//Mark/re-mark
 			eof_star_power_menu[3].flags = 0;	//Edit timing
-			(void) ustrcpy(eof_star_power_menu_mark_text, "Re-&Mark\t" CTRL_NAME "+W");
+			(void) ustrzcpy(eof_star_power_menu_mark_text, sizeof(eof_star_power_menu_mark_text), "Re-&Mark\t" CTRL_NAME "+W");
 		}
 		else
 		{
 			eof_star_power_menu[1].flags = D_DISABLED;
 			eof_star_power_menu[3].flags = D_DISABLED;
-			(void) ustrcpy(eof_star_power_menu_mark_text, "&Mark\t" CTRL_NAME "+W");
+			(void) ustrzcpy(eof_star_power_menu_mark_text, sizeof(eof_star_power_menu_mark_text), "&Mark\t" CTRL_NAME "+W");
 		}
 
 		/* star power copy from */
@@ -962,6 +1304,10 @@ void eof_prepare_note_menu(void)
 				eof_menu_sp_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		if(eof_track_is_drum(eof_song, eof_selected_track) && !eof_song->tags->unshare_drum_phrasing)
+		{	//If either drum track is active and their phrases are shared
+			eof_menu_sp_copy_menu[4].flags = eof_menu_sp_copy_menu[12].flags = D_DISABLED;	//Don't allow copying star power from one to the other
+		}
 
 		/* solo mark/remark */
 		/* edit timing */
@@ -969,13 +1315,13 @@ void eof_prepare_note_menu(void)
 		{
 			eof_solo_menu[1].flags = 0;
 			eof_solo_menu[3].flags = 0;	//Edit timing
-			(void) ustrcpy(eof_solo_menu_mark_text, "Re-&Mark");
+			(void) ustrzcpy(eof_solo_menu_mark_text, sizeof(eof_solo_menu_mark_text), "Re-&Mark");
 		}
 		else
 		{
 			eof_solo_menu[1].flags = D_DISABLED;
 			eof_solo_menu[3].flags = D_DISABLED;
-			(void) ustrcpy(eof_solo_menu_mark_text, "&Mark");
+			(void) ustrzcpy(eof_solo_menu_mark_text, sizeof(eof_solo_menu_mark_text), "&Mark");
 		}
 
 		/* solo copy from */
@@ -988,23 +1334,27 @@ void eof_prepare_note_menu(void)
 				eof_menu_solo_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		if(eof_track_is_drum(eof_song, eof_selected_track) && !eof_song->tags->unshare_drum_phrasing)
+		{	//If either drum track is active and their phrases are shared
+			eof_menu_solo_copy_menu[4].flags = eof_menu_solo_copy_menu[12].flags = D_DISABLED;	//Don't allow copying solos from one to the other
+		}
 
-		/* lyric line */
+		/* lyric lines */
 		if(inll)
 		{
 			eof_lyric_line_menu[1].flags = 0;	//Note>Lyrics>Lyric Lines>Remove
 			eof_lyric_line_menu[3].flags = 0;	//Note>Lyrics>Lyric Lines>Edit timing
 			eof_lyric_line_menu[4].flags = 0;	//Note>Lyrics>Lyric Lines>Split after selected
-			eof_lyric_line_menu[7].flags = 0; 	//Note>Lyrics>Lyric Lines>Toggle Overdrive
-			(void) ustrcpy(eof_lyric_line_menu_mark_text, "Re-&Mark\t" CTRL_NAME "+M/X");
+			eof_lyric_line_menu[8].flags = 0; 	//Note>Lyrics>Lyric Lines>Toggle Overdrive
+			(void) ustrzcpy(eof_lyric_line_menu_mark_text, sizeof(eof_lyric_line_menu_mark_text), "Re-&Mark\t" CTRL_NAME "+M/X");
 		}
 		else
 		{
 			eof_lyric_line_menu[1].flags = D_DISABLED;
 			eof_lyric_line_menu[3].flags = D_DISABLED;
 			eof_lyric_line_menu[4].flags = D_DISABLED;
-			eof_lyric_line_menu[7].flags = D_DISABLED;
-			(void) ustrcpy(eof_lyric_line_menu_mark_text, "&Mark\t" CTRL_NAME "+M/X");
+			eof_lyric_line_menu[8].flags = D_DISABLED;
+			(void) ustrzcpy(eof_lyric_line_menu_mark_text, sizeof(eof_lyric_line_menu_mark_text), "&Mark\t" CTRL_NAME "+M/X");
 		}
 
 		/* arpeggio mark/remark */
@@ -1013,13 +1363,13 @@ void eof_prepare_note_menu(void)
 		{
 			eof_arpeggio_menu[1].flags = 0;				//Note>Pro Guitar>Arpeggio>Remove
 			eof_arpeggio_menu[3].flags = 0;				//Note>Pro Guitar>Arpeggio>Edit timing
-			(void) ustrcpy(eof_arpeggio_menu_mark_text, "Re-&Mark");
+			(void) ustrzcpy(eof_arpeggio_menu_mark_text, sizeof(eof_arpeggio_menu_mark_text), "Re-&Mark");
 		}
 		else
 		{
 			eof_arpeggio_menu[1].flags = D_DISABLED;
 			eof_arpeggio_menu[3].flags = D_DISABLED;
-			(void) ustrcpy(eof_arpeggio_menu_mark_text, "&Mark");
+			(void) ustrzcpy(eof_arpeggio_menu_mark_text, sizeof(eof_arpeggio_menu_mark_text), "&Mark");
 		}
 
 		/* handshape mark/remark */
@@ -1028,13 +1378,13 @@ void eof_prepare_note_menu(void)
 		{
 			eof_handshape_menu[1].flags = 0;			//Note>Pro Guitar>Handshape>Remove
 			eof_handshape_menu[3].flags = 0;			//Note>Pro Guitar>Handshape>Edit timing
-			(void) ustrcpy(eof_handshape_menu_mark_text, "Re-&Mark\t" CTRL_NAME "+Shift+H");
+			(void) ustrzcpy(eof_handshape_menu_mark_text, sizeof(eof_handshape_menu_mark_text), "Re-&Mark\t" CTRL_NAME "+Shift+H");
 		}
 		else
 		{
 			eof_handshape_menu[1].flags = D_DISABLED;
 			eof_handshape_menu[3].flags = D_DISABLED;
-			(void) ustrcpy(eof_handshape_menu_mark_text, "&Mark\t" CTRL_NAME "+Shift+H");
+			(void) ustrzcpy(eof_handshape_menu_mark_text, sizeof(eof_handshape_menu_mark_text), "&Mark\t" CTRL_NAME "+Shift+H");
 		}
 
 		/* arpeggio copy from */
@@ -1047,6 +1397,29 @@ void eof_prepare_note_menu(void)
 				eof_menu_arpeggio_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
 		}
+		//For the Rocksmith focus Note>Tremolo>Copy from menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_arpeggio_copy_menu[0].flags = eof_menu_arpeggio_copy_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_arpeggio_copy_menu[1].flags = eof_menu_arpeggio_copy_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_arpeggio_copy_menu[2].flags = eof_menu_arpeggio_copy_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_arpeggio_copy_menu[3].flags = eof_menu_arpeggio_copy_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_arpeggio_copy_menu[4].flags = eof_menu_arpeggio_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
+
+		/* handshape copy from */
+		for(i = 0; i < EOF_TRACKS_MAX; i++)
+		{	//For each track supported by EOF
+			eof_menu_handshape_copy_menu[i].flags = 0;
+
+			if((i + 1 < EOF_TRACKS_MAX) && (!eof_get_num_arpeggios(eof_song, i + 1) || (i + 1 == eof_selected_track) || (!eof_track_is_pro_guitar_track(eof_song, i + 1))))
+			{	//If the track has no arpeggios, is the active track or is not a pro guitar/bass track
+				eof_menu_handshape_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
+			}
+		}
+		//For the Rocksmith focus Note>Rocksmith>Handshape>Copy from menu, replicate the enabled/disabled status for each track entry
+		eof_rs_focus_menu_handshape_copy_menu[0].flags = eof_menu_handshape_copy_menu[7].flags;	//PART REAL_BASS
+		eof_rs_focus_menu_handshape_copy_menu[1].flags = eof_menu_handshape_copy_menu[8].flags;	//PART REAL_GUITAR
+		eof_rs_focus_menu_handshape_copy_menu[2].flags = eof_menu_handshape_copy_menu[10].flags;	//PART REAL_BASS_22
+		eof_rs_focus_menu_handshape_copy_menu[3].flags = eof_menu_handshape_copy_menu[11].flags;	//PART REAL_GUITAR_22
+		eof_rs_focus_menu_handshape_copy_menu[4].flags = eof_menu_handshape_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 		/* star power erase all */
 		if(eof_get_num_star_power_paths(eof_song, eof_selected_track) > 0)
@@ -1098,15 +1471,40 @@ void eof_prepare_note_menu(void)
 			eof_slider_menu[2].flags = D_DISABLED;
 		}
 
+		/* kick drum lane erase all */
+		if(eof_get_num_kick_drum_lanes(eof_song, eof_selected_track) > 0)
+		{	//If there are one or more kick drum lane phrases in the active track
+			eof_kick_drum_lane_menu[2].flags = 0;	//Note>Kick drum lane>Erase All
+		}
+		else
+		{
+			eof_kick_drum_lane_menu[2].flags = D_DISABLED;
+		}
+
 		/* slider copy from */
 		for(i = 0; i < EOF_TRACKS_MAX; i++)
 		{	//For each track supported by EOF
 			eof_menu_slider_copy_menu[i].flags = 0;
 
 			if(!eof_get_num_sliders(eof_song, i + 1) || (i + 1 == eof_selected_track))
-			{	//If the track has no star power phrases or is the active track
+			{	//If the track has no slider phrases or is the active track
 				eof_menu_slider_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 			}
+		}
+
+		/* kick drum lane copy from */
+		for(i = 0; i < EOF_TRACKS_MAX; i++)
+		{	//For each track supported by EOF
+			eof_menu_kick_drum_lane_copy_menu[i].flags = 0;
+
+			if(!eof_get_num_kick_drum_lanes(eof_song, i + 1) || (i + 1 == eof_selected_track))
+			{	//If the track has no kick drum lane phrases or is the active track
+				eof_menu_kick_drum_lane_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
+			}
+		}
+		if(eof_track_is_drum(eof_song, eof_selected_track) && !eof_song->tags->unshare_drum_phrasing)
+		{	//If either drum track is active and their phrases are shared
+			eof_menu_kick_drum_lane_copy_menu[4].flags = eof_menu_kick_drum_lane_copy_menu[12].flags = D_DISABLED;	//Don't allow copying kick power lanes from one to the other
 		}
 
 		/* resnap */
@@ -1157,6 +1555,10 @@ void eof_prepare_note_menu(void)
 			}
 			else
 			{
+				eof_note_lyrics_menu[2].flags = D_DISABLED;
+			}
+			if(eof_note_type_v == 3)
+			{	//HARM3 can't have lyric lines
 				eof_note_lyrics_menu[2].flags = D_DISABLED;
 			}
 
@@ -1213,7 +1615,25 @@ void eof_prepare_note_menu(void)
 				eof_note_simplify_menu[5].flags = D_DISABLED | D_HIDDEN;	//Note>Simplify>Expert+ bass
 			}
 			else
-			{
+			{	//A drum track is active
+				if(!eof_song->tags->unshare_drum_phrasing)
+				{	//If the two drum tracks' phrasing is shared, change the track names in the copy from menus to reflect this by showing "SHARED DRUM PHRASING" instead of the drum tracks' names
+					eof_menu_sp_copy_menu[4].text = eof_menu_sp_copy_menu[12].text = eof_menu_solo_copy_menu[4].text = eof_menu_solo_copy_menu[12].text = eof_menu_kick_drum_lane_copy_menu[4].text = eof_menu_kick_drum_lane_copy_menu[12].text = eof_menu_trill_copy_menu[4].text = eof_menu_trill_copy_menu[12].text = eof_menu_tremolo_copy_menu[4].text = eof_menu_tremolo_copy_menu[12].text = eof_shared_drum_phrasing_string;
+				}
+				else
+				{	//Otherwise show the tracks' normal names
+					eof_menu_sp_copy_menu[4].text = eof_menu_track_names[4];
+					eof_menu_sp_copy_menu[12].text = eof_menu_track_names[12];
+					eof_menu_solo_copy_menu[4].text = eof_menu_track_names[4];
+					eof_menu_solo_copy_menu[12].text = eof_menu_track_names[12];
+					eof_menu_kick_drum_lane_copy_menu[4].text = eof_menu_track_names[4];
+					eof_menu_kick_drum_lane_copy_menu[12].text = eof_menu_track_names[12];
+					eof_menu_trill_copy_menu[4].text = eof_menu_track_names[4];
+					eof_menu_trill_copy_menu[12].text = eof_menu_track_names[12];
+					eof_menu_tremolo_copy_menu[4].text = eof_menu_track_names[4];
+					eof_menu_tremolo_copy_menu[12].text = eof_menu_track_names[12];
+				}
+
 				eof_note_menu[16].flags = 0;
 				eof_note_simplify_menu[2].flags = 0;
 				eof_note_simplify_menu[3].flags = 0;
@@ -1222,38 +1642,38 @@ void eof_prepare_note_menu(void)
 
 				if(eof_selected_track == EOF_TRACK_DRUM_PS)
 				{	//If the PS drum track is active
-					eof_note_drum_menu[9].flags = 0;		//Enable toggle Y note as open hi hat
-					eof_note_drum_menu[10].flags = 0;	//Enable toggle Y note as pedal hi hat
-					eof_note_drum_menu[11].flags = 0;	//Enable toggle Y note as sizzle hi hat
-					eof_note_drum_menu[13].flags = 0;	//Enable mark new Y notes as submenu
-					eof_note_drum_menu[14].flags = 0;	//Enable toggle R note as rim shot
-					eof_note_drum_menu[15].flags = 0;	//Enable remove rim shot status
-					eof_note_drum_menu[16].flags = 0;	//Enable toggle Y cymbal+tom
-					eof_note_drum_menu[17].flags = 0;	//Enable toggle B cymbal+tom
-					eof_note_drum_menu[18].flags = 0;	//Enable toggle G cymbal+tom
+					eof_note_drum_menu[3].flags = 0;		//Enable mark new Y notes as submenu
+					eof_note_drum_menu[4].flags = 0;		//Enable toggle Y cymbal+tom
+					eof_note_drum_menu[5].flags = 0;		//Enable toggle B cymbal+tom
+					eof_note_drum_menu[6].flags = 0;		//Enable toggle G cymbal+tom
+					eof_note_drum_rimshot_menu[0].flags = 0;	//Enable Rimshot>Toggle snare
+					eof_note_drum_rimshot_menu[1].flags = 0;	//Enable Rimshot>Remove snare
+					eof_note_drum_cymbal_menu[6].flags = 0;	//Enable Cymbal>toggle Y note as open hi hat
+					eof_note_drum_cymbal_menu[7].flags = 0;	//Enable Cymbal>toggle Y note as pedal hi hat
+					eof_note_drum_cymbal_menu[8].flags = 0;	//Enable Cymbal>toggle Y note as sizzle hi hat
 				}
 				else
 				{	//Otherwise disable and hide these items
-					eof_note_drum_menu[9].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[10].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[11].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[13].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[14].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[15].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[16].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[17].flags = D_DISABLED | D_HIDDEN;
-					eof_note_drum_menu[18].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_menu[3].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_menu[4].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_menu[5].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_menu[6].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_rimshot_menu[0].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_rimshot_menu[1].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_cymbal_menu[6].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_cymbal_menu[7].flags = D_DISABLED | D_HIDDEN;
+					eof_note_drum_cymbal_menu[8].flags = D_DISABLED | D_HIDDEN;
 				}
 			}
 
 			/* toggle Expert+ bass drum */
 			if((eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR) && (eof_note_type == EOF_NOTE_AMAZING))
 			{	//If the Amazing difficulty of a drum track is active
-				eof_note_drum_menu[6].flags = 0;			//Note>Drum>Toggle Expert+ Bass Drum
+				eof_note_drum_menu[0].flags = 0;			//Note>Drum>Toggle Expert+ Bass Drum
 			}
 			else
 			{
-				eof_note_drum_menu[6].flags = D_DISABLED;
+				eof_note_drum_menu[0].flags = D_DISABLED;
 			}
 
 			/* HOPO */
@@ -1338,13 +1758,13 @@ void eof_prepare_note_menu(void)
 			{
 				eof_trill_menu[1].flags = 0;	//Note>Trill>Remove
 				eof_trill_menu[3].flags = 0;	//Note>Trill>Edit timing
-				(void) ustrcpy(eof_trill_menu_mark_text, "Re-&Mark");
+				(void) ustrzcpy(eof_trill_menu_mark_text, sizeof(eof_trill_menu_mark_text), "Re-&Mark");
 			}
 			else
 			{
 				eof_trill_menu[1].flags = D_DISABLED;
 				eof_trill_menu[3].flags = D_DISABLED;
-				(void) ustrcpy(eof_trill_menu_mark_text, "&Mark");
+				(void) ustrzcpy(eof_trill_menu_mark_text, sizeof(eof_trill_menu_mark_text), "&Mark");
 			}
 
 			/* Trill copy from */
@@ -1357,6 +1777,10 @@ void eof_prepare_note_menu(void)
 					eof_menu_trill_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 				}
 			}
+			if(eof_track_is_drum(eof_song, eof_selected_track) && !eof_song->tags->unshare_drum_phrasing)
+			{	//If either drum track is active and their phrases are shared
+				eof_menu_trill_copy_menu[4].flags = eof_menu_trill_copy_menu[12].flags = D_DISABLED;	//Don't allow copying trills from one to the other
+			}
 
 			/* Tremolo mark/remark */
 			/* edit timing */
@@ -1364,13 +1788,13 @@ void eof_prepare_note_menu(void)
 			{
 				eof_tremolo_menu[1].flags = 0;	//Note>Tremolo>Remove
 				eof_tremolo_menu[3].flags = 0;	//Note>Tremolo>Edit timing
-				(void) ustrcpy(eof_tremolo_menu_mark_text, "Re-&Mark\t" CTRL_NAME "+Shift+O");
+				(void) ustrzcpy(eof_tremolo_menu_mark_text, sizeof(eof_tremolo_menu_mark_text), "Re-&Mark\t" CTRL_NAME "+Shift+O");
 			}
 			else
 			{
 				eof_tremolo_menu[1].flags = D_DISABLED;
 				eof_tremolo_menu[3].flags = D_DISABLED;
-				(void) ustrcpy(eof_tremolo_menu_mark_text, "&Mark\t" CTRL_NAME "+Shift+O");
+				(void) ustrzcpy(eof_tremolo_menu_mark_text, sizeof(eof_tremolo_menu_mark_text), "&Mark\t" CTRL_NAME "+Shift+O");
 			}
 
 			/* Tremolo copy from */
@@ -1383,17 +1807,27 @@ void eof_prepare_note_menu(void)
 					eof_menu_tremolo_copy_menu[i].flags = D_DISABLED;	//Disable the track from the submenu
 				}
 			}
+			if(eof_track_is_drum(eof_song, eof_selected_track) && !eof_song->tags->unshare_drum_phrasing)
+			{	//If either drum track is active and their phrases are shared
+				eof_menu_tremolo_copy_menu[4].flags = eof_menu_tremolo_copy_menu[12].flags = D_DISABLED;	//Don't allow copying tremolos from one to the other
+			}
+			//For the Rocksmith focus Note>Tremolo>Copy from menu, replicate the enabled/disabled status for each track entry
+			eof_rs_focus_menu_tremolo_copy_menu[0].flags = eof_menu_tremolo_copy_menu[7].flags;	//PART REAL_BASS
+			eof_rs_focus_menu_tremolo_copy_menu[1].flags = eof_menu_tremolo_copy_menu[8].flags;	//PART REAL_GUITAR
+			eof_rs_focus_menu_tremolo_copy_menu[2].flags = eof_menu_tremolo_copy_menu[10].flags;	//PART REAL_BASS_22
+			eof_rs_focus_menu_tremolo_copy_menu[3].flags = eof_menu_tremolo_copy_menu[11].flags;	//PART REAL_GUITAR_22
+			eof_rs_focus_menu_tremolo_copy_menu[4].flags = eof_menu_tremolo_copy_menu[13].flags;	//PART REAL_GUITAR_BONUS
 
 			/* Rename Trill and Tremolo menus as necessary for the drum track */
 			if((eof_song->track[eof_selected_track]->track_behavior == EOF_GUITAR_TRACK_BEHAVIOR) || (eof_song->track[eof_selected_track]->track_behavior == EOF_PRO_GUITAR_TRACK_BEHAVIOR) || (eof_song->track[eof_selected_track]->track_behavior == EOF_KEYS_TRACK_BEHAVIOR) || (eof_song->track[eof_selected_track]->track_behavior == EOF_PRO_KEYS_TRACK_BEHAVIOR))
 			{	//If a legacy/pro guitar/bass/keys track is active, set the guitar terminology for trill and tremolo sections
-				(void) ustrcpy(eof_trill_menu_text, "&Trill");
-				(void) ustrcpy(eof_tremolo_menu_text, "Tre&molo");
+				(void) ustrzcpy(eof_trill_menu_text, sizeof(eof_trill_menu_text), "&Trill");
+				(void) ustrzcpy(eof_tremolo_menu_text, sizeof(eof_tremolo_menu_text), "Tre&Molo");
 			}
 			else if(eof_song->track[eof_selected_track]->track_behavior == EOF_DRUM_TRACK_BEHAVIOR)
 			{	//If a legacy drum track is active, set the drum terminology for trill and tremolo sections
-				(void) ustrcpy(eof_trill_menu_text, "Special Drum R&Oll");
-				(void) ustrcpy(eof_tremolo_menu_text, "Drum Rol&L");
+				(void) ustrzcpy(eof_trill_menu_text, sizeof(eof_trill_menu_text), "Special Drum R&Oll");
+				(void) ustrzcpy(eof_tremolo_menu_text, sizeof(eof_tremolo_menu_text), "Drum Rol&L");
 			}
 			else
 			{	//Disable and hide these submenus unless a track that can use them is active
@@ -1411,13 +1845,28 @@ void eof_prepare_note_menu(void)
 			{
 				eof_slider_menu[1].flags = 0;	//Note>Slider>Remove
 				eof_slider_menu[3].flags = 0;	//Note>Slider>Edit timing
-				(void) ustrcpy(eof_slider_menu_mark_text, "Re-&Mark\tShift+S");
+				(void) ustrzcpy(eof_slider_menu_mark_text, sizeof(eof_slider_menu_mark_text), "Re-&Mark\tShift+S");
 			}
 			else
 			{
 				eof_slider_menu[1].flags = D_DISABLED;
 				eof_slider_menu[3].flags = D_DISABLED;
-				(void) ustrcpy(eof_slider_menu_mark_text, "&Mark\tShift+S");
+				(void) ustrzcpy(eof_slider_menu_mark_text, sizeof(eof_slider_menu_mark_text), "&Mark\tShift+S");
+			}
+
+			/* kick drum lane mark/remark */
+			/* edit timing */
+			if(inkickdrumlane)
+			{
+				eof_kick_drum_lane_menu[1].flags = 0;	//Note>Kick drum lane>Remove
+				eof_kick_drum_lane_menu[3].flags = 0;	//Note>Kick drum lane>Edit timing
+				(void) ustrzcpy(eof_kick_drum_lane_menu_mark_text, sizeof(eof_kick_drum_lane_menu_mark_text), "Re-&Mark\tShift+S");
+			}
+			else
+			{
+				eof_kick_drum_lane_menu[1].flags = D_DISABLED;
+				eof_kick_drum_lane_menu[3].flags = D_DISABLED;
+				(void) ustrzcpy(eof_kick_drum_lane_menu_mark_text, sizeof(eof_kick_drum_lane_menu_mark_text), "&Mark\tShift+S");
 			}
 
 			/* Toggle>Purple */
@@ -1484,13 +1933,13 @@ void eof_prepare_note_menu(void)
 
 			if(eof_track_is_ghl_mode(eof_song, eof_selected_track))
 			{	//If GHL mode is enabled
-				eof_note_clone_hero_menu[1].flags = 0;	//Note>Clone Hero>Convert GHL Open
-				eof_note_clone_hero_menu[2].flags = 0;	//Note>Clone Hero>Swap GHL B/W gems
+				eof_note_clone_hero_menu[0].flags = 0;	//Note>Clone Hero>Convert GHL Open
+				eof_note_clone_hero_menu[1].flags = 0;	//Note>Clone Hero>Swap GHL B/W gems
 			}
 			else
 			{
+				eof_note_clone_hero_menu[0].flags = D_DISABLED;
 				eof_note_clone_hero_menu[1].flags = D_DISABLED;
-				eof_note_clone_hero_menu[2].flags = D_DISABLED;
 			}
 		}
 		else
@@ -1506,6 +1955,23 @@ void eof_prepare_note_menu(void)
 		else
 		{
 			eof_note_menu[17].flags = D_DISABLED | D_HIDDEN;
+		}
+
+		if(eof_rocksmith_focus)
+		{	//If non Rocksmith related menu items are to be hidden
+			eof_note_menu[6].flags = D_DISABLED | D_HIDDEN;	//Hide "Note>Solos>"
+			eof_note_menu[7].flags = D_DISABLED | D_HIDDEN;	//Hide "Note>Star power>"
+			eof_note_menu[12].flags = D_DISABLED | D_HIDDEN;	//Hide "Note>Trill>"
+
+			eof_tremolo_menu[4].child = eof_rs_focus_menu_tremolo_copy_menu;		//Replace Note>Tremolo>Copy from with just the pro guitar tracks
+			eof_arpeggio_menu[4].child = eof_rs_focus_menu_arpeggio_copy_menu;		//Replace Note>Pro guitar>Arpeggio>Copy from with just the pro guitar tracks
+			eof_handshape_menu[4].child = eof_rs_focus_menu_handshape_copy_menu;	//Replace Note>Rocksmith>Handshape>Copy from with just the pro guitar tracks
+		}
+		else
+		{
+			eof_tremolo_menu[4].child = eof_rs_focus_menu_tremolo_copy_menu;		//Restore the complete Note>Tremolo>Copy from menu
+			eof_arpeggio_menu[4].child = eof_menu_arpeggio_copy_menu;				//Restore the complete Note>Pro guitar>Arpeggio>Copy from menu
+			eof_handshape_menu[4].child = eof_menu_handshape_copy_menu;			//Restore the complete Note>Rocksmith>Handshape>Copy from menu
 		}
 
 		if(eof_create_filtered_menu(eof_note_menu, eof_filtered_note_menu, EOF_SCRATCH_MENU_SIZE))
@@ -1533,6 +1999,16 @@ void eof_prepare_note_menu(void)
 		else
 		{	//Otherwise use the unabridged Note>Simplify menu
 			eof_note_menu[24].child = eof_note_simplify_menu;
+		}
+
+		/* Note>Name>Rename based on lane makeup */
+		if(eof_track_is_legacy_track(eof_song, eof_selected_track))
+		{	//If a legacy track is active
+			eof_note_name_menu[1].flags = 0;
+		}
+		else
+		{
+			eof_note_name_menu[1].flags = D_DISABLED;
 		}
 	}//if(eof_song && eof_song_loaded)
 }
@@ -1759,7 +2235,8 @@ int eof_menu_note_pitched_transpose(int dir, char option)
 	unsigned long notectr, stringctr, targetstring, bitmask;
 	EOF_PRO_GUITAR_TRACK *tp;
 	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
-	unsigned char pitchmask, pitches[6] = {0}, stringpitch, note, ghost;
+	unsigned char pitchmask, pitches[6] = {0}, stringpitch, note, ghost, before;
+	int fret_diff = 0;
 	char warned = 0;
 
 	if(dir > 1)
@@ -1807,23 +2284,39 @@ int eof_menu_note_pitched_transpose(int dir, char option)
 				if(targetstring >= tp->numstrings)
 					continue;	//If transposing up and this is the highest string, skip it
 
+				//Transpose the note
 				if(pitchmask & bitmask)
 				{	//If this string has a pitch to transpose
-					mutestatus = tp->pgnote[notectr]->frets[stringctr] & 0x80;	//Retain the string mute status if present
+					mutestatus = tp->note[notectr]->frets[stringctr] & 0x80;	//Retain the string mute status if present
+					before = tp->note[notectr]->frets[stringctr] & 0x7F;		//Remember the original fret used for this note (masking out the mute status)
 					stringpitch =  tp->tuning[targetstring] + eof_lookup_default_string_tuning_absolute(tp, eof_selected_track, targetstring) + tp->capo;	//Determine the pitch of the string the note pitch will transpose to
 					if(stringpitch > pitches[stringctr])
 						return 0;	//Logic error
 					newfrets[targetstring] = pitches[stringctr] - stringpitch;
+					fret_diff = newfrets[targetstring] - before;	//Track how many frets the note changed
 					newfrets[targetstring] |= mutestatus;	//Reapply the string mute status if applicable
 					if(newfrets[targetstring] > tp->numfrets)
 						return 0;	//Logic error
 				}
 				else
 				{	//There is no pitch (ie. this string isn't used, or is a ghosted or string muted gem)
-					newfrets[targetstring] = tp->pgnote[notectr]->frets[stringctr];	//Retain the string's existing fret value and transpose it up/down one string
+					newfrets[targetstring] = tp->note[notectr]->frets[stringctr];	//Retain the string's existing fret value and transpose it up/down one string
 				}
 			}
-			memcpy(tp->pgnote[notectr]->frets, newfrets, sizeof(newfrets));
+			memcpy(tp->note[notectr]->frets, newfrets, sizeof(newfrets));
+
+			//Transpose the note's slide end position if applicable
+			if(eof_adjust_note_slide(tp, notectr, fret_diff) < 0)
+			{	//If the slide note failed to be adjusted
+				if(!eof_suppress_pitched_transpose_warning && !warned)
+				{
+					if(alert("At least one selected note's slide could not pitch transpose", "", "They will be highlighted.", "OK", "Don't warn me", 0, 0) == 2)
+					{	//If user opts opts to suppress this warning
+						eof_suppress_pitched_transpose_warning = 1;
+					}
+					warned = 1;
+				}
+			}
 
 			//Transpose the note bitmask
 			if(dir < 0)
@@ -2080,7 +2573,6 @@ int eof_menu_note_delete_logic(int delete_fhps)
 	}
 	(void) eof_menu_edit_deselect_all();	//Clear selection data
 	eof_track_fixup_notes(eof_song, eof_selected_track, 0);
-	eof_reset_lyric_preview_lines();
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);
 	eof_determine_phrase_status(eof_song, eof_selected_track);
 
@@ -2833,6 +3325,189 @@ int eof_menu_note_clear_orange(void)
 	return 1;
 }
 
+int eof_menu_note_toggle_rimshot_mask(unsigned char mask)
+{
+	unsigned long i;
+	unsigned char undo_made = 0, rimshot, notemask;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			notemask = eof_get_note_note(eof_song, eof_selected_track, i);
+			if(notemask & mask)
+			{	//If the note has a gem on the specified lane
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				rimshot = eof_get_note_rimshot(eof_song, eof_selected_track, i);
+				rimshot ^= mask;
+				rimshot &= notemask;	//Restrict the rimshot bitmask to only the lanes currently in use for this note
+				eof_set_note_rimshot(eof_song, eof_selected_track, i, rimshot);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_rimshot_lane(unsigned int lanenum)
+{
+	return eof_menu_note_toggle_rimshot_mask(1 << (lanenum - 1));
+}
+
+int eof_menu_note_toggle_rimshot_green(void)
+{
+	return eof_menu_note_toggle_rimshot_lane(1);
+}
+
+int eof_menu_note_toggle_rimshot_red(void)
+{
+	return eof_menu_note_toggle_rimshot_lane(2);
+}
+
+int eof_menu_note_toggle_rimshot_yellow(void)
+{
+	return eof_menu_note_toggle_rimshot_lane(3);
+}
+
+int eof_menu_note_toggle_rimshot_blue(void)
+{
+	return eof_menu_note_toggle_rimshot_lane(4);
+}
+
+int eof_menu_note_toggle_rimshot_purple(void)
+{
+	return eof_menu_note_toggle_rimshot_lane(5);
+}
+
+int eof_menu_note_toggle_rimshot_orange(void)
+{
+	return eof_menu_note_toggle_rimshot_lane(6);
+}
+
+int eof_menu_note_toggle_rimshot_all(void)
+{
+	return eof_menu_note_toggle_rimshot_mask(0xFF);
+}
+
+int eof_menu_note_clear_rimshot_lane(unsigned int lanenum)
+{
+	unsigned long i;
+	unsigned char rimshot, mask, undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if((eof_count_track_lanes(eof_song, eof_selected_track) < lanenum) || !lanenum)
+	{
+		return 1;	//Don't do anything if the specified lane number is higher than the number the active track contains or if it is otherwise invalid
+	}
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	mask = 1 << (lanenum - 1);
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			rimshot = eof_get_note_rimshot(eof_song, eof_selected_track, i);
+			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (rimshot & mask))
+			{	//If the note has a gem on the specified lane and it is a rimshot gem
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				rimshot &= ~mask;
+				eof_set_note_rimshot(eof_song, eof_selected_track, i, rimshot);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_clear_rimshot_green(void)
+{
+	return eof_menu_note_clear_rimshot_lane(1);
+}
+
+int eof_menu_note_clear_rimshot_red(void)
+{
+	return eof_menu_note_clear_rimshot_lane(2);
+}
+
+int eof_menu_note_clear_rimshot_yellow(void)
+{
+	return eof_menu_note_clear_rimshot_lane(3);
+}
+
+int eof_menu_note_clear_rimshot_blue(void)
+{
+	return eof_menu_note_clear_rimshot_lane(4);
+}
+
+int eof_menu_note_clear_rimshot_purple(void)
+{
+	return eof_menu_note_clear_rimshot_lane(5);
+}
+
+int eof_menu_note_clear_rimshot_orange(void)
+{
+	return eof_menu_note_clear_rimshot_lane(6);
+}
+
+int eof_menu_note_clear_rimshot_all(void)
+{
+	unsigned long i;
+	unsigned char undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			if(eof_get_note_rimshot(eof_song, eof_selected_track, i))
+			{	//If this note has any rimshot gems
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				eof_set_note_rimshot(eof_song, eof_selected_track, i, 0);	//Clear the accent mask
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
 int eof_menu_note_toggle_accent_mask(unsigned char mask)
 {
 	unsigned long i;
@@ -2926,14 +3601,14 @@ int eof_menu_note_clear_accent_lane(unsigned int lanenum)
 		return 1;
 	}
 
+	mask = 1 << (lanenum - 1);
 	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
 	{	//For each note in the active track
 		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
 		{	//If the note is in the active instrument difficulty and is selected
 			accent = eof_get_note_accent(eof_song, eof_selected_track, i);
-			mask = 1 << (lanenum - 1);
 			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (accent & mask))
-			{	//If the note has a gem on the specified lane and it is accented
+			{	//If the note has a gem on the specified lane and it is an accent gem
 				if(!undo_made)
 				{	//If an undo state hasn't been made yet
 					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
@@ -2998,7 +3673,7 @@ int eof_menu_note_clear_accent_all(void)
 		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
 		{	//If the note is in the active instrument difficulty and is selected
 			if(eof_get_note_accent(eof_song, eof_selected_track, i))
-			{	//If this note has accent status
+			{	//If this note has any accent gems
 				if(!undo_made)
 				{	//If an undo state hasn't been made yet
 					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
@@ -3109,14 +3784,14 @@ int eof_menu_note_clear_ghost_lane(unsigned int lanenum)
 		return 1;
 	}
 
+	mask = 1 << (lanenum - 1);
 	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
 	{	//For each note in the active track
 		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
 		{	//If the note is in the active instrument difficulty and is selected
 			ghost = eof_get_note_ghost(eof_song, eof_selected_track, i);
-			mask = 1 << (lanenum - 1);
 			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (ghost & mask))
-			{	//If the note has a gem on the specified lane and it is ghosted
+			{	//If the note has a gem on the specified lane and it is a ghost gem
 				if(!undo_made)
 				{	//If an undo state hasn't been made yet
 					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
@@ -3181,13 +3856,816 @@ int eof_menu_note_clear_ghost_all(void)
 		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
 		{	//If the note is in the active instrument difficulty and is selected
 			if(eof_get_note_ghost(eof_song, eof_selected_track, i))
-			{	//If this note has ghost status
+			{	//If this note has any ghost gems
 				if(!undo_made)
 				{	//If an undo state hasn't been made yet
 					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 					undo_made = 1;
 				}
 				eof_set_note_ghost(eof_song, eof_selected_track, i, 0);	//Clear the ghost bitmask
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_flam_mask_logic(unsigned char mask, char type)
+{
+	unsigned long i, flags;
+	unsigned char undo_made = 0, flam, notemask;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			notemask = eof_get_note_note(eof_song, eof_selected_track, i);
+			if(notemask & mask)
+			{	//If the note has a gem applicable to the specified mask
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				flam = eof_get_note_flam(eof_song, eof_selected_track, i);
+				flam ^= mask;
+				flam &= notemask;	//Restrict the flam bitmask to only the lanes currently in use for this note
+				eof_set_note_flam(eof_song, eof_selected_track, i, flam);
+
+				//Update flat flam status accordingly
+				flags = eof_get_note_flags(eof_song, eof_selected_track, i);
+				if(flam && type)
+				{	//If there are any flam gems set, and the calling function wanted the note to be a flat flam
+					flags |= EOF_DRUM_NOTE_FLAG_FLAT_FLAM;	//Set the flat flam status
+				}
+				else
+				{	//There are no flam gems set anymore, or the calling function wanted to set the note to be a normal flam
+					flags &= ~EOF_DRUM_NOTE_FLAG_FLAT_FLAM;	//Clear the flat flam status
+				}
+				eof_set_note_flags(eof_song, eof_selected_track, i, flags);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_flat_flam_mask(unsigned char mask)
+{
+	return eof_menu_note_toggle_flam_mask_logic(mask, 1);
+}
+
+int eof_menu_note_toggle_flat_flam_lane(unsigned int lanenum)
+{
+	return eof_menu_note_toggle_flat_flam_mask(1 << (lanenum - 1));
+}
+
+int eof_menu_note_toggle_flat_flam_green(void)
+{
+	return eof_menu_note_toggle_flat_flam_lane(1);
+}
+
+int eof_menu_note_toggle_flat_flam_red(void)
+{
+	return eof_menu_note_toggle_flat_flam_lane(2);
+}
+
+int eof_menu_note_toggle_flat_flam_yellow(void)
+{
+	return eof_menu_note_toggle_flat_flam_lane(3);
+}
+
+int eof_menu_note_toggle_flat_flam_blue(void)
+{
+	return eof_menu_note_toggle_flat_flam_lane(4);
+}
+
+int eof_menu_note_toggle_flat_flam_purple(void)
+{
+	return eof_menu_note_toggle_flat_flam_lane(5);
+}
+
+int eof_menu_note_toggle_flat_flam_orange(void)
+{
+	return eof_menu_note_toggle_flat_flam_lane(6);
+}
+
+int eof_menu_note_toggle_flat_flam_all(void)
+{
+	return eof_menu_note_toggle_flat_flam_mask(0xFF);
+}
+
+int eof_menu_note_toggle_flam_mask(unsigned char mask)
+{
+	return eof_menu_note_toggle_flam_mask_logic(mask, 0);
+}
+
+int eof_menu_note_toggle_flam_lane(unsigned int lanenum)
+{
+	return eof_menu_note_toggle_flam_mask(1 << (lanenum - 1));
+}
+
+int eof_menu_note_toggle_flam_green(void)
+{
+	return eof_menu_note_toggle_flam_lane(1);
+}
+
+int eof_menu_note_toggle_flam_red(void)
+{
+	return eof_menu_note_toggle_flam_lane(2);
+}
+
+int eof_menu_note_toggle_flam_yellow(void)
+{
+	return eof_menu_note_toggle_flam_lane(3);
+}
+
+int eof_menu_note_toggle_flam_blue(void)
+{
+	return eof_menu_note_toggle_flam_lane(4);
+}
+
+int eof_menu_note_toggle_flam_purple(void)
+{
+	return eof_menu_note_toggle_flam_lane(5);
+}
+
+int eof_menu_note_toggle_flam_orange(void)
+{
+	return eof_menu_note_toggle_flam_lane(6);
+}
+
+int eof_menu_note_toggle_flam_all(void)
+{
+	return eof_menu_note_toggle_flam_mask(0xFF);
+}
+
+int eof_menu_note_clear_flam_lane(unsigned int lanenum)
+{
+	unsigned long i;
+	unsigned char flam, mask, undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if((eof_count_track_lanes(eof_song, eof_selected_track) < lanenum) || !lanenum)
+	{
+		return 1;	//Don't do anything if the specified lane number is higher than the number the active track contains or if it is otherwise invalid
+	}
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	mask = 1 << (lanenum - 1);
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			flam = eof_get_note_flam(eof_song, eof_selected_track, i);
+			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (flam & mask))
+			{	//If the note has a gem on the specified lane and it is a flam gem
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				flam &= ~mask;
+				eof_set_note_flam(eof_song, eof_selected_track, i, flam);
+				if(!flam)
+				{	//If there are no flam bits set anymore for this note
+					unsigned long flags = eof_get_note_flags(eof_song, eof_selected_track, i);
+					flags &= ~EOF_DRUM_NOTE_FLAG_FLAT_FLAM;	//Clear the flat flam status
+					eof_set_note_flags(eof_song, eof_selected_track, i, flags);
+				}
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_clear_flam_green(void)
+{
+	return eof_menu_note_clear_flam_lane(1);
+}
+
+int eof_menu_note_clear_flam_red(void)
+{
+	return eof_menu_note_clear_flam_lane(2);
+}
+
+int eof_menu_note_clear_flam_yellow(void)
+{
+	return eof_menu_note_clear_flam_lane(3);
+}
+
+int eof_menu_note_clear_flam_blue(void)
+{
+	return eof_menu_note_clear_flam_lane(4);
+}
+
+int eof_menu_note_clear_flam_purple(void)
+{
+	return eof_menu_note_clear_flam_lane(5);
+}
+
+int eof_menu_note_clear_flam_orange(void)
+{
+	return eof_menu_note_clear_flam_lane(6);
+}
+
+int eof_menu_note_clear_flam_all(void)
+{
+	unsigned long i, flags;
+	unsigned char undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			if(eof_get_note_flam(eof_song, eof_selected_track, i))
+			{	//If this note has any flam gems
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				eof_set_note_flam(eof_song, eof_selected_track, i, 0);	//Clear the flam bitmask
+				flags = eof_get_note_flags(eof_song, eof_selected_track, i);
+				flags &= ~EOF_DRUM_NOTE_FLAG_FLAT_FLAM;		//Clear the flat flam status
+				eof_set_note_flags(eof_song, eof_selected_track, i, flags);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_crossstick_mask(unsigned char mask)
+{
+	unsigned long i;
+	unsigned char undo_made = 0, crossstick, notemask;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			notemask = eof_get_note_note(eof_song, eof_selected_track, i);
+			if(notemask & mask)
+			{	//If the note has a gem applicable to the specified mask
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				crossstick = eof_get_note_crossstick(eof_song, eof_selected_track, i);
+				crossstick ^= mask;
+				crossstick &= notemask;	//Restrict the cross stick bitmask to only the lanes currently in use for this note
+				eof_set_note_crossstick(eof_song, eof_selected_track, i, crossstick);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_crossstick_lane(unsigned int lanenum)
+{
+	return eof_menu_note_toggle_crossstick_mask(1 << (lanenum - 1));
+}
+
+int eof_menu_note_toggle_crossstick_green(void)
+{
+	return eof_menu_note_toggle_crossstick_lane(1);
+}
+
+int eof_menu_note_toggle_crossstick_red(void)
+{
+	return eof_menu_note_toggle_crossstick_lane(2);
+}
+
+int eof_menu_note_toggle_crossstick_yellow(void)
+{
+	return eof_menu_note_toggle_crossstick_lane(3);
+}
+
+int eof_menu_note_toggle_crossstick_blue(void)
+{
+	return eof_menu_note_toggle_crossstick_lane(4);
+}
+
+int eof_menu_note_toggle_crossstick_purple(void)
+{
+	return eof_menu_note_toggle_crossstick_lane(5);
+}
+
+int eof_menu_note_toggle_crossstick_orange(void)
+{
+	return eof_menu_note_toggle_crossstick_lane(6);
+}
+
+int eof_menu_note_toggle_crossstick_all(void)
+{
+	return eof_menu_note_toggle_crossstick_mask(0xFF);
+}
+
+int eof_menu_note_clear_crossstick_lane(unsigned int lanenum)
+{
+	unsigned long i;
+	unsigned char crossstick, mask, undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if((eof_count_track_lanes(eof_song, eof_selected_track) < lanenum) || !lanenum)
+	{
+		return 1;	//Don't do anything if the specified lane number is higher than the number the active track contains or if it is otherwise invalid
+	}
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	mask = 1 << (lanenum - 1);
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			crossstick = eof_get_note_crossstick(eof_song, eof_selected_track, i);
+			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (crossstick & mask))
+			{	//If the note has a gem on the specified lane and it is a cross stick gem
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				crossstick &= ~mask;
+				eof_set_note_crossstick(eof_song, eof_selected_track, i, crossstick);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_clear_crossstick_green(void)
+{
+	return eof_menu_note_clear_crossstick_lane(1);
+}
+
+int eof_menu_note_clear_crossstick_red(void)
+{
+	return eof_menu_note_clear_crossstick_lane(2);
+}
+
+int eof_menu_note_clear_crossstick_yellow(void)
+{
+	return eof_menu_note_clear_crossstick_lane(3);
+}
+
+int eof_menu_note_clear_crossstick_blue(void)
+{
+	return eof_menu_note_clear_crossstick_lane(4);
+}
+
+int eof_menu_note_clear_crossstick_purple(void)
+{
+	return eof_menu_note_clear_crossstick_lane(5);
+}
+
+int eof_menu_note_clear_crossstick_orange(void)
+{
+	return eof_menu_note_clear_crossstick_lane(6);
+}
+
+int eof_menu_note_clear_crossstick_all(void)
+{
+	unsigned long i;
+	unsigned char undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			if(eof_get_note_crossstick(eof_song, eof_selected_track, i))
+			{	//If this note has any cross stick gems
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				eof_set_note_crossstick(eof_song, eof_selected_track, i, 0);	//Clear the cross stick bitmask
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_bellzone_mask(unsigned char mask)
+{
+	unsigned long i;
+	unsigned char undo_made = 0, bellzone, notemask;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			notemask = eof_get_note_note(eof_song, eof_selected_track, i);
+			if(notemask & mask)
+			{	//If the note has a gem applicable to the specified mask
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				bellzone = eof_get_note_bellzone(eof_song, eof_selected_track, i);
+				bellzone ^= mask;
+				bellzone &= notemask;	//Restrict the bellzone bitmask to only the lanes currently in use for this note
+				eof_set_note_bellzone(eof_song, eof_selected_track, i, bellzone);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_bellzone_lane(unsigned int lanenum)
+{
+	return eof_menu_note_toggle_bellzone_mask(1 << (lanenum - 1));
+}
+
+int eof_menu_note_toggle_bellzone_green(void)
+{
+	return eof_menu_note_toggle_bellzone_lane(1);
+}
+
+int eof_menu_note_toggle_bellzone_red(void)
+{
+	return eof_menu_note_toggle_bellzone_lane(2);
+}
+
+int eof_menu_note_toggle_bellzone_yellow(void)
+{
+	return eof_menu_note_toggle_bellzone_lane(3);
+}
+
+int eof_menu_note_toggle_bellzone_blue(void)
+{
+	return eof_menu_note_toggle_bellzone_lane(4);
+}
+
+int eof_menu_note_toggle_bellzone_purple(void)
+{
+	return eof_menu_note_toggle_bellzone_lane(5);
+}
+
+int eof_menu_note_toggle_bellzone_orange(void)
+{
+	return eof_menu_note_toggle_bellzone_lane(6);
+}
+
+int eof_menu_note_toggle_bellzone_all(void)
+{
+	return eof_menu_note_toggle_bellzone_mask(0xFF);
+}
+
+int eof_menu_note_clear_bellzone_lane(unsigned int lanenum)
+{
+	unsigned long i;
+	unsigned char bellzone, mask, undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if((eof_count_track_lanes(eof_song, eof_selected_track) < lanenum) || !lanenum)
+	{
+		return 1;	//Don't do anything if the specified lane number is higher than the number the active track contains or if it is otherwise invalid
+	}
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	mask = 1 << (lanenum - 1);
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			bellzone = eof_get_note_bellzone(eof_song, eof_selected_track, i);
+			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (bellzone & mask))
+			{	//If the note has a gem on the specified lane and it is a bell zone gem
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				bellzone &= ~mask;
+				eof_set_note_bellzone(eof_song, eof_selected_track, i, bellzone);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_clear_bellzone_green(void)
+{
+	return eof_menu_note_clear_bellzone_lane(1);
+}
+
+int eof_menu_note_clear_bellzone_red(void)
+{
+	return eof_menu_note_clear_bellzone_lane(2);
+}
+
+int eof_menu_note_clear_bellzone_yellow(void)
+{
+	return eof_menu_note_clear_bellzone_lane(3);
+}
+
+int eof_menu_note_clear_bellzone_blue(void)
+{
+	return eof_menu_note_clear_bellzone_lane(4);
+}
+
+int eof_menu_note_clear_bellzone_purple(void)
+{
+	return eof_menu_note_clear_bellzone_lane(5);
+}
+
+int eof_menu_note_clear_bellzone_orange(void)
+{
+	return eof_menu_note_clear_bellzone_lane(6);
+}
+
+int eof_menu_note_clear_bellzone_all(void)
+{
+	unsigned long i;
+	unsigned char undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			if(eof_get_note_bellzone(eof_song, eof_selected_track, i))
+			{	//If this note has any bell zone gems
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				eof_set_note_bellzone(eof_song, eof_selected_track, i, 0);	//Clear the bellzone bitmask
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_edgezone_mask(unsigned char mask)
+{
+	unsigned long i;
+	unsigned char undo_made = 0, edgezone, notemask;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			notemask = eof_get_note_note(eof_song, eof_selected_track, i);
+			if(notemask & mask)
+			{	//If the note has a gem applicable to the specified mask
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				edgezone = eof_get_note_edgezone(eof_song, eof_selected_track, i);
+				edgezone ^= mask;
+				edgezone &= notemask;	//Restrict the edgezone bitmask to only the lanes currently in use for this note
+				eof_set_note_edgezone(eof_song, eof_selected_track, i, edgezone);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_toggle_edgezone_lane(unsigned int lanenum)
+{
+	return eof_menu_note_toggle_edgezone_mask(1 << (lanenum - 1));
+}
+
+int eof_menu_note_toggle_edgezone_green(void)
+{
+	return eof_menu_note_toggle_edgezone_lane(1);
+}
+
+int eof_menu_note_toggle_edgezone_red(void)
+{
+	return eof_menu_note_toggle_edgezone_lane(2);
+}
+
+int eof_menu_note_toggle_edgezone_yellow(void)
+{
+	return eof_menu_note_toggle_edgezone_lane(3);
+}
+
+int eof_menu_note_toggle_edgezone_blue(void)
+{
+	return eof_menu_note_toggle_edgezone_lane(4);
+}
+
+int eof_menu_note_toggle_edgezone_purple(void)
+{
+	return eof_menu_note_toggle_edgezone_lane(5);
+}
+
+int eof_menu_note_toggle_edgezone_orange(void)
+{
+	return eof_menu_note_toggle_edgezone_lane(6);
+}
+
+int eof_menu_note_toggle_edgezone_all(void)
+{
+	return eof_menu_note_toggle_edgezone_mask(0xFF);
+}
+
+int eof_menu_note_clear_edgezone_lane(unsigned int lanenum)
+{
+	unsigned long i;
+	unsigned char edgezone, mask, undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if((eof_count_track_lanes(eof_song, eof_selected_track) < lanenum) || !lanenum)
+	{
+		return 1;	//Don't do anything if the specified lane number is higher than the number the active track contains or if it is otherwise invalid
+	}
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	mask = 1 << (lanenum - 1);
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			edgezone = eof_get_note_edgezone(eof_song, eof_selected_track, i);
+			if((eof_get_note_note(eof_song, eof_selected_track, i) & mask) && (edgezone & mask))
+			{	//If the note has a gem on the specified lane and it is an edge zone gem
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				edgezone &= ~mask;
+				eof_set_note_edgezone(eof_song, eof_selected_track, i, edgezone);
+			}
+		}
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
+int eof_menu_note_clear_edgezone_green(void)
+{
+	return eof_menu_note_clear_edgezone_lane(1);
+}
+
+int eof_menu_note_clear_edgezone_red(void)
+{
+	return eof_menu_note_clear_edgezone_lane(2);
+}
+
+int eof_menu_note_clear_edgezone_yellow(void)
+{
+	return eof_menu_note_clear_edgezone_lane(3);
+}
+
+int eof_menu_note_clear_edgezone_blue(void)
+{
+	return eof_menu_note_clear_edgezone_lane(4);
+}
+
+int eof_menu_note_clear_edgezone_purple(void)
+{
+	return eof_menu_note_clear_edgezone_lane(5);
+}
+
+int eof_menu_note_clear_edgezone_orange(void)
+{
+	return eof_menu_note_clear_edgezone_lane(6);
+}
+
+int eof_menu_note_clear_edgezone_all(void)
+{
+	unsigned long i;
+	unsigned char undo_made = 0;
+	int note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+
+	if(eof_count_selected_and_unselected_notes(NULL) == 0)
+	{
+		return 1;
+	}
+
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is in the active instrument difficulty and is selected
+			if(eof_get_note_edgezone(eof_song, eof_selected_track, i))
+			{	//If this note has any edge zone gems
+				if(!undo_made)
+				{	//If an undo state hasn't been made yet
+					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+					undo_made = 1;
+				}
+				eof_set_note_edgezone(eof_song, eof_selected_track, i, 0);	//Clear the ghost bitmask
 			}
 		}
 	}
@@ -3409,16 +4887,15 @@ int eof_menu_note_toggle_rb3_cymbal_green_logic(int function, char *undo_made)
 		}
 		else
 		{	//Toggle green tom/cymbal combo status
-			if(tp->note[i]->flags & EOF_DRUM_NOTE_FLAG_G_CYMBAL)
-			{	//If this note is already a cymbal
-				if(!*undo_made)
-				{	//If an undo state hasn't been made yet
-					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-					*undo_made = 1;
-				}
-				tp->note[i]->flags ^= EOF_DRUM_NOTE_FLAG_G_COMBO;						//Toggle the green tom/cymbal combo flag on this note only
-				u = 1;
+			if(!*undo_made)
+			{	//If an undo state hasn't been made yet
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				*undo_made = 1;
 			}
+			tp->note[i]->flags ^= EOF_DRUM_NOTE_FLAG_G_COMBO;				//Toggle the green tom/cymbal combo flag on this note only
+			if(!(tp->note[i]->flags & EOF_DRUM_NOTE_FLAG_G_CYMBAL))
+				tp->note[i]->flags |= EOF_DRUM_NOTE_FLAG_G_CYMBAL;			//If this note wasn't a cymbal yet, make it one
+			u = 1;
 		}
 	}
 	if(u)
@@ -3480,16 +4957,15 @@ int eof_menu_note_toggle_rb3_cymbal_yellow_logic(int function, char *undo_made)
 		}
 		else
 		{	//Toggle yellow tom/cymbal combo status
-			if(tp->note[i]->flags & EOF_DRUM_NOTE_FLAG_Y_CYMBAL)
-			{	//If this note is already a cymbal
-				if(!*undo_made)
-				{	//If an undo state hasn't been made yet
-					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-					*undo_made = 1;
-				}
-				tp->note[i]->flags ^= EOF_DRUM_NOTE_FLAG_Y_COMBO;					//Toggle the yellow tom/cymbal combo flag on this note only
-				u = 1;
+			if(!*undo_made)
+			{	//If an undo state hasn't been made yet
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				*undo_made = 1;
 			}
+			tp->note[i]->flags ^= EOF_DRUM_NOTE_FLAG_Y_COMBO;				//Toggle the yellow tom/cymbal combo flag on this note only
+			if(!(tp->note[i]->flags & EOF_DRUM_NOTE_FLAG_Y_CYMBAL))
+				tp->note[i]->flags |= EOF_DRUM_NOTE_FLAG_Y_CYMBAL;			//If this note wasn't a cymbal yet, make it one
+			u = 1;
 		}
 	}
 	if(u)
@@ -3551,16 +5027,16 @@ int eof_menu_note_toggle_rb3_cymbal_blue_logic(int function, char *undo_made)
 		}
 		else
 		{	//Toggle blue tom/cymbal combo status
-			if(tp->note[i]->flags & EOF_DRUM_NOTE_FLAG_B_CYMBAL)
-			{	//If this note is already a cymbal
-				if(!*undo_made)
-				{	//If an undo state hasn't been made yet
-					eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-					*undo_made = 1;
-				}
-				tp->note[i]->flags ^= EOF_DRUM_NOTE_FLAG_B_COMBO;					//Toggle the blue tom/cymbal combo flag on this note only
-				u = 1;
+			if(!*undo_made)
+			{	//If an undo state hasn't been made yet
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				*undo_made = 1;
 			}
+			tp->note[i]->flags ^= EOF_DRUM_NOTE_FLAG_B_COMBO;				//Toggle the blue tom/cymbal combo flag on this note only
+			if(!(tp->note[i]->flags & EOF_DRUM_NOTE_FLAG_B_CYMBAL))
+				tp->note[i]->flags |= EOF_DRUM_NOTE_FLAG_B_CYMBAL;			//If this note wasn't a cymbal yet, make it one
+
+			u = 1;
 		}
 	}
 	if(u)
@@ -3645,12 +5121,12 @@ int eof_menu_note_default_cymbal(void)
 	if(eof_mark_drums_as_cymbal)
 	{
 		eof_mark_drums_as_cymbal = 0;
-		eof_note_drum_menu[5].flags = 0;
+		eof_note_drum_cymbal_menu[5].flags = 0;
 	}
 	else
 	{
 		eof_mark_drums_as_cymbal = 1;
-		eof_note_drum_menu[5].flags = D_SELECTED;
+		eof_note_drum_cymbal_menu[5].flags = D_SELECTED;
 	}
 	return 1;
 }
@@ -3660,12 +5136,12 @@ int eof_menu_note_default_double_bass(void)
 	if(eof_mark_drums_as_double_bass)
 	{
 		eof_mark_drums_as_double_bass = 0;
-		eof_note_drum_menu[8].flags = 0;
+		eof_note_drum_menu[2].flags = 0;
 	}
 	else
 	{
 		eof_mark_drums_as_double_bass = 1;
-		eof_note_drum_menu[8].flags = D_SELECTED;
+		eof_note_drum_menu[2].flags = D_SELECTED;
 	}
 	return 1;
 }
@@ -3803,7 +5279,7 @@ int eof_menu_split_lyric(void)
 	eof_render();
 	eof_color_dialog(eof_split_lyric_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_split_lyric_dialog);
-	(void) ustrcpy(eof_etext, eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text);
 	if(eof_popup_dialog(eof_split_lyric_dialog, 2) == 3)
 	{	//User clicked OK
 		if(strchr(eof_etext, ' ') && eof_check_string(eof_etext))
@@ -3815,7 +5291,7 @@ int eof_menu_split_lyric(void)
 				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 				undo_made = 1;
 			}
-			(void) ustrcpy(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text, eof_etext);
+			(void) ustrzcpy(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text, sizeof(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text), eof_etext);
 			eof_split_lyric(eof_selection.current, undo_made);
 		}
 	}
@@ -3901,7 +5377,8 @@ int eof_menu_solo_edit_timing(void)
 				end = phraseptr->end_pos;
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit solo");	//Set the title of the dialog
-			return eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -3983,7 +5460,8 @@ int eof_menu_sp_edit_timing(void)
 				end = phraseptr->end_pos;
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit star power");	//Set the title of the dialog
-			return eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -3996,9 +5474,12 @@ int eof_menu_sp_edit_timing(void)
 
 int eof_menu_lyric_line_mark(void)
 {
-	int retval = eof_menu_section_mark(EOF_LYRIC_PHRASE_SECTION);
+	int retval;
 
-	eof_reset_lyric_preview_lines();
+	if(eof_note_type_v == 3)
+		return 1;	//Do not allow marking lyric lines in HARM3, which is against Rock Band authoring style
+
+	retval = eof_menu_section_mark(EOF_LYRIC_PHRASE_SECTION);
 
 	///DEBUG
 	eof_check_and_log_lyric_line_errors(eof_song, 0);
@@ -4017,13 +5498,16 @@ int eof_menu_lyric_line_unmark_logic(int make_undo)
 
 	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
 	for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-	{
+	{	//For each lyric
 		if((eof_selection.track == EOF_TRACK_VOCALS) && eof_selection.multi[i])
-		{
+		{	//If the lyric is selected
 			for(j = 0; j < eof_song->vocal_track[tracknum]->lines; j++)
-			{
+			{	//For each lyric line
+				if(eof_song->vocal_track[tracknum]->lyric[i]->type != eof_song->vocal_track[tracknum]->line[j].difficulty)
+					continue;	//If the lyric line isn't in the same vocal set, skip it
+
 				if((eof_song->vocal_track[tracknum]->lyric[i]->pos >= eof_song->vocal_track[tracknum]->line[j].start_pos) && (eof_song->vocal_track[tracknum]->lyric[i]->pos <= eof_song->vocal_track[tracknum]->line[j].end_pos))
-				{
+				{	//If the lyric is within the lyric line
 					if(make_undo)
 					{	//If the calling function wanted to make an undo state
 						eof_prepare_undo(EOF_UNDO_TYPE_NONE);
@@ -4034,7 +5518,6 @@ int eof_menu_lyric_line_unmark_logic(int make_undo)
 			}
 		}
 	}
-	eof_reset_lyric_preview_lines();
 	if(note_selection_updated)
 	{	//If the note selection was originally empty and was dynamically updated
 		(void) eof_menu_edit_deselect_all();	//Clear the note selection
@@ -4055,11 +5538,10 @@ int eof_menu_lyric_line_erase_all(void)
 		return 1;
 
 	eof_clear_input();
-	if(alert(NULL, "Erase all lyric lines?", NULL, "&Yes", "&No", 'y', 'n') == 1)
+	if(alert(NULL, "Erase all lyric lines in all vocal sets?", NULL, "&Yes", "&No", 'y', 'n') == 1)
 	{
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 		eof_song->vocal_track[tracknum]->lines = 0;
-		eof_reset_lyric_preview_lines();
 	}
 	return 1;
 }
@@ -4088,7 +5570,8 @@ int eof_menu_note_lyric_line_edit_timing(void)
 				end = phraseptr->end_pos;
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit lyric line");	//Set the title of the dialog
-			return eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -4112,13 +5595,16 @@ int eof_menu_lyric_line_toggle_overdrive(void)
 	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
 	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 	for(i = 0; i < eof_song->vocal_track[tracknum]->lyrics; i++)
-	{
+	{	//For each lyric
 		if((eof_selection.track == EOF_TRACK_VOCALS) && eof_selection.multi[i])
-		{
+		{	//If the lyric is selected
 			for(j = 0; j < eof_song->vocal_track[tracknum]->lines; j++)
-			{
+			{	//For each lyric line
+				if(eof_song->vocal_track[tracknum]->line[j].difficulty != eof_note_type_v)
+					continue;	//If the lyric line isn't in the active vocal set, skip it
+
 				if((eof_song->vocal_track[tracknum]->lyric[i]->pos >= eof_song->vocal_track[tracknum]->line[j].start_pos) && (eof_song->vocal_track[tracknum]->lyric[i]->pos <= eof_song->vocal_track[tracknum]->line[j].end_pos && !used[j]))
-				{
+				{	//If the lyric is within the lyric line
 					eof_song->vocal_track[tracknum]->line[j].flags ^= EOF_LYRIC_LINE_FLAG_OVERDRIVE;
 					used[j] = 1;
 				}
@@ -4640,7 +6126,7 @@ int eof_new_lyric_dialog(void)
 	eof_render();
 	eof_color_dialog(eof_lyric_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_lyric_dialog);
-	(void) ustrcpy(eof_etext, "");
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), "");
 
 	if(eof_pen_lyric.note != EOF_LYRIC_PERCUSSION)		//If not entering a percussion note
 	{
@@ -4654,9 +6140,10 @@ int eof_new_lyric_dialog(void)
 
 	if((ret == 3) || (eof_pen_lyric.note == EOF_LYRIC_PERCUSSION) || eof_dont_auto_edit_new_lyrics)
 	{	//If the user clicked OK on the edit lyric prompt, a vocal percussion note is being added or the user suppressed the prompt to add lyric text
+		long nextlyric;
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-		new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, eof_pen_lyric.note, eof_pen_lyric.pos, eof_pen_lyric.length, 0, NULL);
-		(void) ustrcpy(new_lyric->text, eof_etext);
+		new_lyric = eof_track_add_create_note(eof_song, eof_selected_track, eof_pen_lyric.note, eof_pen_lyric.pos, eof_pen_lyric.length, eof_note_type, NULL);
+		(void) ustrzcpy(new_lyric->text, sizeof(new_lyric->text), eof_etext);
 		eof_selection.track = EOF_TRACK_VOCALS;
 		eof_selection.current_pos = new_lyric->pos;
 		eof_selection.range_pos_1 = eof_selection.current_pos;
@@ -4665,9 +6152,12 @@ int eof_new_lyric_dialog(void)
 		eof_track_sort_notes(eof_song, eof_selected_track);
 		eof_track_fixup_notes(eof_song, eof_selected_track, 0);
 		eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, eof_selection.current);		//Enforce the variable note gap on the lyric before the new lyric, if appropriate
-		eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, eof_selection.current + 1);	//Enforce the variable note gap on the new lyric (if placd too close before another lyric), if appropriate
+		nextlyric = eof_fixup_next_lyric(eof_song->vocal_track[0], eof_selection.current);
+		if(nextlyric > 0)
+		{	//If there was a next lyric
+			eof_enforce_lyric_gap_multiplier(eof_song, eof_selected_track, nextlyric);	//Enforce the variable note gap on the new lyric (if placed too close before another lyric), if appropriate
+		}
 		(void) eof_detect_difficulties(eof_song, eof_selected_track);
-		eof_reset_lyric_preview_lines();
 
 		(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\tAdded lyric:  %s", (eof_pen_lyric.note == EOF_LYRIC_PERCUSSION) ? "(percussion)" : eof_etext);
 		eof_log(eof_log_string, 1);
@@ -4694,7 +6184,7 @@ int eof_edit_lyric_dialog(void)
 	eof_render();
 	eof_color_dialog(eof_lyric_dialog, gui_fg_color, gui_bg_color);
 	eof_conditionally_center_dialog(eof_lyric_dialog);
-	(void) ustrcpy(eof_etext, eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text);
+	(void) ustrzcpy(eof_etext, sizeof(eof_etext), eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text);
 	if(eof_popup_dialog(eof_lyric_dialog, 2) == 3)	//User hit OK on "Edit Lyric" dialog instead of canceling
 	{
 		if(eof_is_freestyle(eof_etext))		//If the text entered had one or more freestyle characters
@@ -4709,7 +6199,7 @@ int eof_edit_lyric_dialog(void)
 			}
 			else
 			{
-				(void) ustrcpy(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text, eof_etext);
+				(void) ustrzcpy(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text, sizeof(eof_song->vocal_track[tracknum]->lyric[eof_selection.current]->text), eof_etext);
 				eof_fix_lyric(eof_song->vocal_track[tracknum],eof_selection.current);	//Correct the freestyle character if necessary
 			}
 		}
@@ -5346,6 +6836,7 @@ int eof_menu_note_edit_pro_guitar_note(void)
 	int note_selection_updated;
 	static char dont_ask = 0;	//Is set to nonzero if the user opts to suppress the prompt regarding modifying multiple selected notes
 	EOF_PRO_GUITAR_TRACK *tp;
+	int user_prompted = 0;
 
 	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
 		return 1;	//Do not allow this function to run unless the pro guitar track is active
@@ -5441,7 +6932,10 @@ int eof_menu_note_edit_pro_guitar_note(void)
 						undo_made = 1;
 					}
 					memcpy(tp->note[i]->name, eof_note_edit_name, sizeof(eof_note_edit_name));
-					(void) eof_rs_check_chord_name(eof_song, eof_selected_track, eof_selection.current, 0);	//Check if the user included lowercase "maj" in the name
+					if(!user_prompted)
+					{	//If the user wasn't prompted about handling this condition
+						user_prompted = eof_rs_check_chord_name(eof_song, eof_selected_track, eof_selection.current, 0);	//Check if the user included lowercase "maj" in the name
+					}
 				}
 
 				for(ctr = 0, allmuted = 1; ctr < 6; ctr++)
@@ -5569,7 +7063,10 @@ int eof_menu_note_edit_pro_guitar_note(void)
 					flags |= EOF_PRO_GUITAR_NOTE_FLAG_STRING_MUTE;		//Set the string mute flag
 				}
 				flags |= (tp->note[i]->flags & EOF_NOTE_FLAG_CRAZY);	//Retain the note's original crazy status
-				flags |= (tp->note[i]->flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE);	//Retain the note's original unpitched slide status
+				if(!(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP) && !(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN))
+				{	//If this note is not defined as a pitched slide
+					flags |= (tp->note[i]->flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE);		//Retain the note's original unpitched slide status
+				}
 				if((flags != tp->note[i]->flags) || (eflags != tp->note[i]->eflags))
 				{	//If the flags changed
 					if(!undo_made)
@@ -5579,6 +7076,10 @@ int eof_menu_note_edit_pro_guitar_note(void)
 					}
 					tp->note[i]->flags = flags;
 					tp->note[i]->eflags = eflags;
+					if(!(flags & EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE))
+					{	//If the note is not an unpitched slide note (wasn't to begin with or was removed due to becoming a pitched slide)
+						tp->note[i]->unpitchend = 0;		//Ensure the unpitched slide end is erased
+					}
 				}
 				if(fretchanged)
 				{
@@ -5611,7 +7112,7 @@ int eof_menu_note_edit_pro_guitar_note(void)
 										eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 										undo_made = 1;
 									}
-									(void) ustrcpy(eof_get_note_name(eof_song, eof_selected_track, ctr), eof_note_edit_name);
+									(void) ustrzcpy(eof_get_note_name(eof_song, eof_selected_track, ctr), EOF_NAME_LENGTH, eof_note_edit_name);
 								}
 							}
 						}
@@ -5674,7 +7175,7 @@ int eof_menu_note_edit_pro_guitar_note(void)
 											eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 											undo_made = 1;
 										}
-										(void) ustrcpy(tempptr, newname);	//Update the note's name to the user selection
+										(void) ustrzcpy(tempptr, EOF_NAME_LENGTH, newname);	//Update the note's name to the user selection
 									}
 								}
 							}
@@ -5851,28 +7352,28 @@ char eof_finger_string_lane_6[4] = {0};
 char *eof_finger_strings[6] = {eof_finger_string_lane_1, eof_finger_string_lane_2, eof_finger_string_lane_3, eof_finger_string_lane_4, eof_finger_string_lane_5, eof_finger_string_lane_6};
 
 char eof_pro_guitar_note_frets_dialog_function_0_string[] = "Edit note frets / fingering";
-char eof_pro_guitar_note_frets_dialog_function_1_string[] = "Edit note fingering";
+char eof_pro_guitar_note_frets_dialog_function_1_string[] = "Selectively edit note fingering";
 DIALOG eof_pro_guitar_note_frets_dialog[] =
 {
 	/*	(proc)				(x)  (y)  (w)  (h) (fg) (bg) (key) (flags) (d1)       (d2) (dp)          (dp2)          (dp3) */
 	{ eof_window_proc,    0,   48,  214, 278,2,   23,  0,    0,      0,         0,   eof_pro_guitar_note_frets_dialog_function_0_string,NULL, NULL },
 
 	//Note:  In guitar theory, string 1 refers to high e
-	{ d_agup_text_proc,      60,  80,  64,  8,  2,   23,  0,    0,      0,         0,   "Fret #",     NULL,          NULL },
+	{ d_agup_text_proc,      75,  80,  64,  8,  2,   23,  0,    0,      0,         0,   "Fret #",     NULL,          NULL },
 	{ d_agup_text_proc,      16,  108, 64,  8,  2,   23,  0,    0,      0,         0,   eof_string_lane_6_number, NULL, NULL },
-	{ eof_verified_edit_proc,74,  104, 28,  20, 2,   23,  0,    0,      3,         0,   eof_string_lane_6, "0123456789Xx",NULL },
+	{ eof_verified_edit_proc,74,  104, 44,  20, 2,   23,  0,    0,    6,         0,   eof_string_lane_6, "0123456789Xx/",NULL },
 	{ d_agup_text_proc,      16,  132, 64,  8,  2,   23,  0,    0,      0,         0,   eof_string_lane_5_number, NULL, NULL },
-	{ eof_verified_edit_proc,74,  128, 28,  20, 2,   23,  0,    0,      3,         0,   eof_string_lane_5, "0123456789Xx",NULL },
+	{ eof_verified_edit_proc,74,  128, 44,  20, 2,   23,  0,    0,    6,         0,   eof_string_lane_5, "0123456789Xx/",NULL },
 	{ d_agup_text_proc,      16,  156, 64,  8,  2,   23,  0,    0,      0,         0,   eof_string_lane_4_number, NULL, NULL },
-	{ eof_verified_edit_proc,74,  152, 28,  20, 2,   23,  0,    0,      3,         0,   eof_string_lane_4, "0123456789Xx",NULL },
+	{ eof_verified_edit_proc,74,  152, 44,  20, 2,   23,  0,    0,    6,         0,   eof_string_lane_4, "0123456789Xx/",NULL },
 	{ d_agup_text_proc,      16,  180, 64,  8,  2,   23,  0,    0,      0,         0,   eof_string_lane_3_number, NULL, NULL },
-	{ eof_verified_edit_proc,74,  176, 28,  20, 2,   23,  0,    0,      3,         0,   eof_string_lane_3, "0123456789Xx",NULL },
+	{ eof_verified_edit_proc,74,  176, 44,  20, 2,   23,  0,    0,    6,         0,   eof_string_lane_3, "0123456789Xx/",NULL },
 	{ d_agup_text_proc,      16,  204, 64,  8,  2,   23,  0,    0,      0,         0,   eof_string_lane_2_number, NULL, NULL },
-	{ eof_verified_edit_proc,74,  200, 28,  20, 2,   23,  0,    0,      3,         0,   eof_string_lane_2, "0123456789Xx",NULL },
+	{ eof_verified_edit_proc,74,  200, 44,  20, 2,   23,  0,    0,    6,         0,   eof_string_lane_2, "0123456789Xx/",NULL },
 	{ d_agup_text_proc,      16,  228, 64,  8,  2,   23,  0,    0,      0,         0,   eof_string_lane_1_number, NULL, NULL },
-	{ eof_verified_edit_proc,74,  224, 28,  20, 2,   23,  0,    0,      3,         0,   eof_string_lane_1, "0123456789Xx",NULL },
+	{ eof_verified_edit_proc,74,  224, 44,  20, 2,   23,  0,    0,    6,         0,   eof_string_lane_1, "0123456789Xx/",NULL },
 
-	{ d_agup_text_proc,      110, 80,  64,  8,  2,   23,  0,    0,      0,         0,   "Finger #",     NULL,          NULL },
+	{ d_agup_text_proc,      115, 80,  64,  8,  2,   23,  0,    0,      0,         0,   "Finger #",     NULL,          NULL },
 	{ eof_verified_edit_proc,130, 104, 22,  20, 2,   23,  0,    0,      1,         0,   eof_finger_string_lane_6, "01234XxTt",NULL },
 	{ eof_verified_edit_proc,130, 128, 22,  20, 2,   23,  0,    0,      1,         0,   eof_finger_string_lane_5, "01234XxTt",NULL },
 	{ eof_verified_edit_proc,130, 152, 22,  20, 2,   23,  0,    0,      1,         0,   eof_finger_string_lane_4, "01234XxTt",NULL },
@@ -5880,13 +7381,13 @@ DIALOG eof_pro_guitar_note_frets_dialog[] =
 	{ eof_verified_edit_proc,130, 200, 22,  20, 2,   23,  0,    0,      1,         0,   eof_finger_string_lane_2, "01234XxTt",NULL },
 	{ eof_verified_edit_proc,130, 224, 22,  20, 2,   23,  0,    0,      1,         0,   eof_finger_string_lane_1, "01234XxTt",NULL },
 
-	{ d_agup_text_proc,       170, 80,  64,  8,  2,   23,  0,    0,      0,         0,   "Mute",       NULL,          NULL },
-	{ d_agup_check_proc,    170, 109, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
-	{ d_agup_check_proc,    170, 133, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
-	{ d_agup_check_proc,    170, 157, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
-	{ d_agup_check_proc,    170, 181, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
-	{ d_agup_check_proc,    170, 205, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
-	{ d_agup_check_proc,    170, 229, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
+	{ d_agup_text_proc,       175, 80,  64,  8,  2,   23,  0,    0,      0,         0,   "Mute",       NULL,          NULL },
+	{ d_agup_check_proc,    175, 109, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
+	{ d_agup_check_proc,    175, 133, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
+	{ d_agup_check_proc,    175, 157, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
+	{ d_agup_check_proc,    175, 181, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
+	{ d_agup_check_proc,    175, 205, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
+	{ d_agup_check_proc,    175, 229, 20,  16, 2,   23,  0,    0,      0,         0,   "",           NULL,          NULL },
 
 	{ d_agup_button_proc,    10,   256, 20,  28, 2,   23,  0,    D_EXIT, 0,       0,   "<-",         NULL,          NULL },
 	{ d_agup_button_proc,    35,   270, 35,  28, 2,   23,  '\r',  D_EXIT, 0,       0,   "OK",         NULL,          NULL },
@@ -6065,7 +7566,7 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers_prepare_dialog(char dialog,
 	}//For each of the 6 supported strings
 
 	if(dialog == 1)
-	{	//In the "Edit note fingering" use of this function
+	{	//In the "Selectively edit note fingering" use of this function
 		for(ctr = 0, bitmask = 1; ctr < 6; ctr++, bitmask<<=1)
 		{	//For each of the 6 supported strings
 			if(ctr < stringcount)
@@ -6104,7 +7605,7 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers_prepare_dialog(char dialog,
 int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_made)
 {
 	unsigned long tracknum = eof_song->track[eof_selected_track]->tracknum;
-	unsigned long ctr, ctr2, trackctr, i;
+	unsigned long ctr, ctr2, ctr3, trackctr, i;
 	long fretvalue, fingervalue, highfretvalue;
 	unsigned long bitmask = 0;		//Used to build the updated pro guitar note bitmask
 	char allmuted;					//Used to track whether all used strings are string muted
@@ -6116,6 +7617,8 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_m
 	char retry, fingeringdefined, offerupdatefingering;
 	char rerun;	//Tracks whether the dialog will re-initialize and run again, such as if any buttons other than OK or cancel were used
 	int init_focus;
+	unsigned char slideend = 0;		//Set to nonzero if the user defines a slide ending position in a fret value box
+	char *slideptr, slidetype;
 
 	if(!eof_track_is_pro_guitar_track(eof_song, eof_selected_track))
 		return 0;	//Do not allow this function to run unless the pro guitar track is active
@@ -6200,6 +7703,37 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_m
 				}//For each of the supported strings
 			}//If any fingering fields are defined, they have to be valid
 
+			//Validate any slide notation specified
+			slideptr = NULL;	//Reset this pointer
+			slidetype = 0;
+			for(ctr = 0; ctr < 6; ctr++)
+			{	//For each of the 6 supported strings
+				for(ctr2 = 0; eof_fret_strings[ctr][ctr2] != '\0'; ctr2++)
+				{	//For each character in the fret string
+					if(eof_fret_strings[ctr][ctr2] == '/')
+					{	//User is defining a slide
+						eof_fret_strings[ctr][ctr2] = '\0';	//Truncate the string to allow the fret value to be parsed
+						slidetype = 1;					//One forward slash means pitched slide
+						for(ctr3 = ctr2 + 1; eof_fret_strings[ctr][ctr3] != '\0'; ctr3++)
+						{	//For each remaining character in the string
+							if(!slideptr && isdigit(eof_fret_strings[ctr][ctr3]))
+							{	//If this is the first numeric character found after a slash in any of the fret input strings in this dialog
+								slideptr = &(eof_fret_strings[ctr][ctr3]);	//Track this pointer
+							}
+							if(eof_fret_strings[ctr][ctr3] == '/')
+							{	//If this is another slash
+								slidetype = 2;					//Two forward slashes mean unpitched slide
+								eof_fret_strings[ctr][ctr3] = '\0';	//Truncate the string to allow the end of slide value to be parsed
+							}
+						}
+					}
+				}
+			}
+			if(slideptr)
+			{
+				slideend = atoi(slideptr);
+			}
+
 			//Apply changes
 			if(!retry)
 			{	//If the finger entries weren't invalid
@@ -6251,6 +7785,8 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_m
 									}
 								}
 							}
+
+							//Parse for string mute
 							if(eof_pro_guitar_note_frets_dialog[27 - ctr].flags == D_SELECTED)
 							{	//If the mute box is checked
 								fretvalue |= 0x80;	//Set the fret value's MSB
@@ -6351,6 +7887,46 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_m
 					else if(!(flags & EOF_PRO_GUITAR_NOTE_FLAG_PALM_MUTE))
 					{	//If all strings are muted and the user didn't specify a palm mute
 						flags |= EOF_PRO_GUITAR_NOTE_FLAG_STRING_MUTE;		//Set the string mute flag
+					}
+
+		//Update for slide notation
+					if(slideptr && slideend)
+					{	//If slide notation was defined
+						unsigned char lowestfret = eof_pro_guitar_note_lowest_fret(tp, i);	//Determine the lowest used fret value defined in the dialog
+
+						if(slideend == lowestfret)
+						{
+							allegro_message("An invalid slide was defined and will be ignored.");
+							slideptr = NULL;	//Ignore the slide notation
+						}
+						else
+						{
+							if(!*undo_made)
+							{	//If an undo state hasn't been made yet
+								eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+								*undo_made = 1;
+							}
+							if(slidetype == 2)
+							{	//Unpitched slide
+								flags |= EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE;
+								tp->note[i]->unpitchend = slideend;
+							}
+							else
+							{	//Pitched slide
+								if(slideend < lowestfret)
+								{	//A down slide was defined
+									flags |= EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN;
+									flags |= EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION;
+									tp->note[i]->slideend = slideend;
+								}
+								else
+								{	//An up slide was defined
+									flags |= EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP;
+									flags |= EOF_PRO_GUITAR_NOTE_FLAG_RS_NOTATION;
+									tp->note[i]->slideend = slideend;
+								}
+							}
+						}
 					}
 					tp->note[i]->flags = flags;
 				}//For each note in the track
@@ -6479,7 +8055,7 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_m
 	return 1;	//Return OK selected
 }
 
-int eof_menu_note_edit_pro_guitar_note_fingers(void)
+int eof_menu_note_selectively_edit_pro_guitar_note_fingers(void)
 {
 	char undo_made = 0;
 	unsigned long tracknum = eof_song->track[eof_selected_track]->tracknum;
@@ -6975,8 +8551,8 @@ int eof_menu_note_toggle_bend_logic(int function)
 			eof_song->pro_guitar_track[tracknum]->note[i]->bendstrength = 0;	//Reset the strength of the bend
 		}
 	}
-	if((eof_write_rs_files || eof_write_rs2_files || eof_write_bf_files) && bends_created)
-	{	//If the user wants to save Rocksmith or Bandfuse capable files, prompt to set the strength of bend notes
+	if((eof_write_rs_files || eof_write_rs2_files || eof_write_bf_files || eof_write_immerrock_files) && bends_created)
+	{	//If the user wants to save Rocksmith, Bandfuse or IMMERROCK capable files, prompt to set the strength of bend notes
 		(void) eof_pro_guitar_note_bend_strength_no_save();	//Don't make another undo state
 	}
 	if(note_selection_updated)
@@ -7072,7 +8648,8 @@ int eof_menu_note_toggle_slide_up(void)
 		slide_change = 0;
 		flags = eof_get_note_flags(eof_song, eof_selected_track, i);
 		flags ^= EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP;			//Toggle the slide up flag
-		flags &= ~(EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN);	//Clear the slide down flag
+		flags &= ~(EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN);		//Clear the slide down flag
+		flags &= ~(EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE);	//Clear the unpitched slide flag
 		if(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP)
 		{	//If the note now slides up
 			slides_present = 1;	//Track that at least one selected note is an up slide
@@ -7091,13 +8668,14 @@ int eof_menu_note_toggle_slide_up(void)
 			u = 1;
 		}
 		eof_set_note_flags(eof_song, eof_selected_track, i, flags);
+		eof_song->pro_guitar_track[tracknum]->note[i]->unpitchend = 0;	//Reset the unpitched slide end fret
 		if(!(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP) || slide_change)
 		{	//If this is not a slide note anymore, or it it just became an upward slide (ie. if it was a downward slide it may a now invalid end position)
 			eof_song->pro_guitar_track[tracknum]->note[i]->slideend = 0;	//Reset the ending fret number of the slide
 		}
 	}
-	if((eof_write_rs_files || eof_write_rs2_files || eof_write_bf_files) && slides_present)
-	{	//If the user wants to save Rocksmith or Bandfuse capable files, prompt to set the ending fret for the slide notes
+	if((eof_write_rs_files || eof_write_rs2_files || eof_write_bf_files || eof_write_immerrock_files) && slides_present)
+	{	//If the user wants to save Rocksmith, Bandfuse or IMMERROCK capable files, prompt to set the ending fret for the slide notes
 		(void) eof_pro_guitar_note_slide_end_fret_no_save();	//Don't make another undo state
 	}
 	eof_track_fixup_notes(eof_song, eof_selected_track, 1);	//Fixup notes to adjust the slide note's length as appropriate
@@ -7130,7 +8708,8 @@ int eof_menu_note_toggle_slide_down(void)
 		slide_change = 0;
 		flags = eof_get_note_flags(eof_song, eof_selected_track, i);
 		flags ^= EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN;		//Toggle the slide down flag
-		flags &= ~(EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP);		//Clear the slide down flag
+		flags &= ~(EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP);			//Clear the slide down flag
+		flags &= ~(EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE);	//Clear the unpitched slide flag
 		if(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN)
 		{	//If the note now slides down
 			slides_present = 1;	//Track that at least one selected note is a down slide
@@ -7149,13 +8728,14 @@ int eof_menu_note_toggle_slide_down(void)
 			u = 1;
 		}
 		eof_set_note_flags(eof_song, eof_selected_track, i, flags);
+		eof_song->pro_guitar_track[tracknum]->note[i]->unpitchend = 0;	//Reset the unpitched slide end fret
 		if(!(flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP) || slide_change)
 		{	//If this is not a slide note anymore, or it it just became a downward slide (ie. if it was an upward slide it may a now invalid end position)
 			eof_song->pro_guitar_track[tracknum]->note[i]->slideend = 0;	//Reset the ending fret number of the slide
 		}
 	}
-	if((eof_write_rs_files || eof_write_rs2_files || eof_write_bf_files) && slides_present)
-	{	//If the user wants to save Rocksmith or Bandfuse capable files, prompt to set the ending fret for the slide notes
+	if((eof_write_rs_files || eof_write_rs2_files || eof_write_bf_files || eof_write_immerrock_files) && slides_present)
+	{	//If the user wants to save Rocksmith, Bandfuse or IMMERROCK capable files, prompt to set the ending fret for the slide notes
 		(void) eof_pro_guitar_note_slide_end_fret_no_save();	//Don't make another undo state
 	}
 	eof_track_fixup_notes(eof_song, eof_selected_track, 1);	//Fixup notes to adjust the slide note's length as appropriate
@@ -7688,6 +9268,11 @@ int eof_menu_slider_mark(void)
 	return eof_menu_section_mark(EOF_SLIDER_SECTION);
 }
 
+int eof_menu_kick_drum_lane_mark(void)
+{
+	return eof_menu_section_mark(EOF_KICK_DRUM_LANE);
+}
+
 int eof_menu_trill_unmark(void)
 {
 	unsigned long i, j;
@@ -7815,6 +9400,45 @@ int eof_menu_slider_unmark(void)
 	return 1;
 }
 
+int eof_menu_kick_drum_lane_unmark(void)
+{
+	unsigned long i, j;
+	EOF_PHRASE_SECTION *sectionptr;
+	int note_selection_updated;
+	char undo_made = 0;
+
+	if(!eof_track_is_drum(eof_song, eof_selected_track))
+		return 1;	//Do not allow this function to run unless a drum track is active
+
+	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If the note is selected and is in the active track difficulty
+			for(j = 0; j < eof_get_num_kick_drum_lanes(eof_song, eof_selected_track); j++)
+			{	//For each kick drum lane section in the track
+				sectionptr = eof_get_kick_drum_lane(eof_song, eof_selected_track, j);
+				if((eof_get_note_pos(eof_song, eof_selected_track, i) >= sectionptr->start_pos) && (eof_get_note_pos(eof_song, eof_selected_track, i) <= sectionptr->end_pos))
+				{	//If the note is encompassed within this kick drum lane section
+					if(!undo_made)
+					{
+						eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+						undo_made = 1;
+					}
+					eof_track_delete_kick_drum_lane(eof_song, eof_selected_track, j);	//Delete the kick drum lane section
+					break;
+				}
+			}
+		}
+	}
+	eof_determine_phrase_status(eof_song, eof_selected_track);
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+	return 1;
+}
+
 int eof_menu_trill_erase_all(void)
 {
 	char drum_track_prompt[] = "Erase all special drum rolls from this track?";
@@ -7874,6 +9498,18 @@ int eof_menu_slider_erase_all(void)
 	return 1;
 }
 
+int eof_menu_kick_drum_lane_erase_all(void)
+{
+	eof_clear_input();
+	if(alert(NULL, "Erase all kick drum lane sections from this track?", NULL, "&Yes", "&No", 'y', 'n') == 1)
+	{
+		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+		eof_set_num_kick_drum_lanes(eof_song, eof_selected_track, 0);
+	}
+	eof_determine_phrase_status(eof_song, eof_selected_track);
+	return 1;
+}
+
 int eof_menu_trill_edit_timing(void)
 {
 	char *phrasename1 = "trill";
@@ -7906,6 +9542,7 @@ int eof_menu_trill_edit_timing(void)
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit %s", effectivephrasename);	//Set the title of the dialog
 			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -7948,6 +9585,7 @@ int eof_menu_tremolo_edit_timing(void)
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit %s", effectivephrasename);	//Set the title of the dialog
 			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -7983,6 +9621,43 @@ int eof_menu_slider_edit_timing(void)
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit slider");	//Set the title of the dialog
 			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
+		}
+	}
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+
+	return 1;
+}
+
+int eof_menu_kick_drum_lane_edit_timing(void)
+{
+	EOF_PHRASE_SECTION *phraseptr;
+	int note_selection_updated;
+	unsigned long start, end;
+
+	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account)
+
+	if(eof_selection.current < eof_get_track_size(eof_song, eof_selected_track))
+	{	//If a note is selected
+		phraseptr = eof_get_section_instance_at_pos(eof_song, eof_selected_track, EOF_KICK_DRUM_LANE, eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current));
+		if(phraseptr)
+		{	//If the seek position is within a kick drum lane phrase
+			if(note_selection_updated)
+			{	//If notes were selected based on start/end points, use these for the section timings
+				start = eof_song->tags->start_point;
+				end = eof_song->tags->end_point;
+			}
+			else
+			{
+				start = phraseptr->start_pos;
+				end = phraseptr->end_pos;
+			}
+			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit kick drum lane");	//Set the title of the dialog
+			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -8018,6 +9693,7 @@ int eof_menu_arpeggio_edit_timing(void)
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit arpeggio");	//Set the title of the dialog
 			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -8053,6 +9729,7 @@ int eof_menu_handshape_edit_timing(void)
 			}
 			snprintf(eof_etext3, sizeof(eof_etext3) - 1, "Edit handshape");	//Set the title of the dialog
 			eof_phrase_edit_timing(&phraseptr->start_pos, &phraseptr->end_pos, start, end);
+			eof_determine_phrase_status(eof_song, eof_selected_track);		//Update status for notes regarding this change
 		}
 	}
 	if(note_selection_updated)
@@ -8100,6 +9777,7 @@ int eof_menu_note_edit_name(void)
 	char *notename = NULL, undo_made = 0, auto_apply = 0;
 	DIALOG *dialog_to_use = eof_note_name_dialog;
 	int ret;
+	int user_prompted = 0;
 
 	if(!eof_music_catalog_playback)
 	{
@@ -8122,7 +9800,7 @@ int eof_menu_note_edit_name(void)
 		}
 		else
 		{	//Otherwise copy the note name into the edit field
-			(void) ustrcpy(eof_etext, notename);
+			(void) ustrzcpy(eof_etext, sizeof(eof_etext), notename);
 		}
 
 		if(eof_popup_dialog(dialog_to_use, 2) == 3)	//User hit OK
@@ -8184,7 +9862,10 @@ int eof_menu_note_edit_name(void)
 						undo_made = 1;
 					}
 					eof_set_note_name(eof_song, eof_selected_track, i, eof_etext);	//Update the note's name
-					(void) eof_rs_check_chord_name(eof_song, eof_selected_track, eof_selection.current, 0);	//Check if the user included lowercase "maj" in the name
+					if(!user_prompted)
+					{	//If the user wasn't prompted about handling this condition
+						user_prompted = eof_rs_check_chord_name(eof_song, eof_selected_track, eof_selection.current, 0);	//Check if the user included lowercase "maj" in the name
+					}
 				}
 			}
 		}
@@ -8359,638 +10040,582 @@ int eof_menu_note_remove_strum_direction(void)
 
 int eof_menu_copy_solos_track_1(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 1, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_2(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 2, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_3(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 3, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_4(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 4, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_5(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 5, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_6(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 6, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_7(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 7, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_8(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 8, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_9(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 9, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_10(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 10, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_11(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 11, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_12(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 12, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_13(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 13, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_solos_track_14(void)
 {
-	return eof_menu_copy_solos_track_number(eof_song, 14, eof_selected_track);
-}
-
-int eof_menu_copy_solos_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack)
-{
-	unsigned long ctr;
-	EOF_PHRASE_SECTION *ptr;
-
-	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack))
-		return 0;	//Invalid parameters
-	if(!eof_get_num_solos(sp, sourcetrack))
-		return 0;	//Source track has no solo phrases
-	if(eof_get_num_solos(sp, desttrack))
-	{	//If there are already solos in the destination track
-		eof_clear_input();
-		if(alert(NULL, "Warning:  Existing solo phrases in this track will be lost.  Continue?", NULL, "&Yes", "&No", 'y', 'n') != 1)
-		{	//If the user does not opt to continue
-			return 0;
-		}
-	}
-
-	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	while(eof_get_num_solos(sp, desttrack))
-	{	//While there are solos in the destination track
-		eof_track_delete_solo(sp, desttrack, 0);	//Delete the first one
-	}
-
-	for(ctr = 0; ctr < eof_get_num_solos(sp, sourcetrack); ctr++)
-	{	//For each solo phrase in the source track
-		ptr = eof_get_solo(sp, sourcetrack, ctr);
-		if(ptr)
-		{	//If this phrase could be found
-			(void) eof_track_add_solo(sp, desttrack, ptr->start_pos, ptr->end_pos);	//Copy it to the destination track
-		}
-	}
-	eof_determine_phrase_status(sp, eof_selected_track);
-	return 1;	//Return completion
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_SOLO_SECTION);
 }
 
 int eof_menu_copy_sp_track_1(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 1, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_2(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 2, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_3(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 3, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_4(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 4, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_5(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 5, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_6(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 6, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_7(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 7, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_8(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 8, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_9(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 9, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_10(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 10, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_11(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 11, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_12(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 12, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_13(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 13, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_sp_track_14(void)
 {
-	return eof_menu_copy_sp_track_number(eof_song, 14, eof_selected_track);
-}
-
-int eof_menu_copy_sp_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack)
-{
-	unsigned long ctr;
-	EOF_PHRASE_SECTION *ptr;
-
-	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack))
-		return 0;	//Invalid parameters
-	if(!eof_get_num_star_power_paths(sp, sourcetrack))
-		return 0;	//Source track has no star power phrases
-	if(eof_get_num_star_power_paths(sp, desttrack))
-	{	//If there are already star power phrases in the destination track
-		eof_clear_input();
-		if(alert(NULL, "Warning:  Existing star power phrases in this track will be lost.  Continue?", NULL, "&Yes", "&No", 'y', 'n') != 1)
-		{	//If the user does not opt to continue
-			return 0;
-		}
-	}
-
-	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	while(eof_get_num_star_power_paths(sp, desttrack))
-	{	//While there are star  power phrases in the destination track
-		eof_track_delete_star_power_path(sp, desttrack, 0);	//Delete the first one
-	}
-
-	for(ctr = 0; ctr < eof_get_num_star_power_paths(sp, sourcetrack); ctr++)
-	{	//For each star power phrase in the source track
-		ptr = eof_get_star_power_path(sp, sourcetrack, ctr);
-		if(ptr)
-		{	//If this phrase could be found
-			(void) eof_track_add_star_power_path(sp, desttrack, ptr->start_pos, ptr->end_pos);	//Copy it to the destination track
-		}
-	}
-	eof_determine_phrase_status(sp, eof_selected_track);
-	return 1;	//Return completion
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_SP_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_1(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 1, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_2(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 2, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_3(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 3, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_4(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 4, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_5(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 5, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_6(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 6, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_7(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 7, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_8(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 8, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_9(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 9, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_10(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 10, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_11(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 11, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_12(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 12, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_13(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 13, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
 int eof_menu_copy_arpeggio_track_14(void)
 {
-	return eof_menu_copy_arpeggio_track_number(eof_song, 14, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_ARPEGGIO_SECTION);
 }
 
-int eof_menu_copy_arpeggio_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack)
+int eof_menu_copy_handshape_track_1(void)
 {
-	unsigned long ctr;
-	EOF_PHRASE_SECTION *ptr;
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
 
-	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack))
-		return 0;	//Invalid parameters
-	if(!eof_get_num_arpeggios(sp, sourcetrack))
-		return 0;	//Source track has no arpeggio phrases
-	if(eof_get_num_arpeggios(sp, desttrack))
-	{	//If there are already arpeggio phrases in the destination track
-		eof_clear_input();
-		if(alert(NULL, "Warning:  Existing arpeggio phrases in this track will be lost.  Continue?", NULL, "&Yes", "&No", 'y', 'n') != 1)
-		{	//If the user does not opt to continue
-			return 0;
-		}
-	}
+int eof_menu_copy_handshape_track_2(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
 
-	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	while(eof_get_num_arpeggios(sp, desttrack))
-	{	//While there are arpeggio phrases in the destination track
-		eof_track_delete_arpeggio(sp, desttrack, 0);	//Delete the first one
-	}
+int eof_menu_copy_handshape_track_3(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
 
-	for(ctr = 0; ctr < eof_get_num_arpeggios(sp, sourcetrack); ctr++)
-	{	//For each arpeggio phrase in the source track
-		ptr = eof_get_arpeggio(sp, sourcetrack, ctr);
-		if(ptr && (!(ptr->flags & EOF_RS_ARP_HANDSHAPE)))
-		{	//If this phrase could be found and it is an arpeggio and not a handshape phrase
-			(void) eof_track_add_section(sp, desttrack, EOF_ARPEGGIO_SECTION, ptr->difficulty, ptr->start_pos, ptr->end_pos, 0, NULL);	//Copy it to the destination track
-		}
-	}
-	eof_determine_phrase_status(sp, eof_selected_track);
-	return 1;	//Return completion
+int eof_menu_copy_handshape_track_4(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_5(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_6(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_7(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_8(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_9(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_10(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_11(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_12(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_13(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_HANDSHAPE_SECTION);
+}
+
+int eof_menu_copy_handshape_track_14(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_HANDSHAPE_SECTION);
 }
 
 int eof_menu_copy_trill_track_1(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 1, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_2(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 2, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_3(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 3, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_4(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 4, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_5(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 5, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_6(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 6, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_7(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 7, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_8(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 8, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_9(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 9, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_10(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 10, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_11(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 11, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_12(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 12, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_13(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 13, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_trill_track_14(void)
 {
-	return eof_menu_copy_trill_track_number(eof_song, 14, eof_selected_track);
-}
-
-int eof_menu_copy_trill_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack)
-{
-	unsigned long ctr;
-	EOF_PHRASE_SECTION *ptr;
-
-	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack))
-		return 0;	//Invalid parameters
-	if(!eof_get_num_trills(sp, sourcetrack))
-		return 0;	//Source track has no trill phrases
-	if(eof_get_num_trills(sp, desttrack))
-	{	//If there are already trill phrases in the destination track
-		eof_clear_input();
-		if(alert(NULL, "Warning:  Existing trill phrases in this track will be lost.  Continue?", NULL, "&Yes", "&No", 'y', 'n') != 1)
-		{	//If the user does not opt to continue
-			return 0;
-		}
-	}
-
-	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	while(eof_get_num_trills(sp, desttrack))
-	{	//While there are trill phrases in the destination track
-		eof_track_delete_trill(sp, desttrack, 0);	//Delete the first one
-	}
-
-	for(ctr = 0; ctr < eof_get_num_trills(sp, sourcetrack); ctr++)
-	{	//For each trill phrase in the source track
-		ptr = eof_get_trill(sp, sourcetrack, ctr);
-		if(ptr)
-		{	//If this phrase could be found
-			(void) eof_track_add_trill(sp, desttrack, ptr->start_pos, ptr->end_pos);	//Copy it to the destination track
-		}
-	}
-	eof_determine_phrase_status(sp, eof_selected_track);
-	return 1;	//Return completion
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_TRILL_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_1(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 1, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_2(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 2, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_3(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 3, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_4(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 4, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_5(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 5, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_6(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 6, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_7(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 7, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_8(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 8, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_9(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 9, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_10(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 10, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_11(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 11, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_12(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 12, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_13(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 13, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_tremolo_track_14(void)
 {
-	return eof_menu_copy_tremolo_track_number(eof_song, 14, eof_selected_track);
-}
-
-int eof_menu_copy_tremolo_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack)
-{
-	unsigned long ctr;
-	EOF_PHRASE_SECTION *ptr;
-
-	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack))
-		return 0;	//Invalid parameters
-	if(!eof_get_num_tremolos(sp, sourcetrack))
-		return 0;	//Source track has no tremolo phrases
-	if(eof_get_num_tremolos(sp, desttrack))
-	{	//If there are already tremolo phrases in the destination track
-		eof_clear_input();
-		if(alert(NULL, "Warning:  Existing tremolo phrases in this track will be lost.  Continue?", NULL, "&Yes", "&No", 'y', 'n') != 1)
-		{	//If the user does not opt to continue
-			return 0;
-		}
-	}
-
-	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	while(eof_get_num_tremolos(sp, desttrack))
-	{	//While there are tremolo phrases in the destination track
-		eof_track_delete_tremolo(sp, desttrack, 0);	//Delete the first one
-	}
-
-	for(ctr = 0; ctr < eof_get_num_tremolos(sp, sourcetrack); ctr++)
-	{	//For each tremolo phrase in the source track
-		ptr = eof_get_tremolo(sp, sourcetrack, ctr);
-		if(ptr)
-		{	//If this phrase could be found
-			(void) eof_track_add_tremolo(sp, desttrack, ptr->start_pos, ptr->end_pos, ptr->difficulty);	//Copy it to the destination track
-		}
-	}
-	eof_determine_phrase_status(sp, eof_selected_track);
-	return 1;	//Return completion
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_TREMOLO_SECTION);
 }
 
 int eof_menu_copy_sliders_track_1(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 1, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_2(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 2, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_3(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 3, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_4(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 4, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_5(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 5, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_6(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 6, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_7(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 7, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_8(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 8, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_9(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 9, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_10(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 10, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_11(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 11, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_12(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 12, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_13(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 13, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
 int eof_menu_copy_sliders_track_14(void)
 {
-	return eof_menu_copy_sliders_track_number(eof_song, 14, eof_selected_track);
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_SLIDER_SECTION);
 }
 
-int eof_menu_copy_sliders_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack)
+int eof_menu_copy_kick_drum_lane_track_1(void)
 {
-	unsigned long ctr;
-	EOF_PHRASE_SECTION *ptr;
+	return eof_menu_copy_sections_from_track_number(eof_song, 1, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
 
-	if(!sp || (sourcetrack >= sp->tracks) || (desttrack >= sp->tracks) || (sourcetrack == desttrack))
-		return 0;	//Invalid parameters
-	if(!eof_get_num_sliders(sp, sourcetrack))
-		return 0;	//Source track has no slider phrases
-	if(eof_get_num_sliders(sp, desttrack))
-	{	//If there are already sliders in the destination track
-		eof_clear_input();
-		if(alert(NULL, "Warning:  Existing slider phrases in this track will be lost.  Continue?", NULL, "&Yes", "&No", 'y', 'n') != 1)
-		{	//If the user does not opt to continue
-			return 0;
-		}
-	}
+int eof_menu_copy_kick_drum_lane_track_2(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 2, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
 
-	eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-	while(eof_get_num_sliders(sp, desttrack))
-	{	//While there are sliders in the destination track
-		eof_track_delete_slider(sp, desttrack, 0);	//Delete the first one
-	}
+int eof_menu_copy_kick_drum_lane_track_3(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 3, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
 
-	for(ctr = 0; ctr < eof_get_num_sliders(sp, sourcetrack); ctr++)
-	{	//For each slider phrase in the source track
-		ptr = eof_get_slider(sp, sourcetrack, ctr);
-		if(ptr)
-		{	//If this phrase could be found
-			(void) eof_track_add_slider(sp, desttrack, ptr->start_pos, ptr->end_pos);	//Copy it to the destination track
-		}
-	}
-	eof_determine_phrase_status(sp, eof_selected_track);
-	return 1;	//Return completion
+int eof_menu_copy_kick_drum_lane_track_4(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 4, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_5(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 5, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_6(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 6, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_7(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 7, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_8(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 8, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_9(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 9, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_10(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 10, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_11(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 11, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_12(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 12, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_13(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 13, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_kick_drum_lane_track_14(void)
+{
+	return eof_menu_copy_sections_from_track_number(eof_song, 14, eof_selected_track, EOF_KICK_DRUM_LANE);
+}
+
+int eof_menu_copy_lyric_lines_set_0(void)
+{
+	return eof_menu_copy_lyric_lines_from_vocal_set(eof_song, 0, eof_note_type);
+}
+
+int eof_menu_copy_lyric_lines_set_1(void)
+{
+	return eof_menu_copy_lyric_lines_from_vocal_set(eof_song, 1, eof_note_type);
+}
+
+int eof_menu_copy_lyric_lines_set_2(void)
+{
+	return eof_menu_copy_lyric_lines_from_vocal_set(eof_song, 2, eof_note_type);
+}
+
+int eof_menu_copy_lyric_lines_set_3(void)
+{
+	return eof_menu_copy_lyric_lines_from_vocal_set(eof_song, 3, eof_note_type);
 }
 
 int eof_menu_note_toggle_hi_hat_open(void)
@@ -9265,9 +10890,9 @@ int eof_menu_note_remove_rimshot(void)
 	return 1;
 }
 
-int eof_menu_note_toggle_flam(void)
+int eof_menu_note_toggle_generic_flam(void)
 {
-	unsigned long i, flags;
+	unsigned long i;
 	long u = 0;
 	int note_selection_updated;
 
@@ -9287,9 +10912,7 @@ int eof_menu_note_toggle_flam(void)
 			eof_prepare_undo(EOF_UNDO_TYPE_NONE);
 			u = 1;
 		}
-		flags = eof_get_note_flags(eof_song, eof_selected_track, i);
-		flags ^= EOF_DRUM_NOTE_FLAG_FLAM;	//Toggle the flam status
-		eof_set_note_flags(eof_song, eof_selected_track, i, flags);	//Apply the flag changes
+		eof_xor_note_flags(eof_song, eof_selected_track, i, EOF_DRUM_NOTE_FLAG_FLAM);
 	}
 	if(note_selection_updated)
 	{	//If the note selection was originally empty and was dynamically updated
@@ -9298,7 +10921,7 @@ int eof_menu_note_toggle_flam(void)
 	return 1;
 }
 
-int eof_menu_note_remove_flam(void)
+int eof_menu_note_remove_generic_flam(void)
 {
 	unsigned long i, flags;
 	long u = 0;
@@ -9856,6 +11479,16 @@ int eof_menu_note_toggle_rs_fingerless(void)
 	return eof_menu_note_toggle_flag(1, EOF_PRO_GUITAR_TRACK_FORMAT, EOF_PRO_GUITAR_NOTE_EFLAG_FINGERLESS);
 }
 
+int eof_menu_note_remove_rs_high_density(void)
+{
+	return eof_menu_note_clear_flag(0, EOF_PRO_GUITAR_TRACK_FORMAT, EOF_PRO_GUITAR_NOTE_FLAG_HD);
+}
+
+int eof_menu_note_toggle_rs_high_density(void)
+{
+	return eof_menu_note_toggle_flag(0, EOF_PRO_GUITAR_TRACK_FORMAT, EOF_PRO_GUITAR_NOTE_FLAG_HD);
+}
+
 int eof_menu_note_highlight_on(void)
 {
 	(void) eof_menu_note_clear_flag(0, EOF_ANY_TRACK_FORMAT, EOF_NOTE_FLAG_HIGHLIGHT);	//Clear the highlight flag
@@ -9868,54 +11501,6 @@ int eof_menu_note_highlight_off(void)
 {
 	(void) eof_menu_note_clear_flag(0, EOF_ANY_TRACK_FORMAT, EOF_NOTE_FLAG_HIGHLIGHT);	//Clear the highlight flag
 	(void) eof_detect_difficulties(eof_song, eof_selected_track);	//Update highlighting variables
-	return 1;
-}
-
-int eof_menu_note_remove_ch_sp_deploy(void)
-{
-	unsigned long i;
-	char undo_made = 0;
-	int note_selection_updated;
-
-	if(eof_song->track[eof_selected_track]->track_format != EOF_LEGACY_TRACK_FORMAT)
-		return 1;	//Only allow this to run for legacy tracks
-
-	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
-	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
-	{	//For each note in the active track
-		if((eof_selection.track != eof_selected_track) || !eof_selection.multi[i] || (eof_get_note_type(eof_song, eof_selected_track, i) != eof_note_type))
-			continue;	//If this note isn't selected, skip it
-
-		eof_set_note_ch_sp_deploy_status(eof_song, eof_selected_track, i, 0, &undo_made);	//Make an undo state if applicable and remove the status
-	}
-	if(note_selection_updated)
-	{	//If the note selection was originally empty and was dynamically updated
-		(void) eof_menu_edit_deselect_all();	//Clear the note selection
-	}
-	return 1;
-}
-
-int eof_menu_note_toggle_ch_sp_deploy(void)
-{
-	unsigned long i;
-	char undo_made = 0;
-	int note_selection_updated;
-
-	if(eof_song->track[eof_selected_track]->track_format != EOF_LEGACY_TRACK_FORMAT)
-		return 1;	//Only allow this to run for legacy tracks
-
-	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
-	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
-	{	//For each note in the active track
-		if((eof_selection.track != eof_selected_track) || !eof_selection.multi[i] || (eof_get_note_type(eof_song, eof_selected_track, i) != eof_note_type))
-			continue;	//If this note isn't selected, skip it
-
-		eof_set_note_ch_sp_deploy_status(eof_song, eof_selected_track, i, -1, &undo_made);	//Make an undo state if applicable and toggle the status
-	}
-	if(note_selection_updated)
-	{	//If the note selection was originally empty and was dynamically updated
-		(void) eof_menu_edit_deselect_all();	//Clear the note selection
-	}
 	return 1;
 }
 
@@ -10203,6 +11788,9 @@ int eof_pro_guitar_note_define_unpitched_slide(void)
 					}
 					eof_song->pro_guitar_track[tracknum]->note[i]->unpitchend = newend;
 					eof_song->pro_guitar_track[tracknum]->note[i]->flags |= EOF_PRO_GUITAR_NOTE_FLAG_UNPITCH_SLIDE;	//Enable the status flag
+					eof_song->pro_guitar_track[tracknum]->note[i]->slideend = 0;										//Erase the pitched slide end position
+					eof_song->pro_guitar_track[tracknum]->note[i]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP;		//Clear the pitched slide up flag
+					eof_song->pro_guitar_track[tracknum]->note[i]->flags &= ~EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN;	//Clear the pitched slide down flag
 				}
 			}
 			else
@@ -10531,6 +12119,9 @@ int eof_note_menu_read_gp_lyric_texts(void)
 	{	//For each lyric in the vocal track
 		index = 0;	//Point index to start of lyric text buffer
 
+		if(tp->lyric[ctr]->type != eof_note_type_v)
+			continue;	//If the lyric isn't in the active vocal set, skip it
+
 		lastlyricend = tp->lyric[ctr]->pos + tp->lyric[ctr]->length;	//Track the end position of this lyric (for adding line phrases)
 		//Read next lyric text entry
 		while(1)
@@ -10551,6 +12142,7 @@ int eof_note_menu_read_gp_lyric_texts(void)
 				}
 				if(!last_text_entry_was_linebreak)
 				{	//If the last text was not a linebreak, this one counts as a new lyric text entry
+					long nextlyric;
 					if(index == 0)
 					{	//If this was the first character read for this lyric, it is interpreted as a pitch shift for the previous lyric text
 						buffer[index++] = '+';
@@ -10561,10 +12153,11 @@ int eof_note_menu_read_gp_lyric_texts(void)
 						tp->lines = 0;	//Erase any existing lyric lines in the track
 						firstlinephrasecreated = 1;
 					}
-					(void) eof_vocal_track_add_line(tp, linestart, lastlyricend, 0, 0xFF);	//Add a line phrase
-					if(ctr + 1 < tp->lyrics)
+					(void) eof_vocal_track_add_line(tp, linestart, lastlyricend, 0, eof_note_type_v, 0);	//Add a line phrase to active vocal set
+					nextlyric = eof_fixup_next_lyric(tp, ctr);
+					if(nextlyric > 0)
 					{	//If there's at least one more lyric
-						linestart = tp->lyric[ctr + 1]->pos;	//Track its start position
+						linestart = tp->lyric[nextlyric]->pos;	//Track its start position
 					}
 					lastlyricend = 0;	//Reset this variable to track that the line has ended
 
@@ -10621,7 +12214,7 @@ int eof_note_menu_read_gp_lyric_texts(void)
 
 	if(lastlyricend)
 	{	//If there was a lyric line in progress
-		(void) eof_vocal_track_add_line(tp, linestart, lastlyricend, 0, 0xFF);	//Add a line phrase
+		(void) eof_vocal_track_add_line(tp, linestart, lastlyricend, 0, eof_note_type_v, 0);	//Add a line phrase to active vocal set
 	}
 
 	(void) pack_fclose(fp);
@@ -11196,7 +12789,7 @@ int eof_menu_note_reflect(char function)
 	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
 
 	tracknum = eof_song->track[eof_selected_track]->tracknum;
-	if((function & 1) && (eof_song->track[eof_selected_track]->track_format != EOF_VOCAL_TRACK_FORMAT))
+	if((function & 1) && !eof_track_is_vocal_track(eof_song, eof_selected_track))
 	{	//Perform vertical reflect (unless a vocal track is active)
 		numlanes = eof_count_track_lanes(eof_song, eof_selected_track);
 		for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
@@ -11664,29 +13257,45 @@ int eof_menu_note_split_lyric_line_after_selected(void)
 {
 	EOF_PHRASE_SECTION *thisline, *nextline;
 	long nextlyric;
-	unsigned long thispos, nextpos, i;
-	char undo_made = 0;
-	unsigned long old_lyric_count;
+	unsigned long thispos, nextpos, i, j, count;
+	char undo_made = 0, warned = 0;
+	unsigned long old_lyric_count, tracknum;
+	EOF_VOCAL_TRACK * tp;
 
 	if(!eof_song || (eof_selected_track != EOF_TRACK_VOCALS) || (eof_selection.track != EOF_TRACK_VOCALS))
 		return 0;	//Don't allow this function to run if the vocal track isn't active or there are no selected notes in the vocal track
 
-	if(eof_vocals_selected)
-	{
-		unsigned long tracknum = eof_song->track[eof_selected_track]->tracknum;	//Simplify
-		EOF_VOCAL_TRACK * tp = eof_song->vocal_track[tracknum];
+	tracknum = eof_song->track[eof_selected_track]->tracknum;	//Simplify
+	tp = eof_song->vocal_track[tracknum];
 
-		old_lyric_count = tp->lines;
-		eof_log("Splitting lyric line after selected lyric", 1);
-		for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
-		{	//For each lyric in the active track
-			if(eof_selection.multi[i])
-			{	//If the lyric is selected
-				thispos = eof_get_note_pos(eof_song, eof_selected_track, i);
-				thisline = eof_get_section_instance_at_pos(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, thispos);
+	old_lyric_count = tp->lines;
+	eof_log("Splitting lyric line after selected lyric", 1);
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each lyric in the active track
+		if(eof_selection.multi[i])
+		{	//If the lyric is selected
+			thispos = eof_get_note_pos(eof_song, eof_selected_track, i);
+			thisline = eof_get_section_instance_at_pos(eof_song, eof_selected_track, EOF_LYRIC_PHRASE_SECTION, thispos);
 
-				if(thisline)
-				{	//If the lyric line containing the selected lyric was identified
+			if(thisline)
+			{	//If a lyric line containing any selected lyric was identified
+				//Count how many lyrics are in the line
+				for(j = 0, count = 0; j < tp->lyrics; j++)
+				{	//For each lyric
+					if(tp->lyric[i]->type != tp->lyric[j]->type)
+						continue;	//If this lyric isn't in the vocal set being examined
+
+					nextpos = tp->lyric[j]->pos;	//Simplify
+					if(nextpos > thisline->end_pos)
+						break;	//If this and all remaining lyrics start after the end of the lyric line, stop counting for this line
+					if(nextpos >= thisline->start_pos)
+					{	//If the lyric starts within the line
+						count++;
+					}
+				}
+
+				if(count > 1)
+				{	//If the lyric line contains at least two lyrics, allow this function to modify it
 					nextlyric = eof_track_fixup_next_note(eof_song, eof_selected_track, i);
 
 					if(!undo_made)
@@ -11708,7 +13317,7 @@ int eof_menu_note_split_lyric_line_after_selected(void)
 							thisline->end_pos = thispos + eof_get_note_length(eof_song, eof_selected_track, i);
 
 							//Create a new lyric line starting at the next lyric that ends at the same timestamp as this lyric line
-							eof_vocal_track_add_line(tp, nextpos, end, 0, diff);
+							eof_vocal_track_add_line(tp, nextpos, end, 0, diff, 0);
 							if(old_lyric_count >= tp->lines)
 								allegro_message("Split after lyric line failed");
 						}
@@ -11718,16 +13327,23 @@ int eof_menu_note_split_lyric_line_after_selected(void)
 						}
 					}
 				}
+				else
+				{	//Alert the user this function will not modify lyric lines containing only one lyric
+					if(!warned)
+					{	//If the user wasn't already warned about this condition
+						allegro_message("Note:  This function only modifies lyric lines with multiple lyrics.");
+						warned = 1;
+					}
+				}
 			}
 		}
-		if(undo_made)
-		{	//If any lyric lines were modified
-			eof_sort_and_merge_overlapping_sections(tp->line, &tp->lines);	//Sort and remove overlapping instances
-			eof_reset_lyric_preview_lines();
+	}
+	if(undo_made)
+	{	//If any lyric lines were modified
+		eof_sort_and_merge_overlapping_sections(tp->line, &tp->lines);	//Sort and remove overlapping instances
 
-			///DEBUG
-			eof_check_and_log_lyric_line_errors(eof_song, 0);
-		}
+		///DEBUG
+		eof_check_and_log_lyric_line_errors(eof_song, 0);
 	}
 
 	return 1;	//Success
@@ -11745,11 +13361,11 @@ int eof_menu_note_move_note_start(void)
 	}
 
 	endpos = eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current) + eof_get_note_length(eof_song, eof_selected_track, eof_selection.current);
-	if(eof_music_pos.value - eof_av_delay < endpos)
+	if(EOF_SEEK_POS < endpos)
 	{	//If the seek position is before the selected note's current end position
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-		eof_set_note_pos(eof_song, eof_selected_track, eof_selection.current, eof_music_pos.value - eof_av_delay);	//Change the note's start position to the seek position
-		eof_set_note_length(eof_song, eof_selected_track, eof_selection.current, endpos - (eof_music_pos.value - eof_av_delay));	//Change the note's length to end at the same position it originally did
+		eof_set_note_pos(eof_song, eof_selected_track, eof_selection.current, EOF_SEEK_POS);	//Change the note's start position to the seek position
+		eof_set_note_length(eof_song, eof_selected_track, eof_selection.current, endpos - (EOF_SEEK_POS));	//Change the note's length to end at the same position it originally did
 	}
 
 	if(note_selection_updated)
@@ -11757,6 +13373,7 @@ int eof_menu_note_move_note_start(void)
 		(void) eof_menu_edit_deselect_all();	//Clear the note selection
 	}
 
+	eof_close_menu = 1;				//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
 	return D_O_K;
 }
 
@@ -11770,10 +13387,10 @@ int eof_menu_note_move_note_end(void)
 		return 1;
 	}
 
-	if(eof_music_pos.value - eof_av_delay > eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current))
+	if(EOF_SEEK_POS > eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current))
 	{	//If the seek position is after the selected note's current start position
 		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
-		eof_set_note_length(eof_song, eof_selected_track, eof_selection.current, eof_music_pos.value - eof_av_delay - eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current));	//Change the note's curent length so it ends at the seek position
+		eof_set_note_length(eof_song, eof_selected_track, eof_selection.current, EOF_SEEK_POS - eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current));	//Change the note's curent length so it ends at the seek position
 	}
 
 	if(note_selection_updated)
@@ -11781,6 +13398,32 @@ int eof_menu_note_move_note_end(void)
 		(void) eof_menu_edit_deselect_all();	//Clear the note selection
 	}
 
+	eof_close_menu = 1;				//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
+	return D_O_K;
+}
+
+int eof_menu_note_move_note_pos(void)
+{
+	int note_selection_updated;
+
+	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+	if((eof_count_selected_and_unselected_notes(NULL) != 1) || (eof_selection.current >= eof_get_track_size(eof_song, eof_selected_track)))
+	{	//If there isn't exactly one note selected in the active track difficulty, or the selected note is otherwise invalid
+		return 1;
+	}
+
+	if(EOF_SEEK_POS != eof_get_note_pos(eof_song, eof_selected_track, eof_selection.current))
+	{	//If the seek position is not already at the selected note's position
+		eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+		eof_set_note_pos(eof_song, eof_selected_track, eof_selection.current, EOF_SEEK_POS);	//Change the note's start position to the seek position
+	}
+
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+
+	eof_close_menu = 1;				//Force the main menu to close, as this function had a tendency to get hung in the menu logic when activated by keyboard
 	return D_O_K;
 }
 
@@ -11802,6 +13445,9 @@ int eof_menu_note_lyric_line_repair_timing(void)
 	{	//For each lyric line
 		for(lyricctr = 0; lyricctr < tp->lyrics; lyricctr++)
 		{	//For each lyric
+			if(tp->lyric[lyricctr]->type != tp->line[linectr].difficulty)
+				continue;	//If the lyric isn't in the same vocal set as the lyric line being examined, skip it
+
 			if(eof_selection.multi[lyricctr])
 			{	//If this lyric is selected
 				char process = 0;	//By default, do not check/alter the lyric line any further unless selected lyrics put this line in the scope of the function
@@ -11821,6 +13467,9 @@ int eof_menu_note_lyric_line_repair_timing(void)
 					//Update lyric line start position
 					for(lyricctr = 0; lyricctr < tp->lyrics; lyricctr++)
 					{	//For each lyric
+						if(tp->lyric[lyricctr]->type != tp->line[linectr].difficulty)
+							continue;	//If the lyric isn't in the same vocal set as the lyric line being examined, skip it
+
 						lyric_endpos = tp->lyric[lyricctr]->pos + tp->lyric[lyricctr]->length;
 						if(!eof_find_lyric_line(lyricctr) && (lyric_endpos >= tp->line[linectr].start_pos) && (lyric_endpos <= tp->line[linectr].end_pos))
 						{	//If this lyric does not begin in any line, but it ends in the lyric line being examined
@@ -11854,9 +13503,19 @@ int eof_menu_note_lyric_line_repair_timing(void)
 					//Update lyric line end position
 					for(lyricctr = 0; lyricctr < tp->lyrics; lyricctr++)
 					{	//For each lyric
+						if(tp->lyric[lyricctr]->type != tp->line[linectr].difficulty)
+							continue;	//If the lyric isn't in the same vocal set as the lyric line being examined, skip it
+
 						if((tp->lyric[lyricctr]->pos >= tp->line[linectr].start_pos) && (tp->lyric[lyricctr]->pos <= tp->line[linectr].end_pos))
 						{	//If this lyric begins in the lyric line being examined
-							for(;(lyricctr + 1 < tp->lyrics) && (tp->lyric[lyricctr + 1]->pos <= tp->line[linectr].end_pos);lyricctr++);	//Advance lyricctr to reference the last lyric beginning in this line
+							unsigned long ctr;
+							for(ctr = lyricctr + 1; ctr < tp->lyrics; ctr++)
+							{	//For the remaining lyrics
+								if(tp->lyric[ctr]->pos > tp->line[linectr].end_pos)
+									break;	//If this lyric and all remaining lyrics are beyond the end of the lyric line being examined, stop updating lyricctr
+								if(tp->lyric[ctr]->type == tp->line[linectr].difficulty)
+									lyricctr = ctr;	//If this lyric is in the same vocal set as the lyric line being examined, it is the new latest lyric found in the line
+							}
 							lyric_endpos = tp->lyric[lyricctr]->pos + tp->lyric[lyricctr]->length;
 
 							if(lyric_endpos != tp->line[linectr].end_pos)
@@ -12030,4 +13689,54 @@ unsigned long eof_find_first_selected_note(void)
 	}
 
 	return EOF_MAX_NOTES - 1;	//No notes in the active track are selected
+}
+
+int eof_menu_note_rename_as_lane_makeup(void)
+{
+	unsigned long i, ctr, bitmask, index, note;
+	char str[10];
+	long u = 0;
+	int note_selection_updated;
+
+	if(!eof_track_is_legacy_track(eof_song, eof_selected_track))
+		return 1;	//Do not allow this function to run when a legacy format track is not active
+
+	note_selection_updated = eof_update_implied_note_selection();	//If no notes are selected, take start/end selection and Feedback input mode into account
+	for(i = 0; i < eof_get_track_size(eof_song, eof_selected_track); i++)
+	{	//For each note in the active track
+		if((eof_selection.track == eof_selected_track) && eof_selection.multi[i] && (eof_get_note_type(eof_song, eof_selected_track, i) == eof_note_type))
+		{	//If this note is selected and is in the active difficulty
+			note = eof_get_note_note(eof_song, eof_selected_track, i);
+
+			//Build the string for the note
+			str[0] = 'L';	//Initialize the string to "L"
+			index = 1;
+			for(ctr = 0, bitmask = 1; ctr < 8; ctr++, bitmask <<= 1)
+			{	//For each of the bits in the note bitmask
+				if(note & bitmask)
+				{	//If this lane has a gem
+					str[index] = '1' + ctr;	//Convert the lane number to ASCII, with the first lane being numbered 1
+					index++;
+				}
+			}
+			str[index] = '\0';	//Terminate the string
+
+			if(index < 2)
+				continue;	//If no gems were found, skip writing a name for this note
+
+			if(!u)
+			{	//Make a back up before changing the first note
+				eof_prepare_undo(EOF_UNDO_TYPE_NONE);
+				u = 1;
+			}
+
+			eof_set_note_name(eof_song, eof_selected_track, i, str);
+		}
+	}
+	if(note_selection_updated)
+	{	//If the note selection was originally empty and was dynamically updated
+		(void) eof_menu_edit_deselect_all();	//Clear the note selection
+	}
+
+	return 1;
 }

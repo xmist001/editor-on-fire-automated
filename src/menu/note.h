@@ -79,6 +79,7 @@ int eof_menu_note_pitched_transpose(int dir, char option);
 	//dir < 0 is transpose up, dir > 0 is transpose down
 	//If option is zero, this function only alters selected notes if ALL of them are capable of being transposed
 	//If option is nonzero, this function alters ANY selected notes that are capable of being transposed, and highlights those that cannot be transposed
+	//For notes that directly (not through tech notes) have a defined pitched or unpitched slide end position, that end position is also transposed if possible, or otherwise the note is highlighted if the slide ending cannot be transposed
 int eof_menu_note_pitched_transpose_up(void);
 	//Uses eof_menu_note_pitched_transpose() to transpose selected pro guitar normal notes up, with option 1
 int eof_menu_note_pitched_transpose_down(void);
@@ -140,7 +141,7 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers_prepare_dialog(char dialog,
 	//The function parameter is passed from eof_menu_note_edit_pro_guitar_note_frets_fingers() as
 	//	defined by its calling function to conditionally disable fret or finger input fields, such as when
 	//	the dialog is invoked for automated finger checks
-	//If dialog is 1, the dialog is prepared for the "Edit note fingering" function,
+	//If dialog is 1, the dialog is prepared for the "Selectively edit note fingering" function,
 	//	in which case the fret value input fields and disabled for editing, the mute checkboxes are hidden
 	//The dialog title bar is updated to reflect which function is being performed
 	//Returns nonzero on success, which will be the suggested initial focus object of eof_pro_guitar_note_frets_dialog[]
@@ -156,7 +157,7 @@ int eof_menu_note_edit_pro_guitar_note_frets_fingers(char function, char *undo_m
 	//If *undo_made is zero, this function will create an undo state before modifying the chart and will set the referenced variable to nonzero
 int eof_menu_note_edit_pro_guitar_note_frets_fingers_menu(void);
 	//Calls eof_menu_note_edit_pro_guitar_note_frets_fingers() specifying function 0
-int eof_menu_note_edit_pro_guitar_note_fingers(void);
+int eof_menu_note_selectively_edit_pro_guitar_note_fingers(void);
 	//Allows fingering to be defined for selected notes with gems on the applicable strings
 	//Fret values and note bitmasks are not altered by this function
 long eof_previous_pro_guitar_note_needing_finger_definitions(EOF_PRO_GUITAR_TRACK * tp, unsigned long note);
@@ -196,20 +197,24 @@ int eof_menu_arpeggio_unmark_logic(int handshape);	//Removes either the arpeggio
 int eof_menu_arpeggio_unmark(void);				//Removes arpeggio phrases that include any of the selected notes
 int eof_menu_handshape_unmark(void);			//Removes handshape phrases that include any of the selected notes
 void eof_pro_guitar_track_delete_arpeggio(EOF_PRO_GUITAR_TRACK * tp, unsigned long index);	//Deletes the specified arpeggio or handshape phrase
-int eof_menu_arpeggio_erase_all(void);			//Removes all arpeggio phrases, freeing phrase names as necessary
-int eof_menu_handshape_erase_all(void);			//Removes all handshape phrases, freeing phrase names as necessary
+int eof_menu_arpeggio_erase_all(void);			//Removes all arpeggio phrases, erasing phrase names as necessary
+int eof_menu_handshape_erase_all(void);			//Removes all handshape phrases, erasing phrase names as necessary
 int eof_menu_trill_mark(void);					//Marks/remarks a trill phrase encompassing the seleted notes
 int eof_menu_tremolo_mark(void);				//Marks/remarks a tremolo phrase encompassing the seleted notes
 int eof_menu_slider_mark(void);					//Marks/remarks a slider phrase encompassing the selected notes
+int eof_menu_kick_drum_lane_mark(void);			//Marks/remarks a kick drum lane phrase encompassing the selected notes
 int eof_menu_trill_unmark(void);				//Removes trill phrases that include any of the selected notes
-int eof_menu_tremolo_unmark(void);				//Removes tremolo phrases that include any of the selected notes
-int eof_menu_slider_unmark(void);				//Removes slider phrases that include any of the selected notes
-int eof_menu_trill_erase_all(void);				//Removes all trill phrases, freeing phrase names as necessary
-int eof_menu_tremolo_erase_all(void);			//Removes all tremolo phrases, freeing phrase names as necessary
-int eof_menu_slider_erase_all(void);			//Removes all slider phrases, freeing phrase names as necessary
+int eof_menu_tremolo_unmark(void);			//Removes tremolo phrases that include any of the selected notes
+int eof_menu_slider_unmark(void);			//Removes slider phrases that include any of the selected notes
+int eof_menu_kick_drum_lane_unmark(void);	//Removes kick drum lane phrases that include any of the selected notes
+int eof_menu_trill_erase_all(void);				//Removes all trill phrases
+int eof_menu_tremolo_erase_all(void);			//Removes all tremolo phrases
+int eof_menu_slider_erase_all(void);			//Removes all slider phrases
+int eof_menu_kick_drum_lane_erase_all(void);	//Removes all kick drum lane phrases
 int eof_menu_trill_edit_timing(void);			//Uses eof_phrase_edit_timing() to allow the user to edit the start/end timestamps of the trill phrase the last-selected note is in
 int eof_menu_tremolo_edit_timing(void);			//Uses eof_phrase_edit_timing() to allow the user to edit the start/end timestamps of the tremolo phrase the last-selected note is in
 int eof_menu_slider_edit_timing(void);			//Uses eof_phrase_edit_timing() to allow the user to edit the start/end timestamps of the slider phrase the last-selected note is in
+int eof_menu_kick_drum_lane_edit_timing(void);	//Uses eof_phrase_edit_timing() to allow the user to edit the start/end timestamps of the kick drum lane phrase the last-selected note is in
 int eof_menu_arpeggio_edit_timing(void);		//Uses eof_phrase_edit_timing() to allow the user to edit the start/end timestamps of the arpeggio phrase the last-selected note is in
 int eof_menu_handshape_edit_timing(void);		//Uses eof_phrase_edit_timing() to allow the user to edit the start/end timestamps of the handshape phrase the last-selected note is in
 int eof_menu_note_clear_legacy_values(void);	//Resets the legacy bitmasks of all selected notes
@@ -223,8 +228,8 @@ int eof_menu_note_toggle_hi_hat_sizzle(void);	//Toggles the sizzle hi hat status
 int eof_menu_note_remove_hi_hat_status(void);	//Removes the open, pedal controlled and sizzle hi hat statuses for selected yellow (or red during a disco flip) drum notes
 int eof_menu_note_toggle_rimshot(void);			//Toggles the rimshot status for selected red drum notes
 int eof_menu_note_remove_rimshot(void);			//Removes the rimshot status for selected red drum notes
-int eof_menu_note_toggle_flam(void);			//Toggles the flam status for selected drum notes
-int eof_menu_note_remove_flam(void);			//Toggles the flam status for selected drum notes
+int eof_menu_note_toggle_generic_flam(void);		//Toggles the generic flam status for selected drum notes
+int eof_menu_note_remove_generic_flam(void);		//Toggles the generic flam status for selected drum notes
 int eof_menu_note_toggle_tapping(void);			//Toggles the tapping status of all selected pro guitar notes
 int eof_menu_note_remove_tapping(void);			//Removes the tapping status of all selected pro guitar notes
 int eof_menu_note_toggle_bend_logic(int function);	//Shared logic for toggling bend and pre-bend statuses, a function value of 0 toggles bend, otherwise the function toggles pre-bend
@@ -257,10 +262,10 @@ int eof_menu_note_remove_linknext(void);		//Removes the linknext status of all s
 int eof_menu_note_toggle_linknext(void);		//Toggles the linknext status of all selected pro guitar notes
 int eof_menu_note_remove_rs_fingerless(void);	//Removes the fingerless status of all selected pro guitar notes
 int eof_menu_note_toggle_rs_fingerless(void);	//Toggles the fingerless status of all selected pro guitar notes
+int eof_menu_note_remove_rs_high_density(void);	//Removes the high density status of all selected pro guitar notes
+int eof_menu_note_toggle_rs_high_density(void);	//Toggles the high density status of all selected pro guitar notes
 int eof_menu_note_highlight_on(void);			//Applies highlighting to all selected notes
 int eof_menu_note_highlight_off(void);			//Removes highlighting from all selected notes
-int eof_menu_note_toggle_ch_sp_deploy(void);	//Toggles the Clone Hero sp deploy status of all selected notes
-int eof_menu_note_remove_ch_sp_deploy(void);	//Removes the Clone Hero sp deploy status of all selected notes
 int eof_pro_guitar_note_slide_end_fret(char undo);
 	//Prompts the user for an ending fret number to apply to all selected slide notes.  The number is validated against each selected note's slide direction before it is applied
 	//If undo is nonzero, an undo state is created before any notes are altered
@@ -306,6 +311,22 @@ int eof_menu_note_clear_blue(void);		//Clears the gem on lane 4 (originally colo
 int eof_menu_note_clear_purple(void);		//Clears the gem on lane 5 (originally colored purple)
 int eof_menu_note_clear_orange(void);		//Clears the gem on lane 6 (originally colored orange)
 
+int eof_menu_note_toggle_rimshot_green(void);		//Toggles the rimshot bit on lane 1 (originally colored green)
+int eof_menu_note_toggle_rimshot_red(void);		//Toggles the rimshot bit on lane 2 (originally colored red)
+int eof_menu_note_toggle_rimshot_yellow(void);		//Toggles the rimshot bit on lane 3 (originally colored yellow)
+int eof_menu_note_toggle_rimshot_blue(void);		//Toggles the rimshot bit on lane 4 (originally colored blue)
+int eof_menu_note_toggle_rimshot_purple(void);		//Toggles the rimshot bit on lane 5 (originally colored purple)
+int eof_menu_note_toggle_rimshot_orange(void);	//Toggles the rimshot bit on lane 6 (originally colored orange)
+int eof_menu_note_toggle_rimshot_all(void);		//Toggles the rimshot bit on all lanes
+
+int eof_menu_note_clear_rimshot_green(void);	//Clears the rimshot bit on lane 1 (originally colored green)
+int eof_menu_note_clear_rimshot_red(void);		//Clears the rimshot bit on lane 2 (originally colored red)
+int eof_menu_note_clear_rimshot_yellow(void);	//Clears the rimshot bit on lane 3 (originally colored yellow)
+int eof_menu_note_clear_rimshot_blue(void);	//Clears the rimshot bit on lane 4 (originally colored blue)
+int eof_menu_note_clear_rimshot_purple(void);	//Clears the rimshot bit on lane 5 (originally colored purple)
+int eof_menu_note_clear_rimshot_orange(void);	//Clears the rimshot bit on lane 6 (originally colored orange)
+int eof_menu_note_clear_rimshot_all(void);		//Clears the rimshot bit on all lanes
+
 int eof_menu_note_toggle_accent_green(void);	//Toggles the accent bit on lane 1 (originally colored green)
 int eof_menu_note_toggle_accent_red(void);	//Toggles the accent bit on lane 2 (originally colored red)
 int eof_menu_note_toggle_accent_yellow(void);	//Toggles the accent bit on lane 3 (originally colored yellow)
@@ -338,6 +359,78 @@ int eof_menu_note_clear_ghost_purple(void);	//Clears the ghost bit on lane 5 (or
 int eof_menu_note_clear_ghost_orange(void);	//Clears the ghost bit on lane 6 (originally colored orange)
 int eof_menu_note_clear_ghost_all(void);		//Clears the ghost bit on all lanes
 
+int eof_menu_note_toggle_flat_flam_green(void);		//Toggles the flam bit on lane 1 (originally colored green) and sets the flat flam status
+int eof_menu_note_toggle_flat_flam_red(void);		//Toggles the flam bit on lane 2 (originally colored red) and sets the flat flam status
+int eof_menu_note_toggle_flat_flam_yellow(void);	//Toggles the flam bit on lane 3 (originally colored yellow) and sets the flat flam status
+int eof_menu_note_toggle_flat_flam_blue(void);		//Toggles the flam bit on lane 4 (originally colored blue) and sets the flat flam status
+int eof_menu_note_toggle_flat_flam_purple(void);	//Toggles the flam bit on lane 5 (originally colored purple) and sets the flat flam status
+int eof_menu_note_toggle_flat_flam_orange(void);	//Toggles the flam bit on lane 6 (originally colored orange) and sets the flat flam status
+int eof_menu_note_toggle_flat_flam_all(void);		//Toggles the flam bit on all lanes and sets the flat flam status
+
+int eof_menu_note_toggle_flam_green(void);	//Toggles the flam bit on lane 1 (originally colored green) and clears the flat flam status
+int eof_menu_note_toggle_flam_red(void);		//Toggles the flam bit on lane 2 (originally colored red) and clears the flat flam status
+int eof_menu_note_toggle_flam_yellow(void);	//Toggles the flam bit on lane 3 (originally colored yellow) and clears the flat flam status
+int eof_menu_note_toggle_flam_blue(void);		//Toggles the flam bit on lane 4 (originally colored blue) and clears the flat flam status
+int eof_menu_note_toggle_flam_purple(void);	//Toggles the flam bit on lane 5 (originally colored purple) and clears the flat flam status
+int eof_menu_note_toggle_flam_orange(void);	//Toggles the flam bit on lane 6 (originally colored orange) and clears the flat flam status
+int eof_menu_note_toggle_flam_all(void);		//Toggles the flam bit on all lanes and clears the flat flam status
+
+int eof_menu_note_clear_flam_green(void);		//Clears the flam bit on lane 1 (originally colored green)
+int eof_menu_note_clear_flam_red(void);		//Clears the flam bit on lane 2 (originally colored red)
+int eof_menu_note_clear_flam_yellow(void);		//Clears the flam bit on lane 3 (originally colored yellow)
+int eof_menu_note_clear_flam_blue(void);		//Clears the flam bit on lane 4 (originally colored blue)
+int eof_menu_note_clear_flam_purple(void);		//Clears the flam bit on lane 5 (originally colored purple)
+int eof_menu_note_clear_flam_orange(void);		//Clears the flam bit on lane 6 (originally colored orange)
+int eof_menu_note_clear_flam_all(void);		//Clears the flam bit on all lanes
+
+int eof_menu_note_toggle_crossstick_green(void);	//Toggles the cross stick bit on lane 1 (originally colored green)
+int eof_menu_note_toggle_crossstick_red(void);		//Toggles the cross stick bit on lane 2 (originally colored red)
+int eof_menu_note_toggle_crossstick_yellow(void);	//Toggles the cross stick bit on lane 3 (originally colored yellow)
+int eof_menu_note_toggle_crossstick_blue(void);		//Toggles the cross stick bit on lane 4 (originally colored blue)
+int eof_menu_note_toggle_crossstick_purple(void);	//Toggles the cross stick bit on lane 5 (originally colored purple)
+int eof_menu_note_toggle_crossstick_orange(void);	//Toggles the cross stick bit on lane 6 (originally colored orange)
+int eof_menu_note_toggle_crossstick_all(void);		//Toggles the cross stick bit on all lanes
+
+int eof_menu_note_clear_crossstick_green(void);		//Clears the cross stick bit on lane 1 (originally colored green)
+int eof_menu_note_clear_crossstick_red(void);		//Clears the cross stick bit on lane 2 (originally colored red)
+int eof_menu_note_clear_crossstick_yellow(void);		//Clears the cross stick bit on lane 3 (originally colored yellow)
+int eof_menu_note_clear_crossstick_blue(void);		//Clears the cross stick bit on lane 4 (originally colored blue)
+int eof_menu_note_clear_crossstick_purple(void);		//Clears the cross stick bit on lane 5 (originally colored purple)
+int eof_menu_note_clear_crossstick_orange(void);	//Clears the cross stick bit on lane 6 (originally colored orange)
+int eof_menu_note_clear_crossstick_all(void);		//Clears the cross stick bit on all lanes
+
+int eof_menu_note_toggle_bellzone_green(void);		//Toggles the bellzone bit on lane 1 (originally colored green)
+int eof_menu_note_toggle_bellzone_red(void);		//Toggles the bellzone bit on lane 2 (originally colored red)
+int eof_menu_note_toggle_bellzone_yellow(void);	//Toggles the bellzone bit on lane 3 (originally colored yellow)
+int eof_menu_note_toggle_bellzone_blue(void);		//Toggles the bellzone bit on lane 4 (originally colored blue)
+int eof_menu_note_toggle_bellzone_purple(void);	//Toggles the bellzone bit on lane 5 (originally colored purple)
+int eof_menu_note_toggle_bellzone_orange(void);	//Toggles the bellzone bit on lane 6 (originally colored orange)
+int eof_menu_note_toggle_bellzone_all(void);		//Toggles the bellzone bit on all lanes
+
+int eof_menu_note_clear_bellzone_green(void);		//Clears the bellzone bit on lane 1 (originally colored green)
+int eof_menu_note_clear_bellzone_red(void);		//Clears the bellzone bit on lane 2 (originally colored red)
+int eof_menu_note_clear_bellzone_yellow(void);		//Clears the bellzone bit on lane 3 (originally colored yellow)
+int eof_menu_note_clear_bellzone_blue(void);		//Clears the bellzone bit on lane 4 (originally colored blue)
+int eof_menu_note_clear_bellzone_purple(void);		//Clears the bellzone bit on lane 5 (originally colored purple)
+int eof_menu_note_clear_bellzone_orange(void);		//Clears the bellzone bit on lane 6 (originally colored orange)
+int eof_menu_note_clear_bellzone_all(void);			//Clears the bellzone bit on all lanes
+
+int eof_menu_note_toggle_edgezone_green(void);	//Toggles the edgezone bit on lane 1 (originally colored green)
+int eof_menu_note_toggle_edgezone_red(void);		//Toggles the edgezone bit on lane 2 (originally colored red)
+int eof_menu_note_toggle_edgezone_yellow(void);	//Toggles the edgezone bit on lane 3 (originally colored yellow)
+int eof_menu_note_toggle_edgezone_blue(void);		//Toggles the edgezone bit on lane 4 (originally colored blue)
+int eof_menu_note_toggle_edgezone_purple(void);	//Toggles the edgezone bit on lane 5 (originally colored purple)
+int eof_menu_note_toggle_edgezone_orange(void);	//Toggles the edgezone bit on lane 6 (originally colored orange)
+int eof_menu_note_toggle_edgezone_all(void);		//Toggles the edgezone bit on all lanes
+
+int eof_menu_note_clear_edgezone_green(void);		//Clears the edgezone bit on lane 1 (originally colored green)
+int eof_menu_note_clear_edgezone_red(void);		//Clears the edgezone bit on lane 2 (originally colored red)
+int eof_menu_note_clear_edgezone_yellow(void);		//Clears the edgezone bit on lane 3 (originally colored yellow)
+int eof_menu_note_clear_edgezone_blue(void);		//Clears the edgezone bit on lane 4 (originally colored blue)
+int eof_menu_note_clear_edgezone_purple(void);		//Clears the edgezone bit on lane 5 (originally colored purple)
+int eof_menu_note_clear_edgezone_orange(void);	//Clears the edgezone bit on lane 6 (originally colored orange)
+int eof_menu_note_clear_edgezone_all(void);		//Clears the edgezone bit on all lanes
+
 int eof_menu_split_lyric(void);
 int eof_menu_note_edit_name(void);		//Enables the name for selected notes to be altered
 
@@ -355,8 +448,7 @@ int eof_menu_copy_solos_track_11(void);
 int eof_menu_copy_solos_track_12(void);
 int eof_menu_copy_solos_track_13(void);
 int eof_menu_copy_solos_track_14(void);
-int eof_menu_copy_solos_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack);
-	//Copies the solo phrases from the specified source track to the destination track
+	//Copies the solo phrases from the specified source track to the active track
 
 int eof_menu_copy_sp_track_1(void);
 int eof_menu_copy_sp_track_2(void);
@@ -372,8 +464,7 @@ int eof_menu_copy_sp_track_11(void);
 int eof_menu_copy_sp_track_12(void);
 int eof_menu_copy_sp_track_13(void);
 int eof_menu_copy_sp_track_14(void);
-int eof_menu_copy_sp_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack);
-	//Copies the star power phrases from the specified source track to the destination track
+	//Copies the star power phrases from the specified source track to the active track
 
 int eof_menu_copy_arpeggio_track_1(void);
 int eof_menu_copy_arpeggio_track_2(void);
@@ -389,8 +480,23 @@ int eof_menu_copy_arpeggio_track_11(void);
 int eof_menu_copy_arpeggio_track_12(void);
 int eof_menu_copy_arpeggio_track_13(void);
 int eof_menu_copy_arpeggio_track_14(void);
-int eof_menu_copy_arpeggio_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack);
-	//Copies the arpeggio phrases from the specified source track to the destination track
+	//Uses eof_menu_copy_sections_from_track_number() to copy the arpeggio phrases from the specified source track to the active track
+
+int eof_menu_copy_handshape_track_1(void);
+int eof_menu_copy_handshape_track_2(void);
+int eof_menu_copy_handshape_track_3(void);
+int eof_menu_copy_handshape_track_4(void);
+int eof_menu_copy_handshape_track_5(void);
+int eof_menu_copy_handshape_track_6(void);
+int eof_menu_copy_handshape_track_7(void);
+int eof_menu_copy_handshape_track_8(void);
+int eof_menu_copy_handshape_track_9(void);
+int eof_menu_copy_handshape_track_10(void);
+int eof_menu_copy_handshape_track_11(void);
+int eof_menu_copy_handshape_track_12(void);
+int eof_menu_copy_handshape_track_13(void);
+int eof_menu_copy_handshape_track_14(void);
+	//Uses eof_menu_copy_sections_from_track_number() to copy the handshape phrases from the specified source track to the active track
 
 int eof_menu_copy_trill_track_1(void);
 int eof_menu_copy_trill_track_2(void);
@@ -406,8 +512,7 @@ int eof_menu_copy_trill_track_11(void);
 int eof_menu_copy_trill_track_12(void);
 int eof_menu_copy_trill_track_13(void);
 int eof_menu_copy_trill_track_14(void);
-int eof_menu_copy_trill_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack);
-	//Copies the trill phrases from the specified source track to the destination track
+	//Copies the trill phrases from the specified source track to the active track
 
 int eof_menu_copy_tremolo_track_1(void);
 int eof_menu_copy_tremolo_track_2(void);
@@ -423,8 +528,7 @@ int eof_menu_copy_tremolo_track_11(void);
 int eof_menu_copy_tremolo_track_12(void);
 int eof_menu_copy_tremolo_track_13(void);
 int eof_menu_copy_tremolo_track_14(void);
-int eof_menu_copy_tremolo_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack);
-	//Copies the tremolo phrases from the specified source track to the destination track
+	//Copies the tremolo phrases from the specified source track to the active track
 
 int eof_menu_copy_sliders_track_1(void);
 int eof_menu_copy_sliders_track_2(void);
@@ -440,8 +544,29 @@ int eof_menu_copy_sliders_track_11(void);
 int eof_menu_copy_sliders_track_12(void);
 int eof_menu_copy_sliders_track_13(void);
 int eof_menu_copy_sliders_track_14(void);
-int eof_menu_copy_sliders_track_number(EOF_SONG *sp, unsigned long sourcetrack, unsigned long desttrack);
-	//Copies the slider phrases from the specified source track to the destination track
+	//Copies the slider phrases from the specified source track to the active track
+
+int eof_menu_copy_kick_drum_lane_track_1(void);
+int eof_menu_copy_kick_drum_lane_track_2(void);
+int eof_menu_copy_kick_drum_lane_track_3(void);
+int eof_menu_copy_kick_drum_lane_track_4(void);
+int eof_menu_copy_kick_drum_lane_track_5(void);
+int eof_menu_copy_kick_drum_lane_track_6(void);
+int eof_menu_copy_kick_drum_lane_track_7(void);
+int eof_menu_copy_kick_drum_lane_track_8(void);
+int eof_menu_copy_kick_drum_lane_track_9(void);
+int eof_menu_copy_kick_drum_lane_track_10(void);
+int eof_menu_copy_kick_drum_lane_track_11(void);
+int eof_menu_copy_kick_drum_lane_track_12(void);
+int eof_menu_copy_kick_drum_lane_track_13(void);
+int eof_menu_copy_kick_drum_lane_track_14(void);
+	//Copies the kick drum lane phrases from the specified source track to the active track
+
+int eof_menu_copy_lyric_lines_set_0(void);
+int eof_menu_copy_lyric_lines_set_1(void);
+int eof_menu_copy_lyric_lines_set_2(void);
+int eof_menu_copy_lyric_lines_set_3(void);
+	//Copies the lyric lines from the specified vocal set to the active vocal set
 
 int eof_update_implied_note_selection(void);
 	//To be called if eof_selection.multi[] indicates no notes are selected in the active track difficulty, to conditionally update the selection:
@@ -525,9 +650,11 @@ int eof_menu_note_split_lyric_line_after_selected(void);
 	//For each selected lyric, splits/ends the lyric line containing the lyric at the lyric's end position
 
 int eof_menu_note_move_note_start(void);
-	//If a single note/lyric is selected, and the seek position is before its end position, changes its start position to the seek position
+	//If a single note/lyric is selected, and the seek position is before its end position, changes its start position to the seek position, retaining the original end timestamp
 int eof_menu_note_move_note_end(void);
-	//If a single note/lyric is selected, and the seek position is after its start position, changes its end position to the seek position
+	//If a single note/lyric is selected, and the seek position is after its start position, changes its end position to the seek position, retaining the original start timestamp
+int eof_menu_note_move_note_pos(void);
+	//If a single note/lyric is selected, and the seek position is not at its current position, moves it to the seek position, retaining the original length
 
 int eof_menu_note_lyric_line_repair_timing(void);
 	//For each lyric line for which at least one of its lyrics (whether it starts outside of all lyric lines but ends inside one, or begins inside one) are selected,
@@ -551,5 +678,8 @@ int eof_menu_set_beatable_slide_lane_4(void);		//Calls eof_menu_set_beatable_sli
 
 unsigned long eof_find_first_selected_note(void);
 	//Returns the index of the first note in the active track that is selected, otherwise returns EOF_MAX_NOTES - 1
+
+int eof_menu_note_rename_as_lane_makeup(void);
+	//Renames each selected legacy note based on which lanes it uses (ie. "L12" for a chord using lanes 1 and 2
 
 #endif

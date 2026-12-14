@@ -20,7 +20,7 @@
 #include "memwatch.h"
 #endif
 
-int EOF_IMPORT_VIA_LC(EOF_VOCAL_TRACK *tp, struct Lyric_Format **lp, int format, char *inputfilename, char *string2)
+int EOF_IMPORT_VIA_LC(EOF_VOCAL_TRACK *tp, unsigned dest_set, struct Lyric_Format **lp, int format, char *inputfilename, char *string2)
 {
 	char * returnedfn = NULL;	//Return string from dialog window
 	FILE *inf;	  //Used to open the input file
@@ -31,7 +31,7 @@ int EOF_IMPORT_VIA_LC(EOF_VOCAL_TRACK *tp, struct Lyric_Format **lp, int format,
 	eof_log("EOF_IMPORT_VIA_LC() entered", 1);
 
 //Validate parameters
-	if((tp == NULL) || (inputfilename == NULL))
+	if((tp == NULL) || (inputfilename == NULL) || (dest_set > 3))
 		return 0;	//Return failure
 
 	if((format == 0) && (lp == NULL))
@@ -210,20 +210,29 @@ int EOF_IMPORT_VIA_LC(EOF_VOCAL_TRACK *tp, struct Lyric_Format **lp, int format,
 		RemapPitches();		//Ensure pitches are within the correct range (except for pitchless lyrics)
 	}
 
-	//Delete any existing lyrics and lines
-	for(i = 0; i < tp->lyrics; i++)
-	{
-		free(tp->lyric[i]);
+	//Delete any existing lyrics and lines in the destination vocal set
+	for(i = tp->lines; i > 0; i--)
+	{	//For each lyric line, in reverse order
+		if(tp->line[i - 1].difficulty == dest_set)
+		{	//If this lyric line is in the destination vocal set
+			eof_vocal_track_delete_line(tp, i - 1);	//Delete it
+		}
 	}
-	tp->lyrics = 0;
-	tp->lines = 0;
+	for(i = tp->lyrics; i > 0; i--)
+	{	//For each lyric, in reverse order
+		if(tp->lyric[i - 1]->type == dest_set)
+		{	//If this lyric is in the destination vocal set
+			eof_vocal_track_delete_lyric(tp, i - 1);	//Delete it
+		}
+	}
+
 	fclose_err(inf);	//Ensure this file gets closed
 	inf=NULL;
 
 ///DEBUG
 DEBUG_DUMP_LYRICS();
 
-	if(EOF_TRANSFER_FROM_LC(tp, &Lyrics) != 0)	//Pass the Lyrics global variable by reference
+	if(EOF_TRANSFER_FROM_LC(tp, dest_set, &Lyrics) != 0)	//Pass the Lyrics global variable by reference
 	{
 		ReleaseMemory(1);	//Release memory allocated during lyric import
 		return 0;		//Return error (failed to import into EOF lyric structure)
@@ -236,19 +245,22 @@ DEBUG_DUMP_LYRICS();
 	return 1;	 		//Return finished EOF lyric structure
 }
 
-int EOF_TRANSFER_FROM_LC(EOF_VOCAL_TRACK * tp, struct _LYRICSSTRUCT_ * lp)
+int EOF_TRANSFER_FROM_LC(EOF_VOCAL_TRACK * tp, unsigned dest_set, struct _LYRICSSTRUCT_ * lp)
 {
 	struct Lyric_Line *curline;	//Conductor of the lyric line linked list
 	struct Lyric_Piece *curpiece;	//Conductor of the lyric piece linked list
 	EOF_LYRIC *temp;		//Pointer returned by eof_vocal_track_add_lyric()
+	EOF_LYRIC *lasteoflyr = NULL;
+	EOF_PHRASE_SECTION *lasteofline = NULL;
 	unsigned long start=0;	//Used to track the start position of each line
 	char startfound=0;		//Used to help skip adding vocal percussion notes to lyric lines
 	char overdrive=0;		//Used to track the overdrive status of a lyric line
 
 	eof_log("EOF_TRANSFER_FROM_LC() entered", 1);
 
-	if((tp == NULL) || (lp == NULL))
-		return -1;	//Return error (invalid structure pointers)
+	//Validate parameters
+	if((tp == NULL) || (lp == NULL) || (dest_set > 3))
+		return -1;	//Return error
 
 	curline=lp->lines;	//Point line conductor to first lineof lyrics in the Lyrics structure
 	while(curline != NULL)
@@ -279,10 +291,11 @@ int EOF_TRANSFER_FROM_LC(EOF_VOCAL_TRACK * tp, struct _LYRICSSTRUCT_ * lp)
 
 			temp->pos=curpiece->start;
 			temp->length=(long)curpiece->duration;	//curpiece->duration is an unsigned long value, hopefully this won't cause problems
+			temp->type = dest_set;	//Apply the note to the target vocal set
 			if(ustrlen(curpiece->lyric) > EOF_MAX_LYRIC_LENGTH)
 				return -1;	//Return error (lyric too large to store in EOF's array)
 			if(curpiece->pitch == VOCALPERCUSSION)
-				(void) ustrcpy(temp->text, "");	//Copy an empty string for a vocal percussion note
+				(void) ustrzcpy(temp->text, sizeof(temp->text), "");	//Copy an empty string for a vocal percussion note
 			else
 			{	//ustrcpy() should be avoided for this purpose because it drops extended ASCII characters
 				(void) strncpy(temp->text, curpiece->lyric, sizeof(temp->text) - 1);
@@ -292,7 +305,27 @@ int EOF_TRANSFER_FROM_LC(EOF_VOCAL_TRACK * tp, struct _LYRICSSTRUCT_ * lp)
 			{	//If this was the last lyric for this line, and at least one non vocal percussion note was found
 				unsigned long flags = overdrive ? EOF_LYRIC_LINE_FLAG_OVERDRIVE : 0;	//Determine if this line should have overdrive
 
-				(void) eof_vocal_track_add_line(tp,start,curpiece->start + curpiece->duration, flags, 0xFF);	//Add the lyric line definition to the EOF structure
+				//Prevent lyric lines from overlapping
+				if(lasteofline && lasteoflyr)
+				{	//If a previous lyric line has been added to the project, but it will overlap with this line and its first lyric
+					unsigned long lastend = lasteoflyr->pos + lasteoflyr->length;
+					if(lastend >= start)
+					{	//If that previous lyric line will overlap with this line's start position
+						unsigned long gap = lastend - start + 1;	//How much the previous line should be shortened to end 1ms earlier than the new line
+						if(lasteoflyr->length > gap)
+						{	//If the previous lyric can be shortened enough to resolve this and still be at least 1ms long
+							(void) snprintf(eof_log_string, sizeof(eof_log_string) - 1, "\t\tShortening prevoius lyric line to end at %lums instead of %lums to avoid overlapping this line", lasteofline->end_pos, lasteofline->end_pos - gap);
+							eof_log(eof_log_string, 1);
+
+							lasteoflyr->length -= gap;	//Shorten the last lyric in that previous line
+							lasteofline->end_pos -= gap;	//Shorten the lyric line to match
+						}
+					}
+				}
+
+				lasteoflyr = temp;		//Keep track of the last EOF lyric that was added as of when the lyric line is ended
+				(void) eof_vocal_track_add_line(tp,start,curpiece->start + curpiece->duration, flags, dest_set, 0);	//Add the lyric line definition to the target vocal set of the EOF structure
+				lasteofline = &tp->line[tp->lines - 1];	//Keep track of the last EOF lyric line that was added
 			}
 
 			curpiece=curpiece->next;	//Point to next lyric in the line
@@ -322,6 +355,7 @@ int EOF_EXPORT_TO_LC(EOF_SONG *sp, char *outputfilename, char *string2, int form
 
 	eof_log("EOF_EXPORT_TO_LC() entered", 1);
 
+	//Validate parameters
 	if((sp == NULL) || (outputfilename == NULL))
 		return -1;	//Return failure
 
@@ -354,7 +388,7 @@ int EOF_EXPORT_TO_LC(EOF_SONG *sp, char *outputfilename, char *string2, int form
 		if((format == RS_FORMAT) || (!tp->lines))
 		{	//If exporting to Rocksmith 1 format or if the lyrics don't have any lines defined
 			tp->lines = 0;		//Temporarily disregard any existing lyric lines
-			(void) eof_vocal_track_add_line(tp, 0, tp->lyric[tp->lyrics - 1]->pos + 1, 0, 0xFF);	//Create a single line encompassing all lyrics
+			(void) eof_vocal_track_add_line(tp, 0, tp->lyric[tp->lyrics - 1]->pos + 1, 0, 0, 0);	//Create a single line encompassing all lyrics
 		}
 	}
 	else if(format == PLAIN_FORMAT)
@@ -374,6 +408,10 @@ int EOF_EXPORT_TO_LC(EOF_SONG *sp, char *outputfilename, char *string2, int form
 			Lyrics.noplus = 1;		//Disable plus output
 			Lyrics.grouping = 2;	//Enable line grouping
 		}
+		if(format == ILRC_FORMAT)
+		{	//Allow IMMERROCK formatted lyrics to retain the native UTF-8 encoding of the lyrics as they are in the EOF project, skipping any conversion to extended ASCII
+			Lyrics.writeutf8bom = 1;
+		}
 		Lyrics.nohyphens = 3;		//Disable hyphen output
 		Lyrics.filter = DuplicateString("^=%#/");	//Use default filter list
 		Lyrics.defaultfilter = 1;	//Track that the above string will need to be freed
@@ -390,6 +428,9 @@ int EOF_EXPORT_TO_LC(EOF_SONG *sp, char *outputfilename, char *string2, int form
 	lastlyrtime = 0;	//First lyric is expected to be greater than or equal to this timestamp
 	for(linectr = 0; linectr < (unsigned long)tp->lines; linectr++)
 	{	//For each line of lyrics in the EOF structure
+		if(tp->line[linectr].difficulty != 0)
+			continue;	//If this lyric line isn't in the main vocal set, skip it
+
 		linestart = (tp->line[linectr]).start_pos;
 		lineend = (tp->line[linectr]).end_pos;
 
@@ -409,6 +450,12 @@ int EOF_EXPORT_TO_LC(EOF_SONG *sp, char *outputfilename, char *string2, int form
 
 		while(lyrctr < tp->lyrics)
 		{	//For each lyric
+			if(tp->lyric[lyrctr]->type != 0)
+			{	//If this lyric isn't in the main vocal set
+				lyrctr++;		//Advance to next lyric
+				continue;
+			}
+
 			thislyrtime = tp->lyric[lyrctr]->pos;
 			if((tp->lyric[lyrctr])->text[0] != '\0')
 			{	//If this lyric's text isn't an empty string
@@ -441,7 +488,8 @@ int EOF_EXPORT_TO_LC(EOF_SONG *sp, char *outputfilename, char *string2, int form
 				{	//If this string has any characters that can't be displayed as standard ASCII
 					exascii = 1;	//Note this
 				}
-				(void) eof_convert_to_extended_ascii(buffer, (int)sizeof(buffer) - 1);	//Convert the lyric from UTF-8 back into extended ASCII encoding
+				if(!Lyrics.writeutf8bom)
+					(void) eof_convert_to_extended_ascii(buffer, (int)sizeof(buffer) - 1);	//Convert the lyric from UTF-8 back into extended ASCII encoding, only if not exporting directly to UTF-8 format
 				AddLyricPiece(buffer, tp->lyric[lyrctr]->pos, tp->lyric[lyrctr]->pos + tp->lyric[lyrctr]->length, pitch, 0);
 					//Add the lyric to the Lyrics structure
 
@@ -519,6 +567,7 @@ eof_log(eof_log_string, 2);
 		case ELRC_FORMAT:	//Export as extended LRC
 		case ILRC_FORMAT:	//Export as IMMERROCK LRC
 			outf = fopen_err(Lyrics.outfilename,"wt");	//LRC is a text format
+			Lyrics.writeutf8bom = 1;	//Add a UTF-8 byte order mark so if the lyrics are in Unicode, they will display
 			Export_LRC(outf);
 		break;
 

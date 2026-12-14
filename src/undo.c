@@ -175,7 +175,7 @@ int eof_undo_add(int type)
 		fp = pack_fopen(fn, "w");	//Open the recovery definition file for writing
 		if(fp)
 		{	//If the file opened
-			(void) append_filename(temp, eof_song_path, eof_loaded_song_name, 1024);	//Construct the full path to the project file
+			(void) append_filename(temp, eof_song_path, eof_loaded_song_name, sizeof(temp));	//Construct the full path to the project file
 			(void) pack_fputs(eof_undo_filename[eof_undo_current_index], fp);			//Write the undo file path
 			(void) pack_fputs("\n", fp);												//Write a newline character
 			(void) pack_fputs(temp, fp);												//Write the project path
@@ -289,8 +289,6 @@ int eof_undo_apply(void)
 	eof_select_beat(eof_selected_beat);
 	eof_fix_catalog_selection();
 	eof_scale_fretboard(0);	//Recalculate the 2D screen positioning based on the current track
-	eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the cached Clone Hero SP solution structure as it will need to be rebuilt
-	eof_ch_sp_solution = NULL;
 
 	//Restore tech view for each pro guitar track that had it in use before the undo operation
 	for(ctr = 0; ctr < EOF_PRO_GUITAR_TRACKS_MAX; ctr++)
@@ -302,7 +300,7 @@ int eof_undo_apply(void)
 		}
 	}
 
-	eof_fix_window_title();
+	eof_window_title_dirty = 1;
 	return 1;
 }
 
@@ -387,8 +385,6 @@ void eof_redo_apply(void)
 		eof_select_beat(eof_selected_beat);
 		eof_fix_catalog_selection();
 		eof_scale_fretboard(0);	//Recalculate the 2D screen positioning based on the current track
-		eof_destroy_sp_solution(eof_ch_sp_solution);	//Destroy the cached Clone Hero SP solution structure as it will need to be rebuilt
-		eof_ch_sp_solution = NULL;
 
 		//Restore tech view for each pro guitar track that had it in use before the redo operation
 		for(ctr = 0; ctr < EOF_PRO_GUITAR_TRACKS_MAX; ctr++)
@@ -399,7 +395,7 @@ void eof_redo_apply(void)
 				eof_menu_pro_guitar_track_enable_tech_view(tp);
 			}
 		}
-		eof_fix_window_title();
+		eof_window_title_dirty = 1;
 	}
 }
 

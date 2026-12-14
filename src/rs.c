@@ -1606,6 +1606,9 @@ int eof_export_rocksmith_2_track(EOF_SONG * sp, char * fn, unsigned long track, 
 		return 0;	//Return failure
 	}
 
+	restore_tech_view = eof_menu_track_get_tech_view_state(sp, track);
+	eof_menu_track_set_tech_view_state(sp, track, 0);	//Disable tech view if applicable
+
 	//Count the number of populated difficulties in the track
 	original_eof_display_second_piano_roll = eof_display_second_piano_roll;	//Store the secondary piano roll status
 	eof_display_second_piano_roll = 0;										//Disable the secondary piano roll
@@ -1646,8 +1649,6 @@ int eof_export_rocksmith_2_track(EOF_SONG * sp, char * fn, unsigned long track, 
 
 	//Check for invalid fret values
 	tp = sp->pro_guitar_track[sp->track[track]->tracknum];
-	restore_tech_view = eof_menu_track_get_tech_view_state(sp, track);
-	eof_menu_track_set_tech_view_state(sp, track, 0);	//Disable tech view if applicable
 	if(eof_get_highest_fret(sp, track) + tp->capo > 24)
 	{	//If the track being exported uses any frets higher than 24
 		if((*user_warned & 256) == 0)
@@ -1747,7 +1748,7 @@ int eof_export_rocksmith_2_track(EOF_SONG * sp, char * fn, unsigned long track, 
 		(void) pack_fputs("<song version=\"8\">\n", fp);
 	}
 	(void) pack_fputs("<!-- " EOF_VERSION_STRING " -->\n", fp);	//Write EOF's version in an XML comment
-	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->title, 64, 0, 0, 0, NULL);	//Expand XML special characters into escaped sequences if necessary, and check against the maximum supported length of this field
+	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->title, 64, 4, 0, 0, NULL);	//Expand XML special characters into escaped sequences if necessary, and check against the maximum supported length of this field
 	(void) snprintf(buffer, sizeof(buffer) - 1, "  <title>%s</title>\n", buffer2);
 	(void) pack_fputs(buffer, fp);
 	expand_xml_text(buffer2, sizeof(buffer2) - 1, arrangement_name, 32, 0, 0, 0, NULL);	//Expand XML special characters into escaped sequences if necessary, and check against the maximum supported length of this field
@@ -1819,12 +1820,12 @@ int eof_export_rocksmith_2_track(EOF_SONG * sp, char * fn, unsigned long track, 
 	(void) pack_fputs(buffer, fp);
 	(void) snprintf(buffer, sizeof(buffer) - 1, "  <capo>%u</capo>\n", tp->capo);
 	(void) pack_fputs(buffer, fp);
-	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->artist, 256, 0, 0, 0, NULL);	//Replace any special characters in the artist song property with escape sequences if necessary
+	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->artist, 256, 4, 0, 0, NULL);	//Replace any special characters in the artist song property with escape sequences if necessary
 	(void) snprintf(buffer, sizeof(buffer) - 1, "  <artistName>%s</artistName>\n", buffer2);
 	(void) pack_fputs(buffer, fp);
 	(void) snprintf(buffer, sizeof(buffer) - 1, "  <artistNameSort>%s</artistNameSort>\n", buffer2);
 	(void) pack_fputs(buffer, fp);
-	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->album, 256, 0, 0, 0, NULL);	//Replace any special characters in the album song property with escape sequences if necessary
+	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->album, 256, 4, 0, 0, NULL);	//Replace any special characters in the album song property with escape sequences if necessary
 	(void) snprintf(buffer, sizeof(buffer) - 1, "  <albumName>%s</albumName>\n", buffer2);
 	(void) pack_fputs(buffer, fp);
 	expand_xml_text(buffer2, sizeof(buffer2) - 1, sp->tags->year, 32, 0, 0, 0, NULL);	//Replace any special characters in the year song property with escape sequences if necessary
@@ -3436,13 +3437,16 @@ void eof_export_rocksmith_lyrics(EOF_SONG * sp, char * fn, int version)
 
 	(void) pack_fputs("<?xml version='1.0' encoding='UTF-8'?>\n", fp);
 	(void) pack_fputs("<!-- " EOF_VERSION_STRING " -->\n", fp);	//Write EOF's version in an XML comment
-	(void) snprintf(buffer, sizeof(buffer) - 1, "<vocals count=\"%lu\">\n", sp->vocal_track[0]->lyrics);
+	(void) snprintf(buffer, sizeof(buffer) - 1, "<vocals count=\"%lu\">\n", eof_get_track_diff_size(sp, EOF_TRACK_VOCALS, 0));
 	(void) pack_fputs(buffer, fp);
 
 	eof_allocate_ucode_table();
 	tp = sp->vocal_track[0];
 	for(ctr = 0; ctr < tp->lyrics; ctr++)
 	{	//For each lyric
+		if(tp->lyric[ctr]->type != 0)
+			continue;	//If this lyric isn't in the main vocal set, skip it
+
 		//Replace accented characters not supported for Rocksmith lyrics with non-accented versions
 		for(index1 = index2 = 0; index1 < ustrlen(tp->lyric[ctr]->text); index1++)
 		{	//For each character in the expanded XML string
@@ -3472,8 +3476,14 @@ void eof_export_rocksmith_lyrics(EOF_SONG * sp, char * fn, int version)
 		//Determine if this lyric is the last in any defined lyric line
 		for(linenum = 0, lyricend = 0, linefound = 0; linenum < tp->lines; linenum++)
 		{	//For each line in the vocal track
+			if(tp->line[linenum].difficulty != 0)
+				continue;	//If this line isn't in the main vocal set, skip it
+
 			for(lyricnum = ctr; lyricnum < tp->lyrics; lyricnum++)
 			{	//For each lyric at/after the one from the outer for loop
+				if(tp->lyric[lyricnum]->type != 0)
+					continue;	//If this lyric isn't in the main vocal set, skip it
+
 				if(tp->lyric[lyricnum]->pos > tp->line[linenum].end_pos)
 				{	//If this lyric and all subsequent ones are after the end of this lyric line
 					break;	//Stop processing this line
@@ -4046,9 +4056,22 @@ void eof_generate_efficient_hand_positions_logic(EOF_SONG *sp, unsigned long tra
 	{	//For each beat in the project
 		if((sp->beat[beatctr]->contained_section_event >= 0) || ((beatctr + 1 >= sp->beats) && started))
 		{	//If this beat has a section event (RS phrase) or a phrase is in progress and this is the last beat, it marks the end of any current phrase and the potential start of another
+			//Take moveR into account
+			unsigned long event_pos = eof_song->beat[beatctr]->pos;	//The effective position of the examined phrase/section, depending on the presence of a moveR phrase
+			unsigned long mover_pos = eof_beat_contains_mover_rs_phrase(eof_song, beatctr, track, NULL);	//Determine if this beat has a "moveR" phrase
+
+			if(mover_pos)
+			{	//If this beat has a "moveR" phrase to displace itself and any sections on that beat
+				mover_pos = eof_get_pos_num_notes_after_timestamp(eof_song, track, eof_song->beat[beatctr]->pos, mover_pos);	//Determine the position the phrase/section are being moved to
+				if(mover_pos)
+				{	//If that position was determined
+					event_pos = mover_pos;		//That is the timestamp a note must cross to trigger this warning
+				}
+			}
+
 			if(started)
 			{	//If the first phrase marker has been encountered, this beat marks the end of a phrase
-				endpos = sp->beat[beatctr]->pos - 1;	//Track this as the end position of the phrase
+				endpos = event_pos - 1;	//Track this as the end position of the phrase
 				if((startpos >= effectivestart) && (startpos <= effectivestop))
 				{	//If this phrase begins in the portion of the chart affected by this function
 					(void) eof_enforce_rs_phrase_begin_with_fret_hand_position(sp, track, difficulty, startpos, endpos, &eof_fret_hand_position_list_dialog_undo_made, 0);	//Add a fret hand position to the beginning of the phrase
@@ -4056,7 +4079,7 @@ void eof_generate_efficient_hand_positions_logic(EOF_SONG *sp, unsigned long tra
 			}//If the first phrase marker has been encountered, this beat marks the end of a phrase
 
 			started = 1;	//Track that a phrase has been encountered
-			startpos = sp->beat[beatctr]->pos;	//Track the starting position of the phrase
+			startpos = event_pos;	//Track the starting position of the phrase
 		}//If this beat has a section event (RS phrase) or a phrase is in progress and this is the last beat, it marks the end of any current phrase and the potential start of another
 	}//For each beat in the project
 
@@ -4085,7 +4108,7 @@ int eof_generate_hand_positions_current_track_difficulty(void)
 	eof_fret_hand_position_list_dialog_undo_made = 0;	//Reset this condition
 	eof_generate_efficient_hand_positions(eof_song, eof_selected_track, eof_note_type, 1, 0);	//Warn the user if existing hand positions will be deleted
 
-	(void) eof_pro_guitar_track_find_effective_fret_hand_position_definition(eof_song->pro_guitar_track[eof_song->track[eof_selected_track]->tracknum], eof_note_type, eof_music_pos.value - eof_av_delay, NULL, &diffindex, 0);
+	(void) eof_pro_guitar_track_find_effective_fret_hand_position_definition(eof_song->pro_guitar_track[eof_song->track[eof_selected_track]->tracknum], eof_note_type, EOF_SEEK_POS, NULL, &diffindex, 0);
 		//Obtain the fret hand position change now in effect at the current seek position
 	eof_fret_hand_position_list_dialog[1].d1 = diffindex;	//Pre-select it in the list
 	(void) dialog_message(eof_fret_hand_position_list_dialog, MSG_START, 0, &junk);	//Re-initialize the dialog
@@ -4463,13 +4486,13 @@ void eof_get_rocksmith_wav_path(char *buffer, const char *parent_folder, size_t 
 	if(!buffer || !parent_folder)
 		return;	//Invalid parameters
 
-	(void) replace_filename(buffer, parent_folder, "", (int)num - 1);	//Obtain the destination path
+	(void) replace_filename(buffer, parent_folder, "", (int)num);	//Obtain the destination path
 
 	//Build target WAV file name
 	put_backslash(buffer);
 	if(eof_song->tags->title[0] != '\0')
 	{	//If the chart has a defined song title
-		memcpy(temptitle, eof_song->tags->title, 256);	//Clone the song title
+		memcpy(temptitle, eof_song->tags->title, sizeof(temptitle));	//Clone the song title
 		for(ctr = 0; temptitle[ctr] != '\0'; ctr++)
 		{	//For each character in the song title
 			if(eof_is_illegal_filename_character(temptitle[ctr]))
@@ -4505,7 +4528,7 @@ void eof_delete_rocksmith_wav(void)
 	eof_get_rocksmith_wav_path(checkfn, eof_song_path, sizeof(checkfn));	//Build the path to the WAV file written for Rocksmith during save
 	if(!exists(checkfn))
 	{	//If the path based on the song title does not exist, delete guitar.wav because this is the name it will use if the song title has characters invalid for a filename
-		(void) replace_filename(checkfn, eof_song_path, "guitar.wav", 1024);
+		(void) replace_filename(checkfn, eof_song_path, "guitar.wav", sizeof(checkfn));
 	}
 	if(exists(checkfn))
 	{	//If the target file exists
@@ -5473,6 +5496,7 @@ unsigned long eof_get_rs_techniques(EOF_SONG *sp, unsigned long track, unsigned 
 	long fret, slidediff = 0, unpitchedslidediff = 0;
 	char techbends = 0, thistechbends, has_stop = 0;
 	char keeplength = 0;	//Set to nonzero if the note's techniques require the sustain to be kept
+	unsigned char bend_defined = 0;	//Tracks whether the bend strength was explicitly defined at least once
 
 	if((sp == NULL) || !track || (track >= sp->tracks) || (!eof_track_is_pro_guitar_track(sp, track)))
 		return 0;	//Invalid parameters
@@ -5521,10 +5545,10 @@ unsigned long eof_get_rs_techniques(EOF_SONG *sp, unsigned long track, unsigned 
 			{	//If this tech note (and all those that follow) are after the end position of this note
 				break;	//Break from loop, no more overlapping notes will be found
 			}
-			if((tp->technote[ctr]->type != tp->pgnote[notenum]->type) || !(bitmask & tp->technote[ctr]->note))
-				continue;	//If the tech note isn't in the same difficulty as the specified note or it doesn't use the same string, skip it
 			if(tp->technote[ctr]->pos < notepos)
 				continue;	//If this tech note does not overlap with the specified note, skip it
+			if((tp->technote[ctr]->type != tp->pgnote[notenum]->type) || !(bitmask & tp->technote[ctr]->note))
+				continue;	//If the tech note isn't in the same difficulty as the specified note or it doesn't use the same string, skip it
 
 			thistechflags = tp->technote[ctr]->flags;
 			techflags |= thistechflags;
@@ -5571,6 +5595,7 @@ unsigned long eof_get_rs_techniques(EOF_SONG *sp, unsigned long track, unsigned 
 					{	//The bend strength is defined in half steps
 						thistechbends = tp->technote[ctr]->bendstrength;	//Obtain the defined bend strength in half steps
 					}
+					bend_defined = 1;				//Track that the bend was defined
 				}
 				if((thistechflags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP) || (thistechflags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN))
 				{	//If this tech note slides
@@ -5662,6 +5687,7 @@ unsigned long eof_get_rs_techniques(EOF_SONG *sp, unsigned long track, unsigned 
 						ptr->bendstrength_h = tp->note[notenum]->bendstrength;	//Obtain the defined bend strength in half steps
 						ptr->bendstrength_q = ptr->bendstrength_h * 2;			//Obtain the defined bend strength in quarter steps
 					}
+					bend_defined = 1;				//Track that the bend was defined
 					ptr->bend = ptr->bendstrength_h;	//Obtain the strength of this bend rounded up to the nearest half step
 				}
 				if((flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_UP) || (flags & EOF_PRO_GUITAR_NOTE_FLAG_SLIDE_DOWN))
@@ -5798,6 +5824,8 @@ unsigned long eof_get_rs_techniques(EOF_SONG *sp, unsigned long track, unsigned 
 		{	//If the note has sustain, but not at least 5ms
 			ptr->length = 0;	//This causes note detection problems in Rocksmith, drop the sustain
 		}
+
+		ptr->bend_defined = bend_defined;	//Track whether the bend strength was explicitly defined at least once
 	}//If the calling function passed a techniques structure
 
 	//Make a bitmask reflecting only the techniques this note (or any applicable tech notes) has that require a chordNote subtag to be written
@@ -6100,29 +6128,43 @@ int eof_rs_export_common(EOF_SONG * sp, unsigned long track, PACKFILE *fp, unsig
 	unsigned long *sectionlist = NULL, sectionlistsize, ctr, ctr2, numsections;
 	char end_phrase_found = 0;	//Will track if there was a manually defined END phrase
 	char buffer[200] = {0}, buffer2[50] = {0};
-	unsigned long endbeat;		//This will indicate the first beat after the exported track's last note
+	unsigned long endbeat;		//This will indicate the first beat after the exported track's last note/handshape
+	EOF_PHRASE_SECTION *phraseptr;
+	unsigned long targetpos;	//The position to consider the end of the arrangement (ie. end of last note or last populated handshape)
 
 	if(!sp || !fp || !track || (track >= sp->tracks) || (!eof_track_is_pro_guitar_track(sp, track)) || !user_warned || !sp->beats)
 		return 0;	//Invalid parameters
 
 	tp = sp->pro_guitar_track[sp->track[track]->tracknum];
+	if(!tp->notes)
+		return 0;	//Logic error:  Empty track
 
 	//Check if an END phrase needs to be added
-	endbeat = eof_get_beat(sp, tp->note[tp->notes - 1]->pos + tp->note[tp->notes - 1]->length);	//Find the beat containing the end of the track's last note
+	targetpos = tp->note[tp->notes - 1]->pos + tp->note[tp->notes - 1]->length;	//By default, consider the end position of the last note the end position
+	phraseptr = eof_get_section_instance_at_pos(eof_song, eof_selected_track, EOF_ARPEGGIO_SECTION, targetpos);	//See if there is a handshape in effect at that position
+	if(phraseptr && (phraseptr->flags & EOF_RS_ARP_HANDSHAPE))
+	{	//If there is a handshape in effect at the end of the last note
+		if(phraseptr->end_pos > targetpos)
+		{	//If the handshape ends further into the chart
+			targetpos = phraseptr->end_pos;	//That is a better place for an END phrase to be added
+		}
+	}
+	endbeat = eof_get_beat(sp, targetpos);	//Find the beat containing the end of the track's last note/handshape
+
 	if(!eof_beat_num_valid(sp, endbeat) || (endbeat + 1 >= sp->beats))
-	{	//If the beat couldn't be found, or the extreme last beat in the track has the last note
+	{	//If the beat couldn't be found, or the extreme last beat in the track has the last note/handshape
 		endbeat = sp->beats - 1;	//Set this to the last beat
 	}
 	else
 	{
-		endbeat++;	//Otherwise set it to the first beat that follows the end of the last note
+		endbeat++;	//Otherwise set it to the first beat that follows the end of the last note/handshape
 	}
 	eof_process_beat_statistics(sp, track);	//Cache section name information into the beat structures (from the perspective of the specified track)
 	if(!eof_song_contains_event(sp, "COUNT", track, EOF_EVENT_FLAG_RS_PHRASE, 2))
 	{	//If the user did not define a COUNT phrase that applies to either the track being exported or all tracks
 		if((sp->beat[0]->contained_section_event >= 0) && ((*user_warned & 16) == 0))
 		{	//If there is already a phrase defined on the first beat, and the user wasn't warned of this problem yet
-			allegro_message("Warning:  There is no COUNT phrase (or it's not defined in all uppercase letters), but the first beat marker already has a phrase.\nYou should move that phrase because only one phrase per beat is exported.");
+			allegro_message("Warning (RS):  There is no COUNT phrase (or it's not defined in all uppercase letters), but the first beat marker already has a phrase.\nYou should move that phrase because only one phrase per beat is exported.");
 			*user_warned |= 16;
 		}
 		eof_log("\t! Adding missing COUNT phrase", 1);
@@ -6477,7 +6519,6 @@ int eof_lookup_rocksmith_effective_section_at_pos(EOF_SONG *sp, unsigned long po
 			}
 			if(ptr)
 			{	//If the text event's string or flags indicate a section marker
-				ptr = sp->text_event[ctr]->text;	//Use the section name verbatim
 				strncpy(section_name, ptr, section_name_size);		//Copy the section name
 				if(!(sp->text_event[ctr]->flags & EOF_EVENT_FLAG_RS_SECTION))
 				{	//If the section name isn't a Rocksmith section, modify the string if necessary
@@ -6528,4 +6569,88 @@ unsigned long eof_pro_guitar_track_count_unique_tone_changes(EOF_PRO_GUITAR_TRAC
 	}
 
 	return count;
+}
+
+int eof_apply_arrangement_string(EOF_SONG *sp, unsigned long track)
+{
+	unsigned char arr = 0;
+	unsigned long flags = 0, tracknum;
+	EOF_PRO_GUITAR_TRACK * tp;
+	char *str;
+
+	if((sp == NULL) || !track || (track >= sp->tracks) || !eof_track_is_pro_guitar_track(sp, track))
+		return 0;	//Return error
+
+	if(track == EOF_TRACK_PRO_BASS)
+		str = eof_last_part_real_bass_arr_type;
+	else if(track == EOF_TRACK_PRO_GUITAR)
+		str = eof_last_part_real_guitar_arr_type;
+	else if(track == EOF_TRACK_PRO_BASS_22)
+		str = eof_last_part_real_bass_22_arr_type;
+	else if(track == EOF_TRACK_PRO_GUITAR_22)
+		str = eof_last_part_real_guitar_22_arr_type;
+	else if(track == EOF_TRACK_PRO_GUITAR_B)
+		str = eof_last_part_real_guitar_bonus_arr_type;
+	else
+		return 0;	//Return error
+
+	if(strcasestr_normal(str, "combo"))
+		arr = 1;
+	else if(strcasestr_normal(str, "rhythm"))
+		arr = 2;
+	else if(strcasestr_normal(str, "lead"))
+		arr = 3;
+	else if(strcasestr_normal(str, "bass"))
+		arr = 4;
+
+	if(strcasestr_normal(str, "bonus"))
+		flags = EOF_TRACK_FLAG_RS_BONUS_ARR;
+	else if(strcasestr_normal(str, "alternate"))
+		flags = EOF_TRACK_FLAG_RS_ALT_ARR;
+
+	tracknum = sp->track[track]->tracknum;
+	tp = sp->pro_guitar_track[tracknum];
+	tp->arrangement = arr;
+	sp->track[track]->flags |= flags;
+
+	return (arr || flags ? 1 : 0);	//Return nonzero if an arrangement type was applied
+}
+
+int eof_build_arrangement_string(EOF_SONG *sp, unsigned long track)
+{
+	unsigned long tracknum;
+	EOF_PRO_GUITAR_TRACK * tp;
+	char *str;
+	char *type1str[5] = {"", "combo", "rhythm", "lead", "bass"};
+	char *type2str[3] = {"", "bonus", "alternate"};
+	unsigned char type1, type2 = 0;
+
+	if((sp == NULL) || !track || (track >= sp->tracks) || !eof_track_is_pro_guitar_track(sp, track))
+		return 0;	//Return error
+
+	if(track == EOF_TRACK_PRO_BASS)
+		str = eof_last_part_real_bass_arr_type;
+	else if(track == EOF_TRACK_PRO_GUITAR)
+		str = eof_last_part_real_guitar_arr_type;
+	else if(track == EOF_TRACK_PRO_BASS_22)
+		str = eof_last_part_real_bass_22_arr_type;
+	else if(track == EOF_TRACK_PRO_GUITAR_22)
+		str = eof_last_part_real_guitar_22_arr_type;
+	else if(track == EOF_TRACK_PRO_GUITAR_B)
+		str = eof_last_part_real_guitar_bonus_arr_type;
+	else
+		return 0;	//Return error
+
+	tracknum = sp->track[track]->tracknum;
+	tp = sp->pro_guitar_track[tracknum];
+	type1 = tp->arrangement;
+	if(type1 > 4)
+		type1 = 0;	//Invalid arrangement
+	if(sp->track[track]->flags & EOF_TRACK_FLAG_RS_BONUS_ARR)
+		type2 = 1;
+	else if(sp->track[track]->flags & EOF_TRACK_FLAG_RS_ALT_ARR)
+		type2 = 2;
+
+	snprintf(str, EOF_ARR_CONFIG_STR_SIZE, "%s%s%s", type1str[type1], (type1 && type2 ? "," : ""), type2str[type2]);
+	return 1;
 }

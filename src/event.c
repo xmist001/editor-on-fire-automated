@@ -29,7 +29,7 @@ EOF_TEXT_EVENT * eof_song_add_text_event(EOF_SONG * sp, unsigned long pos, char 
 		return NULL;	//If the allocation failed, return NULL
 
 	sp->text_event[sp->text_events]->text[0] = '\0';	//Eliminate false positive in Splint
-	(void) ustrcpy(sp->text_event[sp->text_events]->text, text);
+	(void) ustrzcpy(sp->text_event[sp->text_events]->text, sizeof(sp->text_event[0]->text), text);
 	sp->text_event[sp->text_events]->pos = pos;
 	if(track >= sp->tracks)
 	{	//If this is an invalid track
@@ -103,6 +103,7 @@ void eof_song_delete_text_event(EOF_SONG * sp, unsigned long event)
 		}
 		sp->text_events--;
 		eof_cleanup_beat_flags(sp);	//Rebuild event flags for all beats to ensure they're valid
+		eof_beat_stats_cached = 0;	//Mark the cached beat stats as not current
 	}
 }
 
@@ -225,6 +226,20 @@ unsigned long eof_song_lookup_first_event(EOF_SONG *sp, const char *text, unsign
 		}
 	}
 	return ULONG_MAX;	//Return no match found
+}
+
+unsigned long eof_song_lookup_first_event_pos(EOF_SONG *sp, const char *text, unsigned long track, unsigned long flags, unsigned char track_specific)
+{
+	unsigned long result;
+
+	if(!sp || !text)
+		return ULONG_MAX;	//Invalid parameters
+
+	result = eof_song_lookup_first_event(sp, text, track, flags, track_specific);
+	if(result != ULONG_MAX)
+		return eof_get_text_event_pos(sp, result);	//If there was a match, return its realtime position
+
+	return ULONG_MAX;	//No match
 }
 
 char eof_song_contains_event(EOF_SONG *sp, const char *text, unsigned long track, unsigned long flags, unsigned char track_specific)
